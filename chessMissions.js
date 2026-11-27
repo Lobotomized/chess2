@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const app = express();
 const mongoose = require('mongoose');
@@ -213,7 +214,8 @@ app.use('/src', express.static('src', { maxAge: '0' }))
 
 
 
-mongoose.connect('mongodb+srv://Lobotomy:Micasmu4ka@cluster0.tippd.mongodb.net/chess2')
+if (!process.env.MONGODB_URI) { console.error('MONGODB_URI is not set (put it in .env)'); }
+mongoose.connect(process.env.MONGODB_URI)
 .then(() => {
     console.log('Connected to MongoDB');
 })
