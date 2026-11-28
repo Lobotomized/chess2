@@ -3,76 +3,20 @@ let memoizedPieces = {};
 let lastRenderedMoveHistoryLength = 0;
 
 
-// ---- Constant-time lookups (exactly the same results as the linear scans) ----
-// Integer coordinates map to one number; anything else (undefined, -0 is fine,
-// fractions, strings, NaN) returns -1 and the caller falls back to the scan.
-function __coordKey(x, y) {
-    return (Number.isInteger(x) && Number.isInteger(y) && x > -32768 && x < 32767 && y > -32768 && y < 32767)
-        ? (x + 32768) * 65536 + (y + 32768) : -1;
-}
-// Board index, cached per board array. Boards are only ever rebuilt wholesale
-// (length reset + push), so length + first/last square identity detects a change.
-const __boardIndexCache = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
-function __boardIndex(board) {
-    let idx = __boardIndexCache.get(board);
-    const len = board.length;
-    if (idx && idx.len === len && idx.first === board[0] && idx.last === board[len - 1]) return idx;
-    const map = new Map();
-    for (let i = 0; i < len; i++) {
-        const sq = board[i];
-        const k = __coordKey(sq.x, sq.y);
-        if (k >= 0 && !map.has(k)) map.set(k, sq); // first match, like the scan
-    }
-    idx = { len: len, first: board[0], last: board[len - 1], map: map };
-    __boardIndexCache.set(board, idx);
-    return idx;
-}
-
 function findSquareByXY(board,x,y){
-    const k = __boardIndexCache && board.length > 16 ? __coordKey(x, y) : -1;
-    if (k >= 0) {
-        const sq = __boardIndex(board).map.get(k);
-        // the index only holds squares with integer coordinates; a square with
-        // other coordinates can never be === to an integer query, so a miss is exact
-        if (sq === undefined || (sq.x === x && sq.y === y)) return sq;
-    }
+    // Optimized search for typical 8x8 or similar board
+    // Assuming board is somewhat ordered or small enough, but simple loop is O(N)
+    // Board is usually 64 elements, so native .find is fast, but we can try to be faster if we know the structure.
+    // However, the current bottleneck is likely the repeated calls to .find() in loops.
+    // If the board array is fixed, we can just index it if it was a 2D array or 1D mapped array.
+    // But since it's an array of objects with x,y properties, we have to search.
+    
+    // Fast path for standard loop
     for (let i = 0; i < board.length; i++) {
         if (board[i].x === x && board[i].y === y) return board[i];
     }
     return undefined;
  }
-
-// Piece grid for one call during which no piece can move (the caller ensures
-// that). Returns null if any piece has a coordinate a loose (==) comparison
-// could treat specially; callers then use the original scans.
-function __pieceGrid(pieces) {
-    const map = new Map();
-    for (let i = 0; i < pieces.length; i++) {
-        const p = pieces[i];
-        const px = p.x, py = p.y;
-        if (px === undefined || py === undefined || px === null || py === null) continue; // never == an integer
-        if (typeof px !== 'number' || typeof py !== 'number') return null;
-        const k = __coordKey(px, py);
-        if (k < 0) continue; // fractional/NaN/out of range: never equal to an integer query
-        if (!map.has(k)) map.set(k, p);
-    }
-    return map;
-}
-// First piece at (x, y). strict: same as pieces.find(p => x === p.x && y === p.y)
-// (pieceFromSquare / pieceFromXY); loose: same as pieces[findPieceByXY(pieces, x, y)] (==).
-// For integer queries both agree with the grid; anything else uses the original scan.
-function __pieceAt(grid, pieces, x, y, loose) {
-    if (grid) {
-        const k = __coordKey(x, y);
-        if (k >= 0) return grid.get(k);
-    }
-    if (loose) {
-        for (let i = 0; i < pieces.length; i++) { const p = pieces[i]; if (p.x == x && p.y == y) return p; }
-        return undefined;
-    }
-    for (let i = 0; i < pieces.length; i++) { const p = pieces[i]; if (x === p.x && y === p.y) return p; }
-    return undefined;
-}
 
 
 function revertGameState(state, targetLength) {
@@ -362,7 +306,6 @@ function areYouCheckedWithoutTempMoves(state,enemyColor,me, flag){
     // Pure query (blockableCheck has no side effects), so it can stop at the
     // first attacker and skip non-enemy pieces without changing the result.
     const pieces = state.pieces;
-    let grid; // built on the first ray; nothing can move a piece during this call
     for (let i = pieces.length - 1; i >= 0; i--) {
         const piece = pieces[i]
         if (piece.color != enemyColor) continue;
@@ -379,8 +322,7 @@ function areYouCheckedWithoutTempMoves(state,enemyColor,me, flag){
                     const limit = move.limit || 100;
                     const offsetX = move.offsetX || 0;
                     const offsetY = move.offsetY || 0;
-                    if (grid === undefined) grid = __pieceGrid(pieces);
-                    if(blockableCheck(state, move.x, move.y, piece.x + offsetX, piece.y + offsetY, move, limit, me,'rokado', undefined, grid) == 'block'){
+                    if(blockableCheck(state, move.x, move.y, piece.x + offsetX, piece.y + offsetY, move, limit, me,'rokado') == 'block'){
                         return true;
                     }
                 }
@@ -453,7 +395,7 @@ function pieceFromSquare(square, pieces) {
     return piece;
 }
 
-function blockableCheck(state, powerX, powerY, x, y, move, limit,myPiece, flag,counter, grid) {
+function blockableCheck(state, powerX, powerY, x, y, move, limit,myPiece, flag,counter) {
     let toReturn;
     let missedSquareX = move.missedSquareX;
     let missedSquareY = move.missedSquareY
@@ -492,11 +434,11 @@ function blockableCheck(state, powerX, powerY, x, y, move, limit,myPiece, flag,c
         missedSquareY = 0;
     }
 
-    const secondPiece = __pieceAt(grid, state.pieces, x+powerX, y + powerY, true) // The piece on the attacked square (first match, loose ==)
+    const secondPiece = state.pieces[findPieceByXY(state.pieces,x+powerX, y + powerY)] // The piece on the attacked square
     //Find the direction in which we are going
     if (!secondPiece && !(x+powerX == myPiece.x && y+powerY == myPiece.y)) {
         //If there is  no such piece continue
-        return blockableCheck(state, powerX+directionX+missedSquareX, powerY+directionY+missedSquareY, x, y, move, limit - 1, myPiece,flag,counter+1, grid)
+        return blockableCheck(state, powerX+directionX+missedSquareX, powerY+directionY+missedSquareY, x, y, move, limit - 1, myPiece,flag,counter+1)
     }
     else{
         if(secondPiece){
@@ -1009,28 +951,26 @@ function lightBoardFE(piece, state, flag,blockedFlag, minimal) {
     
     const moves = piece.moves;
     const movesLen = moves.length;
-    // Lighting only reads pieces, so one position->piece grid serves the whole call.
-    const grid = __pieceGrid(state.pieces);
     
     // Process regular moves
     for (let i = 0; i < movesLen; i++) {
-        processMove(moves[i], piece, state, flag, blockedFlag, minimal, grid);
+        processMove(moves[i], piece, state, flag, blockedFlag, minimal);
     }
     
     // Process conditional moves if any
     if (tempMoves) {
         const tempLen = tempMoves.length;
         for (let i = 0; i < tempLen; i++) {
-            processMove(tempMoves[i], piece, state, flag, blockedFlag, minimal, grid);
+            processMove(tempMoves[i], piece, state, flag, blockedFlag, minimal);
         }
     }
 }
 
-function processMove(move, piece, state, flag, blockedFlag, minimal, grid) {
+function processMove(move, piece, state, flag, blockedFlag, minimal) {
     if (move.type == 'absolute') {
             const square = findSquareByXY(state.board, piece.x + move.x, piece.y + move.y);
             if (square) {
-                const innerPiece = __pieceAt(grid, state.pieces, square.x, square.y, false)
+                const innerPiece = pieceFromSquare(square, state.pieces)
                 if (innerPiece) {
                     if (innerPiece.color != piece.color && !move.impotent) {
                         let checkForEnemies = innerPiece.color != piece.color && !move.friendlyPieces && !move.impotent;
@@ -1052,7 +992,7 @@ function processMove(move, piece, state, flag, blockedFlag, minimal, grid) {
             const boardLen = state.board.length;
             for (let i = 0; i < boardLen; i++) {
                 const square = state.board[i];
-                const innerPiece = __pieceAt(grid, state.pieces, square.x, square.y, false);
+                const innerPiece = pieceFromSquare(square, state.pieces);
                 if (innerPiece) {
                     if (innerPiece.color == piece.color && innerPiece.icon != piece.icon) {
                         square[flag] = true;
@@ -1063,7 +1003,7 @@ function processMove(move, piece, state, flag, blockedFlag, minimal, grid) {
         else if (move.type == 'takeMove') {
             const square = findSquareByXY(state.board, piece.x + move.x, piece.y + move.y);
             if (square) {
-                const innerPiece = __pieceAt(grid, state.pieces, square.x, square.y, false)
+                const innerPiece = pieceFromSquare(square, state.pieces)
 
                 if (innerPiece) {
                     let checkForEnemies = innerPiece.color != piece.color && !move.friendlyPieces;
@@ -1098,8 +1038,7 @@ function processMove(move, piece, state, flag, blockedFlag, minimal, grid) {
                     minimal:minimal,
                     operatedPiece:piece,
                     offsetX:offsetX,
-                    offsetY:offsetY,
-                    grid:grid
+                    offsetY:offsetY
                 }
                 blockableSpecialFunction(properties);
             }
@@ -1147,7 +1086,7 @@ function blockableSpecialFunction(properties) {
     if (!square) {
         return;
     }
-    const piece = __pieceAt(properties.grid, state.pieces, square.x, square.y, false)
+    const piece = pieceFromSquare(square, state.pieces)
 
     let directionX = 0;
     if (powerX < 0) {
@@ -1187,8 +1126,7 @@ function blockableSpecialFunction(properties) {
             minimal:properties.minimal,
             operatedPiece:operatedPiece,
             offsetX:offsetX,
-            offsetY:offsetY,
-            grid:properties.grid
+            offsetY:offsetY
         }
 
         blockableSpecialFunction(props)
@@ -1197,7 +1135,7 @@ function blockableSpecialFunction(properties) {
         square[flag] = true;
     }
     else if (piece && !move.impotent && !properties.minimal) {
-        let selectedPiece = __pieceAt(properties.grid, state.pieces, x-offsetX, y-offsetY, false)
+        let selectedPiece = pieceFromXY(x-offsetX,y-offsetY,state.pieces)
         // let checkForEnemies = innerPiece.color != piece.color && !move.friendlyPieces;
         // let checkForFriends = innerPiece.color === piece.color && move.friendlyPieces;
         // square[flag] = true;
@@ -1226,8 +1164,7 @@ function blockableSpecialFunction(properties) {
                 missedSquareX:missedSquareX,
                 missedSquareY:missedSquareY,
                 minimal:properties.minimal,
-                operatedPiece:operatedPiece,
-                grid:properties.grid
+                operatedPiece:operatedPiece
             }
             blockableSpecialFunction(props)
         }
