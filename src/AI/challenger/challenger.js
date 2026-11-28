@@ -112,7 +112,13 @@ function challengerGenerateMoves(state, color, filters, enemy, flags) {
             for (let f = 0; f < filters.length; f++) {
                 const filter = filters[f];
                 if (!enemy || filter.allowEnemy) {
-                    allowedMoves = filter.method({ state, allowedMoves, myPieces, piecesCounter, piece, color, ...filter.options });
+                    let method = filter.method;
+                    // Fix 3: the shared maxNumberOfMovesPerPieceFilter empties pieces with
+                    // <= maximum moves; the challenger uses its corrected copy instead.
+                    if (flags.fixMaxMovesFilter && typeof maxNumberOfMovesPerPieceFilter === 'function' && method === maxNumberOfMovesPerPieceFilter) {
+                        method = challengerMaxNumberOfMovesPerPieceFilter;
+                    }
+                    allowedMoves = method({ state, allowedMoves, myPieces, piecesCounter, piece, color, ...filter.options });
                 }
             }
         }
@@ -133,7 +139,9 @@ function challengerGenerateMoves(state, color, filters, enemy, flags) {
 }
 
 // ---- Search -----------------------------------------------------------------
-function ChallengerTimeout() { this.name = 'ChallengerTimeout'; }
+function ChallengerTimeout() { this.name = 'ChallengerTimeout'; this.message = 'challenger time cap'; }
+ChallengerTimeout.prototype = Object.create(Error.prototype);
+ChallengerTimeout.prototype.constructor = ChallengerTimeout;
 
 // Exact minimax value with strict alpha-beta cuts (same semantics as the old
 // minimaxDeep tree, see minimaxDeepExactSearch in src/coreAlgorithms.js).
@@ -236,7 +244,9 @@ function challengerChooseMove(state, color, opts) {
 
     let plies, leafMagnifiers;
     if (flags.fixDeepMagnifiers) {
-        plies = (Number.isInteger(depth) && depth >= 1) ? depth : 1;
+        // the requested depth, floored ("3" and 3.5 -> 3); anything unusable -> 1 ply
+        const d = Math.floor(Number(depth));
+        plies = (Number.isFinite(d) && d >= 1) ? d : 1;
         leafMagnifiers = magnifiers;
     } else if (depth === 2 || depth === 3 || depth >= 4) {
         plies = depth >= 4 ? 4 : depth;
@@ -256,9 +266,21 @@ function challengerChooseMove(state, color, opts) {
         move = rootMoves.reduce((a, b) => (a.value > b.value ? a : b));
         info = { completed: rootMoves.length, timedOut: false };
     } else {
+        // With a time cap, first rank every root move at 1 ply, so a timeout
+        // before any root move completes still plays a reasoned move. This only
+        // evaluates; the deep search below is unchanged and still decides.
+        let ranked;
+        if (opts.timeLimitMs || opts.maxNodes) {
+            for (const m of rootMoves) {
+                let v = m.won ? (m.won === color ? CHALLENGER_WIN : -CHALLENGER_WIN)
+                              : challengerEvaluate(color, m.pieces, state.board, leafMagnifiers);
+                if (!ranked || !(ranked.v > v)) ranked = { m, v };
+            }
+        }
         const r = challengerSearchRoot(rootMoves, color, enemy, state.board, filters, plies, leafMagnifiers, flags, clock);
-        move = r.best || rootMoves[0]; // time ran out before any root move finished: first legal move
-        info = { completed: r.completed, timedOut: r.timedOut };
+        if (r.best) move = r.best;
+        else { move = ranked ? ranked.m : rootMoves[0]; if (ranked) move.value = ranked.v; }
+        info = { completed: r.completed, timedOut: r.timedOut, usedOnePlyFallback: !r.best };
     }
     move.challengerInfo = { version: CHALLENGER_VERSION, rootMoves: rootMoves.length, nodes: clock.nodes(), ...info };
     return move;
@@ -270,24 +292,34 @@ function challengerChooseMove(state, color, opts) {
 function challengerSafeMove(state, color, opts) {
     const flags = Object.assign({}, CHALLENGER_DEFAULT_FLAGS, (opts && opts.flags) || {});
     if (!flags.safetyFallback) return challengerChooseMove(state, color, opts);
-    const snapshot = JSONfn.stringify({ pieces: state.pieces, board: state.board, turn: state.turn });
+    let snapshot = null;
     try {
+        snapshot = JSONfn.stringify({ pieces: state.pieces, board: state.board, turn: state.turn });
         return challengerChooseMove(state, color, opts);
     } catch (err) {
-        const fresh = JSONfn.parse(snapshot);
+        // fresh copy of the position as it was before the failed search
+        let fresh;
+        try { fresh = snapshot ? JSONfn.parse(snapshot) : state; } catch (e1) { fresh = state; }
         let moves = [];
         try { moves = challengerGenerateMoves(fresh, color, [], false, flags); } catch (e2) { moves = []; }
         if (!moves.length) {
-            // last resort: any square the engine lights for any own piece
+            // last resort: per own piece, each lit square that playerMove accepts on a copy
             let counter = 0;
-            for (const p of fresh.pieces) {
+            for (let i = 0; i < fresh.pieces.length; i++) {
+                const p = fresh.pieces[i];
                 if (p.color !== color) continue;
                 try {
                     lightBoardFE(p, { pieces: fresh.pieces, board: fresh.board, turn: color }, 'allowedMove', undefined, true);
-                    const sq = fresh.board.find(s => s.allowedMove);
-                    if (sq) {
-                        return { pieceCounter: counter, xClicked: sq.x, yClicked: sq.y, value: undefined,
-                                 challengerInfo: { version: CHALLENGER_VERSION, fallback: 'first-lit-square', error: String(err && err.message || err) } };
+                    const lit = fresh.board.filter(s => s.allowedMove).map(s => ({ x: s.x, y: s.y }));
+                    for (const sq of lit) {
+                        try {
+                            const copy = challengerClonePieces(fresh.pieces);
+                            const temp = { board: fresh.board, pieces: copy, pieceSelected: copy[i], turn: color };
+                            if (playerMove({ x: sq.x, y: sq.y }, temp, true, undefined, 'allowedMove')) {
+                                return { pieceCounter: counter, xClicked: sq.x, yClicked: sq.y, value: undefined,
+                                         challengerInfo: { version: CHALLENGER_VERSION, fallback: 'first-accepted-square', error: String(err && err.message || err) } };
+                            }
+                        } catch (e4) { /* try the next square */ }
                     }
                 } catch (e3) { /* try the next piece */ }
                 counter++;

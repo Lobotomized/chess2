@@ -35,6 +35,59 @@ describe('exact invariant: all fixes off == minimaxDeep (same move, same score)'
     }
 });
 
+describe('exact invariant, more shapes: depth 1, removedTurns and filters present', () => {
+    const filterJs = `[{method: (o) => o.allowedMoves.slice(0, 1), options: {}}]`;
+    for (const pid of ['classic-vs-classic/opening', 'cat-vs-cat/middlegame', 'cyborgs-vs-cat/endgame']) {
+        test(`${pid} depth 1`, () => {
+            const ctx = sandbox(pid);
+            const old = ctx.run(`__mv(minimaxDeep(__fresh(), __turn, 1, undefined, defaultCharacter(0), []))`);
+            const neu = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 1, magnifiers: defaultCharacter(0), flags: ${ALL_FIXES_OFF}}))`);
+            expect(neu).toEqual(old);
+        });
+        test(`${pid} depth 2 with one removed turn and filters`, () => {
+            const ctx = sandbox(pid);
+            const first = ctx.run(`(function(){ const m = challengerGenerateMoves(__fresh(), __turn, [], false, CHALLENGER_DEFAULT_FLAGS)[0]; return {pieceCounter: m.pieceCounter, xClicked: m.xClicked, yClicked: m.yClicked}; })()`);
+            const rt = JSON.stringify([first]);
+            const old = ctx.run(`__mv(minimaxDeep(__fresh(), __turn, 2, ${rt}, defaultCharacter(0), ${filterJs}))`);
+            const neu = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 2, removedTurns: ${rt}, filters: ${filterJs}, magnifiers: defaultCharacter(0), flags: ${ALL_FIXES_OFF}}))`);
+            expect(neu).toEqual(old);
+        });
+    }
+});
+
+describe('approved fixes reach the search', () => {
+    test('fix 3 is wired in: the shared maxNumberOfMovesPerPieceFilter keeps pieces with <= maximum moves', () => {
+        // The filter works on lit squares before playerMove, so compare against
+        // reference filters with the intended / the old semantics.
+        const ctx = sandbox('cat-vs-cat/middlegame');
+        const max = 2;
+        const gen = (filterJs, flagsJs) => ctx.run(`challengerGenerateMoves(__fresh(), __turn, ${filterJs}, false, ${flagsJs}).map(m => m.pieceCounter + ',' + m.xClicked + ',' + m.yClicked)`);
+        const shared = `[{method: maxNumberOfMovesPerPieceFilter, options: {maximum: ${max}, exceptions: []}}]`;
+        const intended = `[{method: (o) => o.allowedMoves.slice(0, ${max}), options: {}}]`;
+        const oldSem = `[{method: (o) => o.allowedMoves.length > ${max} ? o.allowedMoves.slice(0, ${max}) : [], options: {}}]`;
+        const fixed = gen(shared, 'CHALLENGER_DEFAULT_FLAGS');
+        const unfixed = gen(shared, 'Object.assign({}, CHALLENGER_DEFAULT_FLAGS, {fixMaxMovesFilter: false})');
+        expect(fixed).toEqual(gen(intended, 'CHALLENGER_DEFAULT_FLAGS'));
+        expect(unfixed).toEqual(gen(oldSem, 'CHALLENGER_DEFAULT_FLAGS'));
+        expect(fixed).not.toEqual(unfixed); // the position has pieces with few moves
+    });
+    test('fix 1 reaches challengerChooseMove: a filter allowing one piece only decides the move', () => {
+        const ctx = sandbox('cat-vs-cat/middlegame');
+        const target = ctx.run(`(function(){ const ms = challengerGenerateMoves(__fresh(), __turn, [], false, CHALLENGER_DEFAULT_FLAGS); return ms[ms.length - 1].pieceCounter; })()`);
+        const f = `[{method: (o) => o.piecesCounter === ${target} ? o.allowedMoves : [], options: {}}]`;
+        const r = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 2, filters: ${f}}))`);
+        expect(r[0]).toBe(target);
+    });
+    test('depth given as a string or fraction is floored when fixDeepMagnifiers is on', () => {
+        const ctx = sandbox('cyborgs-vs-cat/endgame');
+        const a = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 3}))`);
+        const b = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: "3"}))`);
+        const c = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 3.5}))`);
+        expect(b).toEqual(a);
+        expect(c).toEqual(a);
+    });
+});
+
 describe('approved fixes (flags on by default)', () => {
     test('fix 1: filters are applied to the searching side (one move per piece -> 10 moves)', () => {
         const ctx = sandbox('classic-vs-classic/opening');
@@ -99,6 +152,23 @@ describe('never lose for free', () => {
         expect(r.info.error).toMatch(/boom/);
         expect(legalSet(ctx)).toContain(r.mv.slice(0, 3).join(','));
     });
+    test('a piece hook that throws during move generation still yields a move playerMove accepts', () => {
+        const ctx = sandbox('cat-vs-cat/middlegame');
+        // make the first own piece that has a move throw from afterPieceMove
+        const r = ctx.run(`(function(){
+            const s = __fresh();
+            const own = s.pieces.filter(p => p.color === __turn);
+            let victim = null;
+            for (const p of own) { lightBoardFE(p, {pieces: s.pieces, board: s.board, turn: __turn}, 'allowedMove', undefined, true); if (s.board.some(q => q.allowedMove)) { victim = p; break; } }
+            victim.afterPieceMove = function(){ throw new Error('hook boom'); };
+            const m = challengerSafeMove(s, __turn, {depth: 2});
+            const moverOk = m && own[m.pieceCounter] !== victim;
+            return {info: m.challengerInfo, moverOk: moverOk};
+        })()`);
+        expect(r.info.fallback).toBe('first-accepted-square');
+        expect(r.info.error).toMatch(/hook boom/);
+        expect(r.moverOk).toBe(true);
+    });
     test('no legal move: returns undefined without throwing', () => {
         const ctx = sandbox('bug-vs-bug/late-endgame');
         expect(ctx.run(`challengerSafeMove(__fresh(), __turn, {depth: 3}) === undefined`)).toBe(true);
@@ -115,5 +185,13 @@ describe('worker registration (level 201)', () => {
         const mv = ctx.get('JSONfn').parse(res.posted[0]);
         expect(typeof mv.pieceCounter).toBe('number');
         expect(mv.challengerInfo.version).toBe('v0');
+    });
+    test('an unknown AICharacter still gets a reply (falls back to defaultCharacter)', async () => {
+        const ctx = createContext({ seed: 1 });
+        const p = positions.get('cyborgs-vs-cat/endgame');
+        const msg = `{"state":${liveState(p)},"color":${JSON.stringify(p.turn)},"AIPower":201,"AICharacter":"noSuchCharacter","challengerOptions":{"depth":2}}`;
+        const res = await ctx.message(msg);
+        expect(res.error).toBeUndefined();
+        expect(res.posted.length).toBe(1);
     });
 });
