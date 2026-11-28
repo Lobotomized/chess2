@@ -19,6 +19,7 @@ importScripts('/src/AI/general.js')
 importScripts('/src/AI/magnifiers.js')
 importScripts('/src/AI/filters.js')
 importScripts('/src/AI/forcedAlgorithms.js')
+importScripts('/src/AI/challenger/challenger.js')
 
 
 function buildMagsFromLegacy(charConfig) {
@@ -203,6 +204,23 @@ self.addEventListener("message", async function(e) {
                 console.timeEnd('101')
             }
 
+            else if(obj.AIPower === 201){
+                // Challenger bot (src/AI/challenger). Options can be passed as
+                // obj.challengerOptions = {depth, timeLimitMs, maxNodes, flags}.
+                let co = obj.challengerOptions || {};
+                move = challengerSafeMove(obj.state, obj.color, {
+                    depth: co.depth !== undefined ? co.depth : 3,
+                    magnifiers: methods[obj.AICharacter](0),
+                    removedTurns: obj.removedTurns,
+                    timeLimitMs: co.timeLimitMs !== undefined ? co.timeLimitMs : 8000,
+                    maxNodes: co.maxNodes,
+                    flags: co.flags
+                });
+                if(!move){
+                    // No legal move: same as the other levels for now (no reply).
+                    return;
+                }
+            }
             else if(obj.AIPower === 'customEvolution'){
                 console.time('customEvolution');
                 // Read custom AI configuration

@@ -15,13 +15,13 @@ const path = require('path');
 const os = require('os');
 const { isMainThread } = require('worker_threads');
 const { createContext } = require('./harness');
-const { loadPositions, evolutionConfigs, LEVELS, runCase } = require('./cases');
+const { loadPositions, evolutionConfigs, LEVELS, CHALLENGER_BOTS, runCase } = require('./cases');
 const { ENGINE_HELPERS } = require('./positions');
 const { runPool, serve } = require('./pool');
 const { liveState, factoryNames: liveFactoryNames } = require('./live-pieces');
 
 const BASE_POSITIONS = ['classic-vs-classic/endgame', 'medieval-vs-medieval/middlegame', 'cyborgs-vs-cat/endgame', 'miniChess/start'];
-const BOT_NAMES = ['L0', 'L3', 'L101', 'evo:principalVariationSearch:d2:rich', 'evo:minimaxQuiescence:d2:filters'];
+const BOT_NAMES = ['L0', 'L3', 'L101', 'evo:principalVariationSearch:d2:rich', 'evo:minimaxQuiescence:d2:filters', 'C201:d2', 'C201:d3:t3s'];
 const UI_STUBS = 'var buildPieceModal = function(){}; var aiPowers = {}; var buildModal = function(){};';
 const MUTATE_JS = `
 function __mutate(stateStr, factoryName, color, pick){
@@ -51,7 +51,7 @@ function buildTasks() {
     const setup = createContext({ worker: null, extra: ['/boardGeneration.js'], seed: 99 });
     setup.run(UI_STUBS); setup.run(ENGINE_HELPERS); setup.run(MUTATE_JS);
     const positions = loadPositions().filter(p => BASE_POSITIONS.includes(p.id));
-    const bots = [...LEVELS, ...evolutionConfigs()].filter(b => BOT_NAMES.includes(b.name));
+    const bots = [...LEVELS, ...evolutionConfigs(), ...CHALLENGER_BOTS].filter(b => BOT_NAMES.includes(b.name));
     const tasks = [], skipped = [];
     for (const { name, file } of liveFactoryNames()) {
         for (const color of ['white', 'black']) {

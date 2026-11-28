@@ -37,6 +37,7 @@ const urlsToCache = [
   '/src/AI/general.js',
   '/src/AI/magnifiers.js',
   '/src/AI/filters.js',
+  '/src/AI/challenger/challenger.js',
   '/pieces/classic.js',
   '/pieces/bugs.js',
   '/pieces/animals.js',

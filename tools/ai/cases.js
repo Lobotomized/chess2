@@ -60,11 +60,17 @@ const LEVELS = [
     { name: 'L-5', AIPower: -5, depth: 3 },
     { name: 'L101', AIPower: 101, depth: 2 },
 ];
+// Challenger bot (level 201) configurations used by fuzz / arena.
+const CHALLENGER_BOTS = [
+    { name: 'C201:d2', AIPower: 201, challengerOptions: { depth: 2, timeLimitMs: 20000 } },
+    { name: 'C201:d3:t3s', AIPower: 201, challengerOptions: { depth: 3, timeLimitMs: 3000 } },
+];
 const CHARACTERS = ['offensiveCharacter', 'defensiveCharacter', 'positionalCharacter', 'positionalOffeniveCharacter', 'noPosition'];
 
 function buildMessage(position, bot) {
     const parts = [`"state":${liveState(position)}`, `"color":${JSON.stringify(position.turn)}`];
     if (bot.AIPower !== undefined) parts.push(`"AIPower":${JSON.stringify(bot.AIPower)}`);
+    if (bot.challengerOptions) parts.push(`"challengerOptions":${JSON.stringify(bot.challengerOptions)}`);
     if (bot.AICharacter) parts.push(`"AICharacter":${JSON.stringify(bot.AICharacter)}`);
     if (bot.cfg) {
         parts.push(`"AIPower":"customEvolution"`);
@@ -89,4 +95,4 @@ async function runCase(position, bot, seed, opts = {}) {
     return { move: [mv.pieceCounter, mv.xClicked, mv.yClicked], value: String(mv.value), rng: w.rng.calls, ms };
 }
 
-module.exports = { loadPositions, evolutionConfigs, LEVELS, CHARACTERS, ALGORITHMS, buildMessage, runCase, makeRng };
+module.exports = { loadPositions, evolutionConfigs, LEVELS, CHALLENGER_BOTS, CHARACTERS, ALGORITHMS, buildMessage, runCase, makeRng };
