@@ -47,6 +47,30 @@ function minimaxDeep(state,maximizer, depth, removedTurns,magnifiers,filters){
 //    any root move that could tie the best is searched exactly and the root
 //    reduction (getMoveByValue: last of equal values wins) is unchanged.
 const MINIMAX_DEEP_WIN = 9999999999999999999;
+function orderChildrenKeepFirst(children, maximizer, weakest) {
+    const n = children.length;
+    const keyed = new Array(n - 1);
+    for (let i = 1; i < n; i++) {
+        const c = children[i];
+        let m = 0;
+        if (c.won) {
+            m = c.won === maximizer ? 1e9 : -1e9;
+        } else {
+            const ps = c.pieces;
+            for (let j = 0; j < ps.length; j++) {
+                const v = ps[j].value;
+                const pv = (typeof v === 'number' && v === v) ? v : 0;
+                m += ps[j].color === maximizer ? pv : -pv;
+            }
+        }
+        keyed[i - 1] = { c: c, k: weakest ? -m : m, i: i };
+    }
+    keyed.sort((a, b) => (b.k - a.k) || (a.i - b.i));
+    const out = new Array(n);
+    out[0] = children[0];
+    for (let i = 0; i < n - 1; i++) out[i + 1] = keyed[i].c;
+    return out;
+}
 function minimaxDeepExactSearch(firstGen, maximizer, enemy, board, filters, plies, leafMagnifiers) {
     // value of a node that was produced at generation `gen` (1-based).
     // Nodes of odd generations reduce with min (their children are enemy
@@ -62,7 +86,15 @@ function minimaxDeepExactSearch(firstGen, maximizer, enemy, board, filters, plie
         }
         const weakest = (gen % 2) === 1; // min node
         const color = weakest ? enemy : maximizer;
-        const children = generateMovesFromPieces({pieces: node.pieces, board: board, turn: color, id: node.id}, color, filters);
+        let children = generateMovesFromPieces({pieces: node.pieces, board: board, turn: color, id: node.id}, color, filters);
+        // Move ordering (more cuts). The reduction is "first child's value, then
+        // strict improvements", so the result does not depend on the order of the
+        // remaining children (a NaN child is ignored unless it comes first). The
+        // original first child therefore stays first; the rest are ordered by
+        // material, best for the side to move first (stable, so ties keep order).
+        if (children.length > 2) {
+            children = orderChildrenKeepFirst(children, maximizer, weakest);
+        }
         let value;
         const len = children.length;
         for (let i = 0; i < len; i++) {
