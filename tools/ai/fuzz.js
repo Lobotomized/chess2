@@ -18,6 +18,7 @@ const { createContext } = require('./harness');
 const { loadPositions, evolutionConfigs, LEVELS, runCase } = require('./cases');
 const { ENGINE_HELPERS } = require('./positions');
 const { runPool, serve } = require('./pool');
+const { liveState, factoryNames: liveFactoryNames } = require('./live-pieces');
 
 const BASE_POSITIONS = ['classic-vs-classic/endgame', 'medieval-vs-medieval/middlegame', 'cyborgs-vs-cat/endgame', 'miniChess/start'];
 const BOT_NAMES = ['L0', 'L3', 'L101', 'evo:principalVariationSearch:d2:rich', 'evo:minimaxQuiescence:d2:filters'];
@@ -52,13 +53,13 @@ function buildTasks() {
     const positions = loadPositions().filter(p => BASE_POSITIONS.includes(p.id));
     const bots = [...LEVELS, ...evolutionConfigs()].filter(b => BOT_NAMES.includes(b.name));
     const tasks = [], skipped = [];
-    for (const { name, file } of factoryNames()) {
+    for (const { name, file } of liveFactoryNames()) {
         for (const color of ['white', 'black']) {
             for (const p of positions) {
                 const key0 = `${name}:${color}@${p.id}`;
                 let state;
                 try {
-                    state = setup.run(`__mutate(${JSON.stringify(p.state)}, ${JSON.stringify(name)}, ${JSON.stringify(color)}, ${(seedFor(key0) % 1000) / 1000})`);
+                    state = setup.run(`__mutate(${JSON.stringify(liveState(p))}, ${JSON.stringify(name)}, ${JSON.stringify(color)}, ${(seedFor(key0) % 1000) / 1000})`);
                 } catch (e) { tasks.push({ key: key0 + ' :: build', piece: name, file, kind: 'build-error', error: String(e.message || e) }); continue; }
                 if (!state) { skipped.push(key0); continue; }
                 const position = { id: key0, turn: p.turn, state };

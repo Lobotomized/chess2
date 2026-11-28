@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { createContext } = require('./harness');
 const { loadPositions } = require('./cases');
+const { liveState } = require('./live-pieces');
 
 const PERFT_JS = `
 function __fp(pieces, won){
@@ -50,7 +51,7 @@ function run() {
         const t0 = Date.now();
         let r;
         try {
-            r = JSON.parse(ctx.run(`__runPerft(${JSON.stringify(p.state)}, ${JSON.stringify(p.turn)}, ${depthFor(p)})`));
+            r = JSON.parse(ctx.run(`__runPerft(${JSON.stringify(liveState(p))}, ${JSON.stringify(p.turn)}, ${depthFor(p)})`));
         } catch (e) { r = { error: String(e.message || e) }; }
         out[p.id] = r;
         console.error(p.id.padEnd(44), r.error ? 'ERROR ' + r.error : r.counts.join(' / '), `${Date.now() - t0}ms`);

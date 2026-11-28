@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { createContext, makeRng } = require('./harness');
+const { liveState } = require('./live-pieces');
 
 const POSITIONS_FILE = path.join(__dirname, 'data', 'positions.json');
 function loadPositions() { return JSON.parse(fs.readFileSync(POSITIONS_FILE, 'utf8')); }
@@ -62,7 +63,7 @@ const LEVELS = [
 const CHARACTERS = ['offensiveCharacter', 'defensiveCharacter', 'positionalCharacter', 'positionalOffeniveCharacter', 'noPosition'];
 
 function buildMessage(position, bot) {
-    const parts = [`"state":${position.state}`, `"color":${JSON.stringify(position.turn)}`];
+    const parts = [`"state":${liveState(position)}`, `"color":${JSON.stringify(position.turn)}`];
     if (bot.AIPower !== undefined) parts.push(`"AIPower":${JSON.stringify(bot.AIPower)}`);
     if (bot.AICharacter) parts.push(`"AICharacter":${JSON.stringify(bot.AICharacter)}`);
     if (bot.cfg) {

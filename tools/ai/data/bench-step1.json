@@ -1,0 +1,310 @@
+{
+ "node": "v24.12.0",
+ "runs": 5,
+ "rows": [
+  {
+   "position": "classic-vs-classic/opening",
+   "bot": "L3",
+   "median": 173.9169,
+   "min": 170.3326,
+   "max": 186.9388,
+   "generated": 420,
+   "evaluated": 400,
+   "peakHeapMB": null,
+   "move": [
+    12,
+    4,
+    4
+   ],
+   "value": "-5.549999999999178"
+  },
+  {
+   "position": "classic-vs-classic/opening",
+   "bot": "L101",
+   "median": 81.1489,
+   "min": 76.6279,
+   "max": 84.5469,
+   "generated": 420,
+   "evaluated": 91,
+   "peakHeapMB": null,
+   "move": [
+    12,
+    4,
+    4
+   ],
+   "value": "-9.249999999999456"
+  },
+  {
+   "position": "classic-vs-classic/opening",
+   "bot": "L5",
+   "median": 3967.0275,
+   "min": 3900.8686,
+   "max": 4020.0008,
+   "generated": 9322,
+   "evaluated": 8902,
+   "peakHeapMB": 206.8784408569336,
+   "move": [
+    12,
+    4,
+    4
+   ],
+   "value": "-3.9399999999988693"
+  },
+  {
+   "position": "classic-vs-classic/endgame",
+   "bot": "L5",
+   "median": 745.5535,
+   "min": 743.2842,
+   "max": 757.4653,
+   "generated": 4028,
+   "evaluated": 3846,
+   "peakHeapMB": 42.960418701171875,
+   "move": [
+    3,
+    5,
+    5
+   ],
+   "value": "25.00000000000064"
+  },
+  {
+   "position": "classic-vs-classic/late-endgame",
+   "bot": "L6",
+   "median": 1057.0546,
+   "min": 1051.3601,
+   "max": 1105.7934,
+   "generated": 12223,
+   "evaluated": 10430,
+   "peakHeapMB": 64.816162109375,
+   "move": [
+    2,
+    5,
+    3
+   ],
+   "value": "8.60000000000009"
+  },
+  {
+   "position": "bug-vs-classic/middlegame",
+   "bot": "L3",
+   "median": 289.9616,
+   "min": 276.6932,
+   "max": 305.1577,
+   "generated": 1078,
+   "evaluated": 1041,
+   "peakHeapMB": 0,
+   "move": [
+    9,
+    2,
+    3
+   ],
+   "value": "17.119999999999436"
+  },
+  {
+   "position": "medieval-vs-medieval/middlegame",
+   "bot": "L3",
+   "median": 550.7117,
+   "min": 534.908,
+   "max": 559.5402,
+   "generated": 3226,
+   "evaluated": 3186,
+   "peakHeapMB": 76.38230895996094,
+   "move": [
+    11,
+    7,
+    3
+   ],
+   "value": "-16.099999999999635"
+  },
+  {
+   "position": "cat-vs-cat/middlegame",
+   "bot": "L4",
+   "median": 655.4941,
+   "min": 626.4938,
+   "max": 671.1872,
+   "generated": 1659,
+   "evaluated": 1622,
+   "peakHeapMB": 14.127700805664062,
+   "move": [
+    7,
+    4,
+    4
+   ],
+   "value": "-6.350020000000678"
+  },
+  {
+   "position": "cyborgs-vs-cyborgs/middlegame",
+   "bot": "L-2",
+   "median": 282.2033,
+   "min": 268.0016,
+   "max": 295.7886,
+   "generated": 1648,
+   "evaluated": 1598,
+   "peakHeapMB": 11.24371337890625,
+   "move": [
+    6,
+    3,
+    4
+   ],
+   "value": "4.5400000000006"
+  },
+  {
+   "position": "promoters-vs-bug/endgame",
+   "bot": "L-5",
+   "median": 20.1822,
+   "min": 19.4757,
+   "max": 22.9859,
+   "generated": 2763,
+   "evaluated": 2625,
+   "peakHeapMB": 21.830810546875,
+   "move": [
+    6,
+    5,
+    7
+   ],
+   "value": "-199.10000000000002"
+  },
+  {
+   "position": "cat-vs-medieval/endgame",
+   "bot": "L-3",
+   "median": 1658.6283,
+   "min": 1606.7819,
+   "max": 1679.3281,
+   "generated": 8841,
+   "evaluated": 8217,
+   "peakHeapMB": 0,
+   "move": [
+    1,
+    0,
+    6
+   ],
+   "value": "-2986.899909999999"
+  },
+  {
+   "position": "classic-vs-cat/middlegame",
+   "bot": "evo:minimaxAlphaBeta:d2:rich",
+   "median": 508.788,
+   "min": 502.6509,
+   "max": 534.7775,
+   "generated": 1593,
+   "evaluated": 423,
+   "peakHeapMB": null,
+   "move": [
+    11,
+    5,
+    5
+   ],
+   "value": "447.39909090909157"
+  },
+  {
+   "position": "medieval-vs-medieval/middlegame",
+   "bot": "evo:principalVariationSearch:d2:rich",
+   "median": 101.9119,
+   "min": 94.1518,
+   "max": 111.1379,
+   "generated": 3226,
+   "evaluated": 96,
+   "peakHeapMB": null,
+   "move": [
+    11,
+    7,
+    3
+   ],
+   "value": "-854.3824133333299"
+  },
+  {
+   "position": "cyborgs-vs-cat/endgame",
+   "bot": "evo:minimaxQuiescence:d2:filters",
+   "median": 21.2842,
+   "min": 21.0031,
+   "max": 24.7828,
+   "generated": 161,
+   "evaluated": 115,
+   "peakHeapMB": null,
+   "move": [
+    3,
+    2,
+    5
+   ],
+   "value": "-2325.830000000001"
+  },
+  {
+   "position": "promoters-vs-promoters/middlegame",
+   "bot": "evo:minimaxAlphaBetaBudget:d2",
+   "median": 18.4143,
+   "min": 18.0665,
+   "max": 22.283,
+   "generated": 2942,
+   "evaluated": 910,
+   "peakHeapMB": null,
+   "move": [
+    3,
+    3,
+    3
+   ],
+   "value": "1584"
+  },
+  {
+   "position": "cat-vs-medieval/endgame",
+   "bot": "evo:bestFirstSearch:d2",
+   "median": 10.4265,
+   "min": 9.5871,
+   "max": 11.6459,
+   "generated": 2018,
+   "evaluated": 2018,
+   "peakHeapMB": 6.9095611572265625,
+   "move": [
+    0,
+    0,
+    4
+   ],
+   "value": "undefined"
+  },
+  {
+   "position": "cyborgs-vs-cat/late-endgame",
+   "bot": "evo:proofNumberSearch:d2",
+   "median": 392.6219,
+   "min": 382.813,
+   "max": 402.7602,
+   "generated": 100019,
+   "evaluated": 0,
+   "peakHeapMB": null,
+   "move": [
+    1,
+    7,
+    7
+   ],
+   "value": "undefined"
+  },
+  {
+   "position": "grandRandomChess/start",
+   "bot": "L3",
+   "median": 331.8898,
+   "min": 321.6333,
+   "max": 336.1675,
+   "generated": 650,
+   "evaluated": 625,
+   "peakHeapMB": null,
+   "move": [
+    5,
+    2,
+    8
+   ],
+   "value": "0"
+  },
+  {
+   "position": "miniChess/start",
+   "bot": "L5",
+   "median": 290.2476,
+   "min": 277.131,
+   "max": 300.2532,
+   "generated": 1322,
+   "evaluated": 1212,
+   "peakHeapMB": 0,
+   "move": [
+    3,
+    4,
+    4
+   ],
+   "value": "1.5900000000002361"
+  }
+ ]
+}

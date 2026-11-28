@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { createContext } = require('./harness');
+const { tagFactoriesJs } = require('./live-pieces');
 
 const RACES = ['classic', 'medieval', 'bug', 'promoters', 'cyborgs', 'cat'];
 
@@ -109,7 +110,7 @@ function generate() {
     let seed = 1000;
     for (const [w, b] of matchups()) {
         const ctx = createContext({ worker: null, extra: ['/boardGeneration.js'], seed: seed++ });
-        ctx.run(ENGINE_HELPERS); ctx.run('var buildPieceModal = function(){}; var aiPowers = {}; var buildModal = function(){};');
+        ctx.run(ENGINE_HELPERS); ctx.run('var buildPieceModal = function(){}; var aiPowers = {}; var buildModal = function(){};'); ctx.run(tagFactoriesJs());
         ctx.run(`var __state={board:[],pieces:[],turn:'white'}; raceChoiceChess(__state, ${JSON.stringify(w)}, ${JSON.stringify(b)});`);
         const tag = `${w}-vs-${b}`;
         add(ctx, `${tag}/opening`, `${w} (white) vs ${b} (black), start`);
@@ -122,7 +123,7 @@ function generate() {
     }
     for (const fn of OTHER_BOARDS) {
         const ctx = createContext({ worker: null, extra: ['/boardGeneration.js'], seed: seed++ });
-        ctx.run(ENGINE_HELPERS); ctx.run('var buildPieceModal = function(){}; var aiPowers = {}; var buildModal = function(){};');
+        ctx.run(ENGINE_HELPERS); ctx.run('var buildPieceModal = function(){}; var aiPowers = {}; var buildModal = function(){};'); ctx.run(tagFactoriesJs());
         try {
             ctx.run(`var __state={board:[],pieces:[],turn:'white'}; ${fn}(__state); __state.turn = __state.turn || 'white';`);
         } catch (e) {

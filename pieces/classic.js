@@ -474,59 +474,59 @@ function kingFactory(color, x, y, options) {
                 ]
             }
 
-            if(!isPositionAttacked(state,this.color,this.x,this.y+1) && 
-                !squaresToRemove.find((sq) => {
+            if(!squaresToRemove.find((sq) => {
                     return sq.x === this.x && sq.y === this.y+1
-                })
+                }) &&
+                !isPositionAttacked(state,this.color,this.x,this.y+1)
             ){
                 toReturn.push({ type: 'absolute', x: 0, y: 1 });
             }
-            if(!isPositionAttacked(state,this.color,this.x+1,this.y) && 
-                !squaresToRemove.find((sq) => {
+            if(!squaresToRemove.find((sq) => {
                     return sq.x === this.x+1 && sq.y === this.y
-                })
+                }) &&
+                !isPositionAttacked(state,this.color,this.x+1,this.y)
             ){
                 toReturn.push({ type: 'absolute', x: 1, y: 0 });
             }
-            if(!isPositionAttacked(state,this.color,this.x+1,this.y+1) && 
-                !squaresToRemove.find((sq) => {
+            if(!squaresToRemove.find((sq) => {
                     return sq.x === this.x+1 && sq.y === this.y+1
-                })
+                }) &&
+                !isPositionAttacked(state,this.color,this.x+1,this.y+1)
             ){
                 toReturn.push({ type: 'absolute', x: 1, y: 1 });
             }
-            if(!isPositionAttacked(state,this.color,this.x-1,this.y-1) && 
-                !squaresToRemove.find((sq) => {
+            if(!squaresToRemove.find((sq) => {
                     return sq.x === this.x-1 && sq.y === this.y-1
-                })
+                }) &&
+                !isPositionAttacked(state,this.color,this.x-1,this.y-1)
             ){
                 toReturn.push({ type: 'absolute', x: -1, y: -1 });
             }
-            if(!isPositionAttacked(state,this.color,this.x,this.y-1) && 
-                !squaresToRemove.find((sq) => {
+            if(!squaresToRemove.find((sq) => {
                     return sq.x === this.x && sq.y === this.y-1
-                })
+                }) &&
+                !isPositionAttacked(state,this.color,this.x,this.y-1)
             ){
                 toReturn.push({ type: 'absolute', x: 0, y: -1 });
             }
-            if(!isPositionAttacked(state,this.color,this.x-1,this.y)  && 
-                !squaresToRemove.find((sq) => {
+            if(!squaresToRemove.find((sq) => {
                     return sq.x === this.x-1 && sq.y === this.y
-                })
+                }) &&
+                !isPositionAttacked(state,this.color,this.x-1,this.y)
             ){
                 toReturn.push({ type: 'absolute', x: -1, y: 0 });
             }
-            if(!isPositionAttacked(state,this.color,this.x-1,this.y+1) && 
-                !squaresToRemove.find((sq) => {
+            if(!squaresToRemove.find((sq) => {
                     return sq.x === this.x-1 && sq.y === this.y+1
-                })
+                }) &&
+                !isPositionAttacked(state,this.color,this.x-1,this.y+1)
             ){
                 toReturn.push({ type: 'absolute', x: -1, y: 1 });
             }
-            if(!isPositionAttacked(state,this.color,this.x+1,this.y-1) && 
-                !squaresToRemove.find((sq) => {
+            if(!squaresToRemove.find((sq) => {
                     return sq.x === this.x + 1 && sq.y === this.y-1
-                })
+                }) &&
+                !isPositionAttacked(state,this.color,this.x+1,this.y-1)
                 ){
                 toReturn.push({ type: 'absolute', x: 1, y: -1 });
             }
@@ -544,10 +544,15 @@ function kingFactory(color, x, y, options) {
                         return false
                     }
 
+                    // All three checks are pure queries: evaluate the cheap one first.
                     const isTheRoadEmpty = checkEmptyHorizontalBetween(state,this,piece);
-                    const isTheCastleCrossed = isRoadAttacked(state,enemyColor,this,piece)
-                    const amIChecked = areYouCheckedWithoutTempMoves(state,enemyColor,this)
-                    if(isTheRoadEmpty && !isTheCastleCrossed && !amIChecked){
+                    if(!isTheRoadEmpty){
+                        return false
+                    }
+                    if(isRoadAttacked(state,enemyColor,this,piece)){
+                        return false
+                    }
+                    if(!areYouCheckedWithoutTempMoves(state,enemyColor,this)){
                         return true
                     }
                 })
@@ -670,15 +675,17 @@ function kingFactory(color, x, y, options) {
             
             for (let i = state.pieces.length - 1; i >= 0; i--) {
                 const piece = state.pieces[i]
+                // Only enemy moves are checked below; friendly pieces'
+                // conditionalMoves results were never used.
+                if (piece.color != enemyColor) continue;
                 let tempMoves = [];
                 if (piece.conditionalMoves) {
                     tempMoves = piece.conditionalMoves(state);
                 }
-            
-                
-                for(let ii = [...piece.moves, ...tempMoves].length-1; ii>=0; ii--){
-                    const move = [...piece.moves, ...tempMoves][ii];
-                    if (piece.color == enemyColor) {
+                const allMoves = tempMoves.length ? [...piece.moves, ...tempMoves] : piece.moves;
+                for(let ii = allMoves.length-1; ii>=0; ii--){
+                    const move = allMoves[ii];
+                    {
 
                         if ((move.type == 'absolute' || move.type == 'takeMove') && !move.friendlyPieces && !move.impotent && !(attemptMove.x == piece.x && attemptMove.y == piece.y)) {
                             if(piece.x + move.x === this.x && piece.y + move.y === this.y){

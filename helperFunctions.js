@@ -267,12 +267,18 @@ function areYouChecked (state,enemyColor,me){
                 let midObj = {conditionalMoves:piece.conditionalMoves}
                piece.conditionalMoves = JSONfnHelper.parse(JSONfnHelper.stringify(midObj)).conditionalMoves;
             }
-    
-            tempMoves = piece.conditionalMoves(state);
-        }
-        for(let ii = [...piece.moves, ...tempMoves].length-1; ii>=0; ii--){
-            const move = [...piece.moves, ...tempMoves][ii];
+            // Only enemy pieces' moves are inspected below. Friendly pieces'
+            // conditionalMoves results were never used (their only side effect,
+            // the classic King's pre-selection highlight, is not read here).
             if (piece.color == enemyColor) {
+                tempMoves = piece.conditionalMoves(state);
+            }
+        }
+        if (piece.color != enemyColor) continue;
+        const allMoves = tempMoves.length ? [...piece.moves, ...tempMoves] : piece.moves;
+        for(let ii = allMoves.length-1; ii>=0; ii--){
+            const move = allMoves[ii];
+            {
                 if ((move.type == 'absolute' || move.type == 'takeMove') && !move.impotent) {
                     if(piece.x + move.x == me.x && piece.y + move.y == me.y){
                         return true;
@@ -297,34 +303,34 @@ function areYouChecked (state,enemyColor,me){
 }
 
 function areYouCheckedWithoutTempMoves(state,enemyColor,me, flag){
-    let toReturn = false;
-    for (let i = state.pieces.length - 1; i >= 0; i--) {
-        const piece = state.pieces[i]
-        
-        for(let ii = [...piece.moves].length-1; ii>=0; ii--){
-            const move = [...piece.moves][ii];
-            if (piece.color == enemyColor) {
-
-                if ((move.type == 'absolute' || move.type == 'takeMove') && !move.impotent) {
-                    if(piece.x + move.x == me.x && piece.y + move.y == me.y){
-                        toReturn =  true;
-                    }
+    // Pure query (blockableCheck has no side effects), so it can stop at the
+    // first attacker and skip non-enemy pieces without changing the result.
+    const pieces = state.pieces;
+    for (let i = pieces.length - 1; i >= 0; i--) {
+        const piece = pieces[i]
+        if (piece.color != enemyColor) continue;
+        const moves = piece.moves;
+        for(let ii = moves.length-1; ii>=0; ii--){
+            const move = moves[ii];
+            if ((move.type == 'absolute' || move.type == 'takeMove') && !move.impotent) {
+                if(piece.x + move.x == me.x && piece.y + move.y == me.y){
+                    return true;
                 }
-                else if (move.type == 'blockable' && !move.impotent) {
-                    if (move.repeat) {
-                        const limit = move.limit || 100;
-                        const offsetX = move.offsetX || 0;
-                        const offsetY = move.offsetY || 0;
-                        if(blockableCheck(state, move.x, move.y, piece.x + offsetX, piece.y + offsetY, move, limit, me,'rokado') == 'block'){
-                            toReturn = true;
-                        }
+            }
+            else if (move.type == 'blockable' && !move.impotent) {
+                if (move.repeat) {
+                    const limit = move.limit || 100;
+                    const offsetX = move.offsetX || 0;
+                    const offsetY = move.offsetY || 0;
+                    if(blockableCheck(state, move.x, move.y, piece.x + offsetX, piece.y + offsetY, move, limit, me,'rokado') == 'block'){
+                        return true;
                     }
                 }
             }
         }
     }
 
-    return toReturn
+    return false
 
 }
 
@@ -374,7 +380,7 @@ function isRoadAttacked(state,enemyColor,pointOne,pointTwo){
     }
     for(let c = distance-1; c > 0; c--){
         if(areYouCheckedWithoutTempMoves(state,enemyColor,{x:actor.x-c,y:actor.y,color:myColor}, 'rokado')){
-            checker = true;
+            return true; // pure query: the first attacked square decides
         }
 
     }

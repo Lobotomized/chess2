@@ -109,7 +109,8 @@ if (!isMainThread) {
             const gold = JSON.parse(fs.readFileSync(file(tier), 'utf8'));
             // --max-ms N: only cases that took <= N ms when recorded (fast CI subset)
             const maxMs = args.includes('--max-ms') ? +args[args.indexOf('--max-ms') + 1] : Infinity;
-            cases = cases.filter(c => gold[c.key] && !gold[c.key].slow && (gold[c.key].ms || 0) <= maxMs);
+            const only = args.includes('--only') ? new RegExp(args[args.indexOf('--only') + 1]) : null;
+            cases = cases.filter(c => gold[c.key] && !gold[c.key].slow && (gold[c.key].ms || 0) <= maxMs && (!only || only.test(c.key)));
         }
         const { results, seconds } = await runAll(cases, jobs, tier, mode === 'check' ? capMs * 3 : capMs);
         if (mode === 'record') {
@@ -125,7 +126,7 @@ if (!isMainThread) {
             const strip = (r) => r && JSON.stringify({ ...r, ms: undefined });
             const bad = cases.filter(c => strip(gold[c.key]) !== strip(results[c.key]));
             const ran = new Set(cases.map(c => c.key));
-            const missing = Object.keys(gold).filter(k => !gold[k].slow && !ran.has(k) && !args.includes('--max-ms'));
+            const missing = Object.keys(gold).filter(k => !gold[k].slow && !ran.has(k) && !args.includes('--max-ms') && !args.includes('--only'));
             for (const c of bad.slice(0, 40)) console.log('MISMATCH', c.key, '\n   gold:', strip(gold[c.key]), '\n   now: ', strip(results[c.key]));
             console.log(`${cases.length - bad.length}/${cases.length} identical, ${bad.length} mismatches, ${missing.length} recorded cases not run (${seconds.toFixed(0)}s)`);
             process.exitCode = bad.length || missing.length ? 1 : 0;
