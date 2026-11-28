@@ -21,6 +21,8 @@ jobs:
         run: node tools/ai/perft.js check
       - name: Golden master, fast subset (old bots unchanged)
         run: node tools/ai/golden.js check --tier quick --max-ms 3000 --jobs 4
+      - name: Evolution games unchanged
+        run: node tools/ai/evo-games.js check
       - name: Fuzz the piece pool
         run: node tools/ai/fuzz.js --jobs 4 --cap 60 --json fuzz-report.json
       - uses: actions/upload-artifact@v4

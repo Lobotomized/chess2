@@ -37,7 +37,8 @@ const PAIRINGS = [
       charBlack: { id: 'H', algorithm: 'minimaxAlphaBeta', depth: 2, magnifiers: RICH, useRandomlyRemove: true, rrN: 3, useNthChance: true, nthChance: 0.2, useRemoveWellPositioned: true, rwpN: 3 } },
     { key: 'rpgArmySmall classic-cyborgs ab2 vs deep2', whiteRace: 'classic', blackRace: 'cyborgs', gameType: 'rpgArmyChessSmall',
       charWhite: { id: 'I', algorithm: 'minimaxAlphaBeta', depth: 2, magnifiers: RICH }, charBlack: { id: 'J', algorithm: 'minimaxDeep', depth: 2, magnifiers: PIECE } },
-    { key: 'promoters-classic pns1 vs ab2', whiteRace: 'promoters', blackRace: 'classic',
+    // proofNumberSearch on a full 8x8 setup runs out of memory even at depth 1, so it is covered on a small army.
+    { key: 'rpgArmySmall promoters-classic pns1 vs ab2', whiteRace: 'promoters', blackRace: 'classic', gameType: 'rpgArmyChessSmall',
       charWhite: { id: 'K', algorithm: 'proofNumberSearch', depth: 1, magnifiers: PIECE }, charBlack: { id: 'L', algorithm: 'minimaxAlphaBeta', depth: 2, magnifiers: PIECE } },
 ];
 
