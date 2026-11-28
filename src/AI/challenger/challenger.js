@@ -10,9 +10,12 @@
 // off and no time cap it returns exactly what minimaxDeep returns.
 // =============================================================================
 
-var CHALLENGER_VERSION = 'v0';
+var CHALLENGER_VERSION = 'v1';
 
 var CHALLENGER_DEFAULT_FLAGS = {
+    // Search engine: 'v1' = core search of build step 2 (search-v1.js);
+    // 'v0' = exact alpha-beta form of minimaxDeep (the flags-off invariant).
+    engine: 'v1',
     // Bug 1: apply move filters in move generation (2023 semantics: only the
     // searching side's own moves, unless a filter sets allowEnemy).
     fixFilters: true,
@@ -254,6 +257,12 @@ function challengerChooseMove(state, color, opts) {
     } else {
         plies = 1;
         leafMagnifiers = magnifiers;
+    }
+
+    // v1 lives in search-v1.js; if it is missing (e.g. a stale cached worker
+    // script), fall back to the v0 search instead of failing.
+    if (flags.engine === 'v1' && typeof challengerV1ChooseMove === 'function') {
+        return challengerV1ChooseMove(state, color, opts, flags, rootMoves, plies, leafMagnifiers, filters, clock);
     }
 
     let move, info;

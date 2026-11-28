@@ -4,7 +4,7 @@ const { loadPositions } = require('../tools/ai/cases');
 const { liveState } = require('../tools/ai/live-pieces');
 
 const positions = new Map(loadPositions().map(p => [p.id, p]));
-const ALL_FIXES_OFF = '{fixFilters:false, fixDeepMagnifiers:false, fixMaxMovesFilter:false, fixRemovedTurns:false, safetyFallback:false}';
+const ALL_FIXES_OFF = '{engine:"v0", fixFilters:false, fixDeepMagnifiers:false, fixMaxMovesFilter:false, fixRemovedTurns:false, safetyFallback:false}';
 
 function sandbox(positionId) {
     const ctx = createContext({ seed: 1 });
@@ -184,7 +184,8 @@ describe('worker registration (level 201)', () => {
         expect(res.error).toBeUndefined();
         const mv = ctx.get('JSONfn').parse(res.posted[0]);
         expect(typeof mv.pieceCounter).toBe('number');
-        expect(mv.challengerInfo.version).toBe('v0');
+        expect(mv.challengerInfo.version).toBe('v1');
+        expect(mv.challengerInfo.engine).toBe('v1');
     });
     test('an unknown AICharacter still gets a reply (falls back to defaultCharacter)', async () => {
         const ctx = createContext({ seed: 1 });

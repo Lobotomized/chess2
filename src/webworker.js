@@ -20,6 +20,7 @@ importScripts('/src/AI/magnifiers.js')
 importScripts('/src/AI/filters.js')
 importScripts('/src/AI/forcedAlgorithms.js')
 importScripts('/src/AI/challenger/challenger.js')
+importScripts('/src/AI/challenger/search-v1.js')
 
 
 function buildMagsFromLegacy(charConfig) {
