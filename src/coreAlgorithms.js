@@ -12,36 +12,12 @@ function minimaxDeep(state,maximizer, depth, removedTurns,magnifiers,filters){
             return findSame !== undefined;
         })
     }
-    if(depth === 2){
-
-        const secondGen = generateMovesFromMoves(firstGen, enemy,state.board,filters, true);
-    
-        evalMoves(secondGen,maximizer,state.board,magnifiers);
-        evalParents(firstGen,secondGen,true, maximizer);
-        return getMoveByValue(firstGen)
-    }
-    else if(depth === 3){
-        const secondGen = generateMovesFromMoves(firstGen, enemy,state.board,filters, true);
-        const thirdGen = generateMovesFromMoves(secondGen, maximizer,state.board,filters);
-        evalMoves(thirdGen,maximizer,state.board,magnifiers);
-        evalParents(secondGen,thirdGen, false, maximizer);
-        evalParents(firstGen,secondGen, true, maximizer);
-
-        return getMoveByValue(firstGen)
-
-    }
-
-    else if(depth >= 4){
-        const secondGen =generateMovesFromMoves(firstGen, enemy,state.board,filters, true);
-        const thirdGen =generateMovesFromMoves(secondGen, maximizer,state.board,filters)
-        const fourthGen = generateMovesFromMoves(thirdGen, enemy,state.board, filters, true);
-        
-        evalMoves(fourthGen,maximizer,state.board,defaultCharacter(0));
-        evalParents(thirdGen, fourthGen,true, maximizer);
-        evalParents(secondGen, thirdGen,false, maximizer);
-        evalParents(firstGen,secondGen,true, maximizer);
-    
-        return getMoveByValue(firstGen)
+    if(depth === 2 || depth === 3 || depth >= 4){
+        // depth 2 and 3 search that many plies; depth >= 4 always searches
+        // exactly 4 plies with defaultCharacter(0) at the leaves (as before).
+        const plies = depth >= 4 ? 4 : depth;
+        const leafMagnifiers = depth >= 4 ? defaultCharacter(0) : magnifiers;
+        return minimaxDeepExactSearch(firstGen, maximizer, enemy, state.board, filters, plies, leafMagnifiers);
     }
     else{
         evalMoves(firstGen,maximizer,state.board,magnifiers);
@@ -56,6 +32,76 @@ function minimaxDeep(state,maximizer, depth, removedTurns,magnifiers,filters){
         });
         return getMoveByValue(firstGen)
     }
+}
+
+// Exact replacement for minimaxDeep's level-by-level tree (generate every
+// generation, evaluate every leaf, then evalParents/getMoveByValue).
+// It returns the same move with the same value, ties included:
+//  - nodes are expanded depth-first in the original generation order;
+//  - leaves (last ply) are always scored with evaluateBoard, even if won;
+//  - an inner node that is won scores +/-9999999999999999999, an inner node
+//    with no children scores the evalParents sentinel for its side;
+//  - inner nodes reduce their children exactly like evalParents (first child
+//    sets the value, then strict > / < updates, so NaN behaves the same);
+//  - a subtree is cut only when its value is STRICTLY outside the window, so
+//    any root move that could tie the best is searched exactly and the root
+//    reduction (getMoveByValue: last of equal values wins) is unchanged.
+const MINIMAX_DEEP_WIN = 9999999999999999999;
+function minimaxDeepExactSearch(firstGen, maximizer, enemy, board, filters, plies, leafMagnifiers) {
+    // value of a node that was produced at generation `gen` (1-based).
+    // Nodes of odd generations reduce with min (their children are enemy
+    // moves), even generations with max.
+    // alpha: caller only needs exact values >= alpha (min nodes may stop once below).
+    // beta:  caller only needs exact values <= beta (max nodes may stop once above).
+    function nodeValue(node, gen, alpha, beta) {
+        if (gen === plies) {
+            return evaluateBoard(maximizer, node.pieces, board, leafMagnifiers);
+        }
+        if (node.won) {
+            return node.won === maximizer ? MINIMAX_DEEP_WIN : -MINIMAX_DEEP_WIN;
+        }
+        const weakest = (gen % 2) === 1; // min node
+        const color = weakest ? enemy : maximizer;
+        const children = generateMovesFromPieces({pieces: node.pieces, board: board, turn: color, id: node.id}, color, filters);
+        let value;
+        const len = children.length;
+        for (let i = 0; i < len; i++) {
+            let c;
+            if (weakest) {
+                // child is a max node: we only care whether it goes below our current value
+                c = nodeValue(children[i], gen + 1, alpha, value === undefined ? beta : (value < beta ? value : beta));
+            } else {
+                c = nodeValue(children[i], gen + 1, value === undefined ? alpha : (value > alpha ? value : alpha), beta);
+            }
+            if (value === undefined) {
+                value = c;
+            } else if (!weakest && c > value) {
+                value = c;
+            } else if (weakest && c < value) {
+                value = c;
+            }
+            if (weakest ? value < alpha : value > beta) {
+                return value; // strictly outside the window: a bound is enough
+            }
+        }
+        if (value === undefined) {
+            value = weakest ? MINIMAX_DEEP_WIN : -MINIMAX_DEEP_WIN;
+        }
+        return value;
+    }
+
+    let best;
+    for (let i = 0; i < firstGen.length; i++) {
+        const move = firstGen[i];
+        // Exact value needed only if it could tie or beat the best so far.
+        const alpha = best === undefined ? -Infinity : best.value;
+        move.value = nodeValue(move, 1, alpha, Infinity);
+        // getMoveByValue(firstGen): keep max only if strictly greater
+        if (best === undefined || !(best.value > move.value)) {
+            best = move;
+        }
+    }
+    return best;
 }
 
 function alphaBeta(state, depth, alpha, beta, isMaximizer, maximizerColor, filters, magnifiers) {
