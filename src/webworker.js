@@ -214,7 +214,10 @@ self.addEventListener("message", async function(e) {
                 // when a caller passes filters.
                 // Levels 202 (easy) and 203 (medium) are presets of the same bot
                 // (CHALLENGER_LEVEL_PRESETS); challengerOptions override them.
+                // (level 201 with explicit challengerOptions: those options only,
+                // so tools can run fixed-depth / custom configurations)
                 let preset = (typeof CHALLENGER_LEVEL_PRESETS !== 'undefined' && CHALLENGER_LEVEL_PRESETS[obj.AIPower]) || {};
+                if (obj.AIPower === 201 && obj.challengerOptions) preset = {};
                 let co = Object.assign({}, preset, obj.challengerOptions || {});
                 let challengerMags;
                 try {
@@ -226,11 +229,12 @@ self.addEventListener("message", async function(e) {
                     move = challengerSafeMove(obj.state, obj.color, {
                         // deepen until the soft time (3 s; more when the best move is
                         // unstable), never past the hard cap (8 s)
-                        depth: co.depth !== undefined ? co.depth : 64,
+                        // explicit depth = fixed-depth mode (no soft time unless given)
+                        depth: co.depth !== undefined ? co.depth : ((co.flags && co.flags.engine === 'v0') ? 3 : 64),
                         magnifiers: challengerMags,
                         removedTurns: obj.removedTurns,
                         timeLimitMs: co.timeLimitMs !== undefined ? co.timeLimitMs : 8000,
-                        softTimeMs: co.softTimeMs !== undefined ? co.softTimeMs : 3000,
+                        softTimeMs: co.softTimeMs !== undefined ? co.softTimeMs : (co.depth !== undefined ? 0 : 3000),
                         maxNodes: co.maxNodes,
                         flags: co.flags,
                         search: co.search,

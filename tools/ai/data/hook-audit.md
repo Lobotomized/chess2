@@ -12,9 +12,6 @@ No mismatch: every piece whose capture ends the game has value >= 100, and no ot
 |---|---|---|---|---|---|---|---|---|
 | pawnFactory | classic | conditionalMoves, afterPieceMove, afterPlayerMove |  | direction |  |  |  |  |
 | kingFactory | classic | conditionalMoves, afterPieceMove, afterThisPieceTaken, afterPlayerMove, afterEnemyPlayerMove |  |  |  |  |  |  |
-| queenbugFactory | bugs | afterPieceMove |  |  | centerBoard |  |  |  |
-| brainbugFactory | bugs | afterEnemyPieceTaken |  |  | centerBoard |  |  |  |
-| rpgQueenbugFactory | rpg | afterPieceMove |  |  | centerBoard |  |  |  |
 
 Setup pieces (kings, classic pawns, knight, rook, bishop) leak these globals on their own: direction.
 

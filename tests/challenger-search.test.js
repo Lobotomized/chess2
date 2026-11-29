@@ -369,7 +369,7 @@ describe('repetition memory (build step 6)', () => {
             challengerV1HistoryNewRoot(a, board);
             challengerV1HistoryAdd(a, 'white');
             const seen = [challengerV1HistoryHas(b, 'white'), challengerV1HistoryHas(b, 'black')];
-            const more = a.concat([rookFactory('black', 5, 0)]);
+            const more = a.concat([rookFactory('black', 5, 0), rookFactory('black', 6, 0), rookFactory('black', 7, 0), rookFactory('black', 4, 0)]);
             challengerV1HistoryNewRoot(more, board);
             seen.push(challengerV1HistoryHas(b, 'white'));
             return seen;
@@ -408,5 +408,18 @@ describe('time management (build step 7) and lazy evaluation (build step 8)', ()
         })()`);
         expect(r.ok).toBe(true);
         expect(r.cuts).toBeGreaterThan(0);
+    });
+});
+
+describe('persistent tables across turns', () => {
+    test('the second turn of the same game reuses the TT (far fewer nodes)', () => {
+        const ctx = sandbox('classic-vs-classic/late-endgame');
+        const r = ctx.run(`(function(){
+            const o = {depth: 4, search: {persistentTT: true, repetition: false}};
+            const a = challengerChooseMove(__fresh(), __turn, o);
+            const b = challengerChooseMove(__fresh(), __turn, o);
+            return {a: a.challengerInfo.nodes, b: b.challengerInfo.nodes};
+        })()`);
+        expect(r.b).toBeLessThan(r.a / 2); // the stored subtrees are not searched again
     });
 });

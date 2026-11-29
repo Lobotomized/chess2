@@ -209,7 +209,7 @@ describe('difficulty levels from the challenger (build step 12)', () => {
         const legal = ctx.run(`challengerGenerateMoves(__s, __s.turn, [], false, CHALLENGER_DEFAULT_FLAGS).map(x => x.pieceCounter + ',' + x.xClicked + ',' + x.yClicked)`);
         expect(legal).toContain(mv.pieceCounter + ',' + mv.xClicked + ',' + mv.yClicked);
     });
-    test('a forced mistake picks another move within the margin, never a losing one', () => {
+    test('a forced mistake picks another move verified within the margin, never a losing one', () => {
         const ctx = sandbox('medieval-vs-medieval/middlegame');
         const r = ctx.run(`(function(){
             const best = challengerChooseMove(__fresh(), __turn, {depth: 2, search: {repetition: false}});
@@ -217,8 +217,12 @@ describe('difficulty levels from the challenger (build step 12)', () => {
             return {info: m.challengerInfo.mistake, same: m.xClicked === best.xClicked && m.yClicked === best.yClicked && m.pieceCounter === best.pieceCounter};
         })()`);
         expect(r.info).not.toBeNull();
-        expect(r.info.quickScore).toBeGreaterThanOrEqual(r.info.best - 3);
-        expect(r.same).toBe(false);
+        if (!r.info.rejected) {
+            expect(r.info.score).toBeGreaterThanOrEqual(r.info.best - 3);
+            expect(r.same).toBe(false);
+        } else {
+            expect(r.same).toBe(true); // verification failed: the best move is kept
+        }
     });
     test('level 201 never makes deliberate mistakes', () => {
         const ctx = createContext({ seed: 1 });

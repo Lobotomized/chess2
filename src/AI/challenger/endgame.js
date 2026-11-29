@@ -101,9 +101,14 @@ function challengerCountReaching(pieces, board, side, x, y) {
     for (let j = 0; j < pieces.length; j++) {
         const a = pieces[j];
         if (a.color !== side) continue;
-        // only this attacker of its colour, all other pieces as blockers
+        // only this attacker of its colour; its team mates stay on the board as
+        // neutral blockers (no moves, no colour), so lines through them stay blocked
         const sub = [];
-        for (let k = 0; k < pieces.length; k++) if (pieces[k] === a || pieces[k].color !== side) sub.push(pieces[k]);
+        for (let k = 0; k < pieces.length; k++) {
+            const q = pieces[k];
+            if (q === a || q.color !== side) sub.push(q);
+            else sub.push({ x: q.x, y: q.y, color: 'neutral', icon: '', moves: [], value: 0 });
+        }
         if (areYouCheckedWithoutTempMoves({ pieces: sub, board: board, turn: side }, side, { x: x, y: y, color: side === 'white' ? 'black' : 'white' })) n++;
     }
     return n;

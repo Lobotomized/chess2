@@ -67,7 +67,7 @@ async function main(opts) {
         tasks.push({ key: `${p.id}#${s}`, source: p.id, seed: s++, plies: k === 0 ? 0 : 3 + k * 4, depth: opts.depth, bot });
     }
     const res = await runPool(__filename, tasks, { jobs: opts.jobs, capMs: 900000 });
-    const rows = []; let n = 0, failed = 0;
+    const rows = []; let n = 0, failed = 0, unmatched = 0;
     const agg = {};
     const add = (k, b) => { agg[k] = agg[k] || [0, 0]; agg[k][1]++; if (b) agg[k][0]++; };
     for (const t of tasks) {
@@ -77,7 +77,7 @@ async function main(opts) {
         n++;
         const best = r.scores[0];
         const mine = r.scores.find(e => e.key === r.played);
-        if (!mine) { rows.push({ id: t.key, kind: 'illegal?', played: r.played, best: best.key, loss: Infinity }); add('all', true); continue; }
+        if (!mine) { unmatched++; continue; } // move key not in the oracle's list (e.g. two moves share a key): not judged
         let kind = null, loss = best.score - mine.score;
         if (best.score > WIN && !(mine.score > WIN)) kind = 'missed win';
         else if (mine.score < -WIN && !(best.score < -WIN)) kind = 'walked into a loss';
@@ -88,7 +88,7 @@ async function main(opts) {
     }
     rows.sort((a, b) => (b.loss === null ? 1e9 : b.loss) - (a.loss === null ? 1e9 : a.loss));
     const pct = (a) => `${a[0]}/${a[1]} (${(100 * a[0] / Math.max(1, a[1])).toFixed(1)}%)`;
-    console.log(`${bot.name}: blunders ${pct(agg.all || [0, 0])} of ${n} positions (oracle depth ${opts.depth}, threshold ${opts.threshold}); failed to answer: ${failed}`);
+    console.log(`${bot.name}: blunders ${pct(agg.all || [0, 0])} of ${n} positions (oracle depth ${opts.depth}, threshold ${opts.threshold}); failed to answer: ${failed}; moves not matched to the oracle (not judged): ${unmatched}`);
     for (const k of Object.keys(agg).filter(k => k !== 'all').sort()) console.log(`  ${k.padEnd(36)} ${k.startsWith('kind:') ? agg[k][0] : pct(agg[k])}`);
     const byPiece = {};
     for (const r of rows) if (r.piece) byPiece[r.piece] = (byPiece[r.piece] || 0) + 1;

@@ -94,6 +94,9 @@ var CHALLENGER_V1_DEFAULT_OPTIONS = {
     // the owner decides they go live.
     mateSqueeze: false,
     siege: false,
+    // Keep the TT / history tables between the turns of one game (see
+    // challengerV1PersistentTables). Off until measured.
+    persistentTT: false,
     // Build step 7: time management. softTimeMs (0 = off) is the normal
     // thinking time; the hard cap is the caller's timeLimitMs.
     softTimeMs: 0,
@@ -182,7 +185,7 @@ function challengerV1Key(pieces, colorToMove) {
         const p = pieces[i];
         s += '|' + p.icon + ',' + p.name + ',' + p.color + ',' + p.x + ',' + p.y + ',' + p.value + ',' + p.posValue + ','
             + (p.moved ? 1 : 0) + ',' + (p.enPassantMove ? 1 : 0) + ',' + p.direction + ',' + p.id + ','
-            + JSON.stringify(p.moves) + ',' + (p.weakMoves ? JSON.stringify(p.weakMoves) : '');
+            + JSON.stringify(p.moves) + ',' + (p.weakMoves ? JSON.stringify(p.weakMoves) : '') + challengerV1ExtraKeyPart(p);
     }
     let h1 = 0x811c9dc5, h2 = 0x01000193 ^ 0x5bd1e995;
     for (let i = 0; i < s.length; i++) {
@@ -191,6 +194,21 @@ function challengerV1Key(pieces, colorToMove) {
         h2 = Math.imul(h2 ^ c, 2246822519) ^ (h2 >>> 15);
     }
     return (h1 >>> 0).toString(36) + ':' + (h2 >>> 0).toString(36) + ':' + s.length.toString(36);
+}
+
+// Extra primitive data fields (beyond the standard ones) take part in the key,
+// since hooks read them (e.g. death ranks). Cached per piece kind.
+var CHALLENGER_V1_STD_KEYS = new Set(['icon', 'name', 'id', 'initialX', 'initialY', 'customDef', 'moves', 'specialMoves', 'weakMoves', 'x', 'y', 'color',
+    'value', 'posValue', 'moved', 'enPassantMove', 'direction', 'options', 'centerBoard']);
+function challengerV1ExtraKeyPart(p) {
+    let out = '';
+    for (const k in p) {
+        if (CHALLENGER_V1_STD_KEYS.has(k)) continue;
+        const v = p[k];
+        const t = typeof v;
+        if (t === 'number' || t === 'string' || t === 'boolean') out += ';' + k + '=' + v;
+    }
+    return out;
 }
 
 function challengerV1MoveKey(parentPieces, child, colorToMove) {
@@ -293,10 +311,31 @@ function challengerV1HistoryAdd(pieces, toMove) {
     if (!list) H.cheap.set(ch, list = []);
     if (!list.includes(k)) { list.push(k); H.size++; }
 }
-// A new game: more pieces than at the last root, or another board.
+// Step 11 groundwork: tables kept across the turns of one game, per colour
+// and settings (one worker may serve both sides with different settings).
+// TT values are from the root side's view, so the colour is part of the key.
+var challengerV1Persistent = new Map();
+function challengerV1PersistentTables(rootColor, magnifiers, filters, o) {
+    let sig = rootColor + '|';
+    for (const m of magnifiers) sig += (m.method && m.method.name) + JSON.stringify(m.options || {}) + ';';
+    for (const f of filters || []) sig += (f.method && f.method.name) + JSON.stringify(f.options || {}) + (f.allowEnemy ? '!' : '') + ';';
+    for (const k of ['quiescence', 'qMaxPly', 'see', 'nullMove', 'lmr', 'futility', 'threatExtension', 'repetition', 'contempt', 'lazyEval', 'lazyMargin', 'mateSqueeze', 'siege'])
+        sig += k + '=' + o[k] + ',';
+    let t = challengerV1Persistent.get(sig);
+    if (!t) {
+        if (challengerV1Persistent.size > 8) challengerV1Persistent.clear();
+        challengerV1Persistent.set(sig, t = { tt: new Map(), history: new Map(), counter: new Map() });
+    }
+    if (t.tt.size >= o.ttMaxEntries) t.tt.clear();
+    return t;
+}
+
+// A new game: clearly more pieces than at the last root (pieces that spawn
+// new pieces add one or two per turn, so a small increase is not a new game),
+// or another board.
 function challengerV1HistoryNewRoot(pieces, board) {
     const H = challengerV1History;
-    if (pieces.length > H.rootCount || board.length !== H.boardLen) { H.cheap.clear(); H.size = 0; }
+    if (pieces.length > H.rootCount + 3 || board.length !== H.boardLen) { H.cheap.clear(); H.size = 0; challengerV1Persistent.clear(); }
     H.rootCount = pieces.length; H.boardLen = board.length;
 }
 
@@ -479,10 +518,13 @@ function challengerReferenceMinimax(pieces, board, colorToMove, rootColor, depth
 function challengerV1MakeSearcher(rootColor, board, magnifiers, filters, flags, clock, options) {
     const o = Object.assign({}, CHALLENGER_V1_DEFAULT_OPTIONS, options || {});
     o._evalCache = o.evalCache ? new Map() : null;
-    const tt = o.transpositionTable ? new Map() : null;
+    // persistentTT: reuse the TT and the history/countermove tables of the
+    // previous turns of the same game (same colour and settings)
+    const kept = (o.persistentTT && o.transpositionTable) ? challengerV1PersistentTables(rootColor, magnifiers, filters, o) : null;
+    const tt = o.transpositionTable ? (kept ? kept.tt : new Map()) : null;
     const killers = [];          // per ply: [key1, key2]
-    const history = new Map();   // moveKey -> score
-    const counter = new Map();   // previous moveKey -> reply moveKey
+    const history = kept ? kept.history : new Map();   // moveKey -> score
+    const counter = kept ? kept.counter : new Map();   // previous moveKey -> reply moveKey
     const stats = { ttHits: 0, ttBoundHits: 0, ttClears: 0, noMovesErrors: 0, lastNoMovesError: null, qNodes: 0, seeSkips: 0,
         nullTries: 0, nullCuts: 0, lmrReductions: 0, lmrResearches: 0, futilitySkips: 0, evalHits: 0, extensions: 0, repetitions: 0, lazyCuts: 0 };
 
@@ -551,7 +593,7 @@ function challengerV1MakeSearcher(rootColor, board, magnifiers, filters, flags, 
         }
         const alpha0 = alpha, beta0 = beta;
         let key = null, ttBestKey = null;
-        if (o.repetition && ply > 0 && challengerV1HistoryHas(pieces, toMove)) { stats.repetitions++; return -o.contempt; }
+        if (o.repetition && ply > 0 && prevKey !== 'null' && challengerV1HistoryHas(pieces, toMove)) { stats.repetitions++; return -o.contempt; }
         if (tt) {
             key = challengerV1Key(pieces, toMove);
             const e = tt.get(key);
@@ -711,7 +753,7 @@ function challengerV1Search(rootState, rootColor, rootMoves, depth, magnifiers, 
         timedOut = true;
     }
     return {
-        best: result ? result.best : null, score: result ? result.bestScore : undefined,
+        best: result ? result.best : null, score: result ? result.bestScore : undefined, rootScores: result ? result.scores : null,
         depthCompleted, timedOut, softStop, timeExtended, ttEntries: S.tt ? S.tt.size : 0, researches, stats: S.stats,
     };
 }
@@ -719,7 +761,8 @@ function challengerV1Search(rootState, rootColor, rootMoves, depth, magnifiers, 
 function challengerV1ChooseMove(state, color, opts, flags, rootMoves, depth, magnifiers, filters, clock) {
     const so = Object.assign({}, CHALLENGER_V1_DEFAULT_OPTIONS, opts.search || {});
     if (opts.softTimeMs !== undefined && (!opts.search || opts.search.softTimeMs === undefined)) so.softTimeMs = opts.softTimeMs;
-    if (so.repetition) { challengerV1HistoryNewRoot(state.pieces, state.board); challengerV1HistoryAdd(state.pieces, color); }
+    if (so.repetition || so.persistentTT) challengerV1HistoryNewRoot(state.pieces, state.board);
+    if (so.repetition) challengerV1HistoryAdd(state.pieces, color);
     if ((so.mateSqueeze || so.siege) && typeof challengerEndgameMagnifiers === 'function') magnifiers = magnifiers.concat(challengerEndgameMagnifiers(so));
     const r = challengerV1Search(state, color, rootMoves, depth, magnifiers, filters, flags, clock, so);
     let move = r.best;
@@ -738,21 +781,35 @@ function challengerV1ChooseMove(state, color, opts, flags, rootMoves, depth, mag
     // step 12: deliberate small mistake (lower difficulty levels only)
     let mistakeInfo = null;
     const mk = opts.mistake;
-    if (mk && mk.chance > 0 && rootMoves.length > 1 && Math.random() < mk.chance) {
-        const scored = [];
-        for (const m of rootMoves) {
-            const v = m.won ? challengerV1TerminalScore(m.won, color, 1)
-                            : challengerV1Quiesce(m.pieces, state.board, challengerV1Enemy(color), color, 0, 1, -Infinity, Infinity, magnifiers, filters, flags, so, null, null);
-            if (v === v) scored.push({ m, v });
-        }
-        let top = -Infinity;
-        for (const e of scored) if (e.v > top) top = e.v;
-        const pool = scored.filter(e => e.m !== move && e.v >= top - mk.margin && !(challengerV1IsWinScore(e.v) && e.v < 0));
+    // Candidates come from the deep search: a non-best root move's score is an
+    // upper bound (fail-soft), so a move whose bound is below best - margin, or
+    // a loss, is certainly not acceptable. The picked candidate is then
+    // verified with an exact search one ply shallower below it (same total
+    // depth), under its own short time cap; if it is not within the margin
+    // (or time runs out), the best move is kept.
+    if (mk && mk.chance > 0 && rootMoves.length > 1 && r.rootScores && r.depthCompleted >= 1 && Math.random() < mk.chance) {
+        const best = r.score;
+        const pool = rootMoves.filter(m => {
+            if (m === move || !r.rootScores.has(m)) return false;
+            const v = r.rootScores.get(m);
+            return v === v && v >= best - mk.margin && !(challengerV1IsWinScore(v) && v < 0);
+        });
         if (pool.length) {
             const pick = pool[Math.floor(Math.random() * pool.length)];
-            mistakeInfo = { from: move.xClicked + ',' + move.yClicked, quickScore: pick.v, best: top };
-            pick.m.value = pick.v;
-            move = pick.m;
+            let v;
+            try {
+                const vclock = challengerMakeClock(mk.verifyMs || 300, 0);
+                const S2 = challengerV1MakeSearcher(color, state.board, magnifiers, filters, flags, vclock, Object.assign({}, so, { persistentTT: false }));
+                v = pick.won ? challengerV1TerminalScore(pick.won, color, 1)
+                             : S2.search(pick.pieces, challengerV1Enemy(color), Math.max(0, r.depthCompleted - 1), 1, -Infinity, Infinity, null);
+            } catch (e) { v = undefined; }
+            if (v !== undefined && v === v && v >= best - mk.margin && !(challengerV1IsWinScore(v) && v < 0)) {
+                mistakeInfo = { from: move.xClicked + ',' + move.yClicked, score: v, best: best };
+                pick.value = v;
+                move = pick;
+            } else {
+                mistakeInfo = { rejected: true };
+            }
         }
     }
     if (so.repetition && move.pieces) challengerV1HistoryAdd(move.pieces, challengerV1Enemy(color));

@@ -95,6 +95,16 @@ function challengerClonePieces(src) {
             friendlyPieceInteraction: p.friendlyPieceInteraction, afterEnemyPieceTaken: p.afterEnemyPieceTaken,
             afterPlayerMove: p.afterPlayerMove, afterEnemyPlayerMove: p.afterEnemyPlayerMove,
         };
+        // any other data field a piece carries (e.g. Northern King / Plague
+        // Doctor death ranks, the Shroom's isWeakened): kept, so the search
+        // simulates the same rules as the game. Objects are shared (read-only
+        // in practice: options callbacks); arrays are copied one level.
+        for (const key in p) {
+            if (key in n) continue;
+            const v = p[key];
+            if (typeof v === 'function') continue;
+            n[key] = Array.isArray(v) ? v.slice() : v;
+        }
         if (p.moves) {
             const m = new Array(p.moves.length);
             for (let i = 0; i < m.length; i++) { const mv = p.moves[i]; m[i] = (mv && typeof mv === 'object') ? { ...mv } : mv; }

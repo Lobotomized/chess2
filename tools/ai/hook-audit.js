@@ -8,8 +8,8 @@
 //     only runs it when a side has no legal move);
 //   * crashes while generating / simulating its moves (both colours);
 //   * global variables leaked by its hooks (assignments without let/const);
-//   * properties its hooks add to pieces that the challenger's position copy
-//     (challengerClonePieces) does not keep, so the search forgets them;
+//   * data fields (set by the factory or added by hooks) that the challenger's
+//     position copy (challengerClonePieces) does not keep, so the search forgets them;
 //   * board changes (squares added/removed), Math.random use, setTimeout use;
 //   * royal pieces (losing them ends the game, detected through
 //     afterThisPieceTaken) versus the challenger's "value >= 100 is royal"
@@ -22,12 +22,11 @@ const { factoryNames } = require('./live-pieces');
 
 const UI_STUBS = 'var buildPieceModal = function(){}; var aiPowers = {}; var buildModal = function(){};';
 const HOOKS = ['conditionalMoves', 'afterPieceMove', 'afterThisPieceTaken', 'friendlyPieceInteraction', 'afterEnemyPieceTaken', 'afterPlayerMove', 'afterEnemyPlayerMove'];
-const CLONE_FIELDS = ['icon', 'name', 'id', 'initialX', 'initialY', 'customDef', 'moves', 'specialMoves', 'weakMoves', 'x', 'y', 'color', 'value', 'posValue',
-    'moved', 'enPassantMove', 'direction', ...HOOKS];
+// dropped fields are found by running the real copy (challengerClonePieces)
 
 const AUDIT_JS = `
 function __board(){ const b = []; for (let x = 0; x <= 7; x++) for (let y = 0; y <= 7; y++) b.push({light: false, x: x, y: y}); return b; }
-function __audit(name, color, cloneFields){
+function __audit(name, color){
     const out = {name, color, errors: [], leakedGlobals: [], droppedProps: [], boardChanged: false, rng: 0, timeouts: 0, moves: 0, royal: null, value: null, hooks: []};
     const enemy = color === 'white' ? 'black' : 'white';
     let piece;
@@ -53,9 +52,9 @@ function __audit(name, color, cloneFields){
         const kids = challengerGenerateMoves({pieces, board, turn: color}, color, [], false, CHALLENGER_DEFAULT_FLAGS);
         out.moves = kids.filter(k => k.pieceCounter === pieces.filter(p => p.color === color).indexOf(piece)).length;
         const dropped = new Set();
-        for (const k of kids) for (const p of k.pieces) for (const key of Object.keys(p)) {
-            if (!cloneFields.includes(key) && typeof p[key] !== 'function') dropped.add(key);
-        }
+        const check = (p) => { const c = challengerClonePieces([p])[0]; for (const key of Object.keys(p)) if (typeof p[key] !== 'function' && !(key in c)) dropped.add(key); };
+        check(piece);                                   // fields the factory sets
+        for (const k of kids) for (const p of k.pieces) check(p);   // fields hooks add
         out.droppedProps = [...dropped];
         // the enemy replies (its hooks may react to our piece)
         for (const k of kids.slice(0, 6)) challengerGenerateMoves({pieces: k.pieces, board, turn: enemy}, enemy, [], true, CHALLENGER_DEFAULT_FLAGS);
@@ -74,7 +73,7 @@ function main() {
     // a fresh sandbox per factory, so leaked globals are attributed correctly;
     // leaks of the setup pieces themselves (baseline: a plain rook) are subtracted
     const fresh = () => { const c = createContext({ seed: 7, worker: null }); c.run(UI_STUBS); c.ctx.__rngCalls = () => c.rng.calls; c.run(AUDIT_JS); return c; };
-    const baseRows = ['white', 'black'].map(color => fresh().run(`__audit('rookFactory', ${JSON.stringify(color)}, ${JSON.stringify(CLONE_FIELDS)})`));
+    const baseRows = ['white', 'black'].map(color => fresh().run(`__audit('rookFactory', ${JSON.stringify(color)}, null)`));
     const baseLeaks = new Set(baseRows.flatMap(r => r.leakedGlobals));
     const rows = [];
     const seen = new Set();
@@ -83,7 +82,7 @@ function main() {
         for (const color of ['white', 'black']) {
             const ctx = fresh();
             if (ctx.run(`typeof ${name}`) !== 'function') break;
-            const r = ctx.run(`__audit(${JSON.stringify(name)}, ${JSON.stringify(color)}, ${JSON.stringify(CLONE_FIELDS)})`);
+            const r = ctx.run(`__audit(${JSON.stringify(name)}, ${JSON.stringify(color)}, null)`);
             r.leakedGlobals = r.leakedGlobals.filter(g => !baseLeaks.has(g) || name === 'pawnFactory');
             r.file = file;
             rows.push(r);
@@ -127,4 +126,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { CLONE_FIELDS };
+module.exports = {};
