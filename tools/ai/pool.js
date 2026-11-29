@@ -3,26 +3,29 @@
 'use strict';
 const { Worker, parentPort, isMainThread } = require('worker_threads');
 
-function runPool(workerFile, tasks, { jobs = 4, capMs = 20000, workerData, onProgress } = {}) {
+// onResult(task, result) is called for every finished task; shouldStop() true
+// stops handing out new tasks (running ones finish).
+function runPool(workerFile, tasks, { jobs = 4, capMs = 20000, workerData, onProgress, onResult, shouldStop } = {}) {
     const results = new Map();
     let next = 0, done = 0;
     return new Promise((resolve) => {
         let live = 0;
-        const finish = (task, result) => { results.set(task.key, result); done++; if (onProgress) onProgress(done, tasks.length); };
+        const finish = (task, result) => { results.set(task.key, result); done++; if (onResult) onResult(task, result); if (onProgress) onProgress(done, tasks.length); };
+        const exhausted = () => next >= tasks.length || (shouldStop && shouldStop());
         const spawn = () => {
-            if (next >= tasks.length) { if (live === 0) resolve(results); return; }
+            if (exhausted()) { if (live === 0) resolve(results); return; }
             live++;
             const w = new Worker(workerFile, { workerData });
             let current = null, timer = null, dead = false;
             const feed = () => {
-                if (next >= tasks.length) { dead = true; w.terminate(); return; }
+                if (exhausted()) { dead = true; w.terminate(); return; }
                 current = tasks[next++];
                 timer = setTimeout(() => { finish(current, { slow: true, capMs }); dead = true; w.terminate(); }, capMs);
                 w.postMessage(current);
             };
             w.on('message', (m) => { clearTimeout(timer); if (dead) return; finish(current, m); feed(); });
             w.on('error', (e) => { clearTimeout(timer); if (!dead) finish(current, { harnessError: String(e && e.message || e) }); dead = true; });
-            w.on('exit', () => { live--; if (next < tasks.length) spawn(); else if (live === 0) resolve(results); });
+            w.on('exit', () => { live--; if (!exhausted()) spawn(); else if (live === 0) resolve(results); });
             feed();
         };
         for (let i = 0; i < Math.min(jobs, tasks.length); i++) spawn();

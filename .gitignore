@@ -1,3 +1,4 @@
 node_modules
 .env
 tools/ai/data/fuzz-report.json
+tools/ai/out/
