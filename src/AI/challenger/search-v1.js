@@ -107,6 +107,11 @@ var CHALLENGER_V1_DEFAULT_OPTIONS = {
     threatExtension: false,     // measured -44 Elo [-90, 1] at 500 ms: off
     extensionMaxPly: 12,        // no extension beyond this ply (bounds the search)
     extensionMaxDepthLeft: 1,   // extend only near the leaves, where the threat would be missed
+    // Build step 8: lazy evaluation in quiescence (not exact). The cheap
+    // material terms are computed first; if they are already lazyMargin
+    // outside the window, the expensive terms (mobility...) are skipped.
+    lazyEval: false,
+    lazyMargin: 4,
     evalCache: false,       // measured: the key costs more than the evaluation it saves (0.36x)
     evalCacheMaxEntries: 300000,
 };
@@ -398,9 +403,31 @@ function challengerV1NoisyMoves(pieces, board, toMove, rootColor, filters, flags
 // Quiescence value of a position (fail-soft, root side's view), shared by the
 // search and the reference: with alpha = -Infinity, beta = Infinity it is the
 // plain minimax over {stand pat} + noisy moves, so both agree exactly.
+// Step 8: split magnifiers into cheap (plain piece value) and the rest.
+function challengerV1SplitMagnifiers(magnifiers) {
+    const cheap = [], rest = [];
+    for (const m of magnifiers) {
+        if (typeof evaluationMagnifierPiece === 'function' && m.method === evaluationMagnifierPiece && !(m.options && m.options.whoHasMorePieces)) cheap.push(m);
+        else rest.push(m);
+    }
+    return { cheap, rest };
+}
+function challengerV1LazyStand(o, rootColor, pieces, board, magnifiers, alpha, beta, maximizing, stats) {
+    let sp = o._split;
+    if (!sp || sp.of !== magnifiers) { sp = o._split = challengerV1SplitMagnifiers(magnifiers); sp.of = magnifiers; }
+    if (!sp.cheap.length || !sp.rest.length) return challengerV1EvalCached(o, rootColor, pieces, board, magnifiers, stats);
+    const c = challengerV1Evaluate(rootColor, pieces, board, sp.cheap);
+    if (maximizing ? c - o.lazyMargin >= beta : c + o.lazyMargin <= alpha) { if (stats) stats.lazyCuts++; return c; }
+    const v = c + challengerEvaluate(rootColor, pieces, board, sp.rest);
+    if (v > CHALLENGER_V1_EVAL_LIMIT) return CHALLENGER_V1_EVAL_LIMIT;
+    if (v < -CHALLENGER_V1_EVAL_LIMIT) return -CHALLENGER_V1_EVAL_LIMIT;
+    return v === v ? v : 0;
+}
+
 function challengerV1Quiesce(pieces, board, toMove, rootColor, qply, ply, alpha, beta, magnifiers, filters, flags, o, clock, stats) {
     if (clock && clock.check()) throw new ChallengerTimeout();
-    const stand = challengerV1EvalCached(o, rootColor, pieces, board, magnifiers, stats);
+    const stand = o.lazyEval ? challengerV1LazyStand(o, rootColor, pieces, board, magnifiers, alpha, beta, toMove === rootColor, stats)
+                             : challengerV1EvalCached(o, rootColor, pieces, board, magnifiers, stats);
     if (qply >= o.qMaxPly) return stand;
     const maximizing = toMove === rootColor;
     let best = stand;
@@ -457,7 +484,7 @@ function challengerV1MakeSearcher(rootColor, board, magnifiers, filters, flags, 
     const history = new Map();   // moveKey -> score
     const counter = new Map();   // previous moveKey -> reply moveKey
     const stats = { ttHits: 0, ttBoundHits: 0, ttClears: 0, noMovesErrors: 0, lastNoMovesError: null, qNodes: 0, seeSkips: 0,
-        nullTries: 0, nullCuts: 0, lmrReductions: 0, lmrResearches: 0, futilitySkips: 0, evalHits: 0, extensions: 0, repetitions: 0 };
+        nullTries: 0, nullCuts: 0, lmrReductions: 0, lmrResearches: 0, futilitySkips: 0, evalHits: 0, extensions: 0, repetitions: 0, lazyCuts: 0 };
 
     function ttStore(key, depthLeft, ply, value, flag, bestKey) {
         if (!tt) return;
@@ -734,6 +761,6 @@ function challengerV1ChooseMove(state, color, opts, flags, rootMoves, depth, mag
         ttBoundHits: r.stats.ttBoundHits, ttClears: r.stats.ttClears, researches: r.researches,
         noMovesErrors: r.stats.noMovesErrors, lastNoMovesError: r.stats.lastNoMovesError,
         mistake: mistakeInfo, qNodes: r.stats.qNodes, seeSkips: r.stats.seeSkips, nullCuts: r.stats.nullCuts, lmrReductions: r.stats.lmrReductions,
-        lmrResearches: r.stats.lmrResearches, futilitySkips: r.stats.futilitySkips, evalHits: r.stats.evalHits, extensions: r.stats.extensions, repetitions: r.stats.repetitions };
+        lmrResearches: r.stats.lmrResearches, futilitySkips: r.stats.futilitySkips, evalHits: r.stats.evalHits, extensions: r.stats.extensions, repetitions: r.stats.repetitions, lazyCuts: r.stats.lazyCuts };
     return move;
 }

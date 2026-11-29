@@ -328,4 +328,4 @@ if (isMainThread && require.main === module) {
     })();
 }
 
-module.exports = { playGame, runArena, summarize, sprtStats, buildSetups, resolveBot, scoreFromElo, eloFromScore };
+module.exports = { playGame, runArena, summarize, sprtStats, buildSetups, resolveBot, messageFor, scoreFromElo, eloFromScore };

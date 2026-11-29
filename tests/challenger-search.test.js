@@ -15,7 +15,7 @@ const positions = new Map(loadPositions().map(p => [p.id, p]));
 // Step 4 selective search (null move, LMR, futility) and the step 5 threat
 // extension are not exact: every
 // exactness test switches it off; the arena judges it.
-const EXACT = { nullMove: false, lmr: false, futility: false, threatExtension: false, repetition: false };
+const EXACT = { nullMove: false, lmr: false, futility: false, threatExtension: false, repetition: false, lazyEval: false };
 const OFF = { ...EXACT, alphaBeta: false, iterativeDeepening: false, transpositionTable: false, killers: false, history: false, countermove: false, aspiration: false, mateDistancePruning: false, quiescence: false };
 const ABQ = { ...OFF, alphaBeta: true, quiescence: true }; // plain alpha-beta with quiescence
 const VARIANTS = {
@@ -387,5 +387,26 @@ describe('repetition memory (build step 6)', () => {
             return {v: m.value, reps: m.challengerInfo.repetitions};
         })()`);
         expect(r.reps).toBeGreaterThan(0);
+    });
+});
+
+describe('time management (build step 7) and lazy evaluation (build step 8)', () => {
+    test('a soft time target stops before the next iteration; the hard cap still holds', () => {
+        const ctx = sandbox('medieval-vs-medieval/middlegame');
+        const r = ctx.run(`(function(){ const t = Date.now(); const m = challengerChooseMove(__fresh(), __turn, {depth: 30, timeLimitMs: 5000, softTimeMs: 50, search: {repetition: false}});
+            return {ms: Date.now() - t, soft: m.challengerInfo.softStop, d: m.challengerInfo.depthCompleted}; })()`);
+        expect(r.soft).toBe(true);
+        expect(r.d).toBeGreaterThanOrEqual(1);
+        expect(r.ms).toBeLessThan(5000);
+    });
+    test('lazy evaluation skips expensive terms and still plays a legal move', () => {
+        const ctx = sandbox('cat-vs-cat/middlegame');
+        const r = ctx.run(`(function(){
+            const legal = challengerGenerateMoves(__fresh(), __turn, [], false, CHALLENGER_DEFAULT_FLAGS).map(x => x.pieceCounter + ',' + x.xClicked + ',' + x.yClicked);
+            const m = challengerChooseMove(__fresh(), __turn, {depth: 3, search: {lazyEval: true, repetition: false}});
+            return {ok: legal.includes(m.pieceCounter + ',' + m.xClicked + ',' + m.yClicked), cuts: m.challengerInfo.lazyCuts};
+        })()`);
+        expect(r.ok).toBe(true);
+        expect(r.cuts).toBeGreaterThan(0);
     });
 });
