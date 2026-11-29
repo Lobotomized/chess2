@@ -703,12 +703,32 @@ function challengerV1ChooseMove(state, color, opts, flags, rootMoves, depth, mag
     } else {
         move.value = r.score;
     }
+    // step 12: deliberate small mistake (lower difficulty levels only)
+    let mistakeInfo = null;
+    const mk = opts.mistake;
+    if (mk && mk.chance > 0 && rootMoves.length > 1 && Math.random() < mk.chance) {
+        const scored = [];
+        for (const m of rootMoves) {
+            const v = m.won ? challengerV1TerminalScore(m.won, color, 1)
+                            : challengerV1Quiesce(m.pieces, state.board, challengerV1Enemy(color), color, 0, 1, -Infinity, Infinity, magnifiers, filters, flags, so, null, null);
+            if (v === v) scored.push({ m, v });
+        }
+        let top = -Infinity;
+        for (const e of scored) if (e.v > top) top = e.v;
+        const pool = scored.filter(e => e.m !== move && e.v >= top - mk.margin && !(challengerV1IsWinScore(e.v) && e.v < 0));
+        if (pool.length) {
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            mistakeInfo = { from: move.xClicked + ',' + move.yClicked, quickScore: pick.v, best: top };
+            pick.m.value = pick.v;
+            move = pick.m;
+        }
+    }
     if (so.repetition && move.pieces) challengerV1HistoryAdd(move.pieces, challengerV1Enemy(color));
     move.challengerInfo = { version: CHALLENGER_VERSION, engine: 'v1', rootMoves: rootMoves.length, nodes: clock.nodes(),
         depthCompleted: r.depthCompleted, timedOut: r.timedOut, softStop: r.softStop, timeExtended: r.timeExtended, ttEntries: r.ttEntries, ttHits: r.stats.ttHits,
         ttBoundHits: r.stats.ttBoundHits, ttClears: r.stats.ttClears, researches: r.researches,
         noMovesErrors: r.stats.noMovesErrors, lastNoMovesError: r.stats.lastNoMovesError,
-        qNodes: r.stats.qNodes, seeSkips: r.stats.seeSkips, nullCuts: r.stats.nullCuts, lmrReductions: r.stats.lmrReductions,
+        mistake: mistakeInfo, qNodes: r.stats.qNodes, seeSkips: r.stats.seeSkips, nullCuts: r.stats.nullCuts, lmrReductions: r.stats.lmrReductions,
         lmrResearches: r.stats.lmrResearches, futilitySkips: r.stats.futilitySkips, evalHits: r.stats.evalHits, extensions: r.stats.extensions, repetitions: r.stats.repetitions };
     return move;
 }

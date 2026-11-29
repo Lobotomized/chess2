@@ -196,3 +196,32 @@ describe('worker registration (level 201)', () => {
         expect(res.posted.length).toBe(1);
     });
 });
+
+describe('difficulty levels from the challenger (build step 12)', () => {
+    test.each([202, 203])('level %i answers with a legal move', async (level) => {
+        const ctx = createContext({ seed: 3 });
+        const p = positions.get('classic-vs-classic/middlegame');
+        const msg = `{"state":${liveState(p)},"color":${JSON.stringify(p.turn)},"AIPower":"${level}","challengerOptions":{"timeLimitMs":800,"softTimeMs":300}}`;
+        const res = await ctx.message(msg);
+        expect(res.error).toBeUndefined();
+        const mv = ctx.get('JSONfn').parse(res.posted[0]);
+        ctx.run(`var __s = JSONfn.parse(${JSON.stringify(liveState(p))}); __s.turn = ${JSON.stringify(p.turn)};`);
+        const legal = ctx.run(`challengerGenerateMoves(__s, __s.turn, [], false, CHALLENGER_DEFAULT_FLAGS).map(x => x.pieceCounter + ',' + x.xClicked + ',' + x.yClicked)`);
+        expect(legal).toContain(mv.pieceCounter + ',' + mv.xClicked + ',' + mv.yClicked);
+    });
+    test('a forced mistake picks another move within the margin, never a losing one', () => {
+        const ctx = sandbox('medieval-vs-medieval/middlegame');
+        const r = ctx.run(`(function(){
+            const best = challengerChooseMove(__fresh(), __turn, {depth: 2, search: {repetition: false}});
+            const m = challengerChooseMove(__fresh(), __turn, {depth: 2, search: {repetition: false}, mistake: {chance: 1, margin: 3}});
+            return {info: m.challengerInfo.mistake, same: m.xClicked === best.xClicked && m.yClicked === best.yClicked && m.pieceCounter === best.pieceCounter};
+        })()`);
+        expect(r.info).not.toBeNull();
+        expect(r.info.quickScore).toBeGreaterThanOrEqual(r.info.best - 3);
+        expect(r.same).toBe(false);
+    });
+    test('level 201 never makes deliberate mistakes', () => {
+        const ctx = createContext({ seed: 1 });
+        expect(ctx.run('CHALLENGER_LEVEL_PRESETS[201].mistake')).toBeUndefined();
+    });
+});

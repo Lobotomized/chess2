@@ -32,6 +32,17 @@ var CHALLENGER_DEFAULT_FLAGS = {
 
 var CHALLENGER_WIN = 9999999999999999999;
 
+// Build step 12: difficulty levels made from the challenger (the old levels are
+// untouched). 201 = full strength. Lower levels think less and sometimes make a
+// deliberate small mistake: with probability `chance`, a random move whose
+// quick (quiescence) score is within `margin` of the best one, never a move
+// that loses the game on the spot.
+var CHALLENGER_LEVEL_PRESETS = {
+    201: { depth: 64, timeLimitMs: 8000, softTimeMs: 3000 },
+    203: { depth: 4, timeLimitMs: 3000, softTimeMs: 1000, mistake: { chance: 0.1, margin: 1.5 } },
+    202: { depth: 2, timeLimitMs: 1500, softTimeMs: 400, mistake: { chance: 0.3, margin: 3 } },
+};
+
 // ---- Filters (challenger copies) --------------------------------------------
 function challengerMaxNumberOfMovesPerPieceFilter(options) {
     let { allowedMoves, maximum } = options;

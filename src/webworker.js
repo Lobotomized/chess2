@@ -205,13 +205,16 @@ self.addEventListener("message", async function(e) {
                 console.timeEnd('101')
             }
 
-            else if(obj.AIPower === 201){
+            else if(obj.AIPower === 201 || obj.AIPower === 202 || obj.AIPower === 203){
                 // Challenger bot (src/AI/challenger). Options can be passed as
                 // obj.challengerOptions = {depth, timeLimitMs, softTimeMs, maxNodes, flags, search}.
                 // The challenger uses no move filters itself (filters are for the
                 // weaker difficulty levels planned later), so fixes 1 and 3 only act
                 // when a caller passes filters.
-                let co = obj.challengerOptions || {};
+                // Levels 202 (easy) and 203 (medium) are presets of the same bot
+                // (CHALLENGER_LEVEL_PRESETS); challengerOptions override them.
+                let preset = (typeof CHALLENGER_LEVEL_PRESETS !== 'undefined' && CHALLENGER_LEVEL_PRESETS[obj.AIPower]) || {};
+                let co = Object.assign({}, preset, obj.challengerOptions || {});
                 let challengerMags;
                 try {
                     challengerMags = (methods[obj.AICharacter] || defaultCharacter)(0);
@@ -229,7 +232,8 @@ self.addEventListener("message", async function(e) {
                         softTimeMs: co.softTimeMs !== undefined ? co.softTimeMs : 3000,
                         maxNodes: co.maxNodes,
                         flags: co.flags,
-                        search: co.search
+                        search: co.search,
+                        mistake: co.mistake
                     });
                 } catch (e) {
                     move = undefined;
