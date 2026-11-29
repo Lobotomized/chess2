@@ -21,6 +21,7 @@ importScripts('/src/AI/filters.js')
 importScripts('/src/AI/forcedAlgorithms.js')
 importScripts('/src/AI/challenger/challenger.js')
 importScripts('/src/AI/challenger/search-v1.js')
+importScripts('/src/AI/challenger/endgame.js')
 
 
 function buildMagsFromLegacy(charConfig) {

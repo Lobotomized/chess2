@@ -90,6 +90,10 @@ var CHALLENGER_V1_DEFAULT_OPTIONS = {
     futilityMargin: 3,      // in evaluation units (defaultCharacter: a pawn is worth 1.5)
     // Build step 8 (speed, exact): cache static evaluations by position key
     // (the same key as the TT, so the same number comes back).
+    // Mates / Shroom module (endgame.js): extra evaluation terms, off until
+    // the owner decides they go live.
+    mateSqueeze: false,
+    siege: false,
     // Build step 7: time management. softTimeMs (0 = off) is the normal
     // thinking time; the hard cap is the caller's timeLimitMs.
     softTimeMs: 0,
@@ -100,7 +104,7 @@ var CHALLENGER_V1_DEFAULT_OPTIONS = {
     repetition: true,
     contempt: 0.5,              // a repeated position scores -contempt for the root side
     // Build step 5: threat extension (see challengerV1RoyalAttacked).
-    threatExtension: true,
+    threatExtension: false,     // measured -44 Elo [-90, 1] at 500 ms: off
     extensionMaxPly: 12,        // no extension beyond this ply (bounds the search)
     extensionMaxDepthLeft: 1,   // extend only near the leaves, where the threat would be missed
     evalCache: false,       // measured: the key costs more than the evaluation it saves (0.36x)
@@ -689,6 +693,7 @@ function challengerV1ChooseMove(state, color, opts, flags, rootMoves, depth, mag
     const so = Object.assign({}, CHALLENGER_V1_DEFAULT_OPTIONS, opts.search || {});
     if (opts.softTimeMs !== undefined && (!opts.search || opts.search.softTimeMs === undefined)) so.softTimeMs = opts.softTimeMs;
     if (so.repetition) { challengerV1HistoryNewRoot(state.pieces, state.board); challengerV1HistoryAdd(state.pieces, color); }
+    if ((so.mateSqueeze || so.siege) && typeof challengerEndgameMagnifiers === 'function') magnifiers = magnifiers.concat(challengerEndgameMagnifiers(so));
     const r = challengerV1Search(state, color, rootMoves, depth, magnifiers, filters, flags, clock, so);
     let move = r.best;
     if (!move) {
