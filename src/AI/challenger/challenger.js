@@ -216,10 +216,12 @@ function challengerMakeClock(timeLimitMs, maxNodes) {
     let nodes = 0;
     return {
         nodes: () => nodes,
+        elapsed: () => Date.now() - start,
         check() {
             nodes++;
             if (maxNodes && nodes > maxNodes) return true;
-            if (timeLimitMs && (nodes & 63) === 0 && Date.now() - start > timeLimitMs) return true;
+            // every 16 nodes: a node can cost a few ms with heavy piece hooks
+            if (timeLimitMs && (nodes & 15) === 0 && Date.now() - start > timeLimitMs) return true;
             return false;
         },
     };

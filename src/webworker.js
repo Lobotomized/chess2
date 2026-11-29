@@ -207,7 +207,7 @@ self.addEventListener("message", async function(e) {
 
             else if(obj.AIPower === 201){
                 // Challenger bot (src/AI/challenger). Options can be passed as
-                // obj.challengerOptions = {depth, timeLimitMs, maxNodes, flags, search}.
+                // obj.challengerOptions = {depth, timeLimitMs, softTimeMs, maxNodes, flags, search}.
                 // The challenger uses no move filters itself (filters are for the
                 // weaker difficulty levels planned later), so fixes 1 and 3 only act
                 // when a caller passes filters.
@@ -220,10 +220,13 @@ self.addEventListener("message", async function(e) {
                 }
                 try {
                     move = challengerSafeMove(obj.state, obj.color, {
-                        depth: co.depth !== undefined ? co.depth : 3,
+                        // deepen until the soft time (3 s; more when the best move is
+                        // unstable), never past the hard cap (8 s)
+                        depth: co.depth !== undefined ? co.depth : 64,
                         magnifiers: challengerMags,
                         removedTurns: obj.removedTurns,
                         timeLimitMs: co.timeLimitMs !== undefined ? co.timeLimitMs : 8000,
+                        softTimeMs: co.softTimeMs !== undefined ? co.softTimeMs : 3000,
                         maxNodes: co.maxNodes,
                         flags: co.flags,
                         search: co.search

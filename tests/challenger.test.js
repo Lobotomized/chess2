@@ -80,9 +80,9 @@ describe('approved fixes reach the search', () => {
     });
     test('depth given as a string or fraction is floored when fixDeepMagnifiers is on', () => {
         const ctx = sandbox('cyborgs-vs-cat/endgame');
-        const a = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 3}))`);
-        const b = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: "3"}))`);
-        const c = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 3.5}))`);
+        const a = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 3, search: {repetition: false}}))`); // same position thrice: no repetition memory
+        const b = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: "3", search: {repetition: false}}))`); // same position thrice: no repetition memory
+        const c = ctx.run(`__mv(challengerChooseMove(__fresh(), __turn, {depth: 3.5, search: {repetition: false}}))`); // same position thrice: no repetition memory
         expect(b).toEqual(a);
         expect(c).toEqual(a);
     });

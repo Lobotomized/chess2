@@ -12,7 +12,11 @@ const { liveState } = require('../tools/ai/live-pieces');
 
 const positions = new Map(loadPositions().map(p => [p.id, p]));
 
-const OFF = { alphaBeta: false, iterativeDeepening: false, transpositionTable: false, killers: false, history: false, countermove: false, aspiration: false, mateDistancePruning: false, quiescence: false };
+// Step 4 selective search (null move, LMR, futility) and the step 5 threat
+// extension are not exact: every
+// exactness test switches it off; the arena judges it.
+const EXACT = { nullMove: false, lmr: false, futility: false, threatExtension: false, repetition: false };
+const OFF = { ...EXACT, alphaBeta: false, iterativeDeepening: false, transpositionTable: false, killers: false, history: false, countermove: false, aspiration: false, mateDistancePruning: false, quiescence: false };
 const ABQ = { ...OFF, alphaBeta: true, quiescence: true }; // plain alpha-beta with quiescence
 const VARIANTS = {
     'plain minimax (all off)': OFF,
@@ -22,11 +26,11 @@ const VARIANTS = {
     'alpha-beta + ordering (killers, history, countermove)': { ...OFF, alphaBeta: true, killers: true, history: true, countermove: true },
     'alpha-beta + ID + aspiration (narrow window)': { ...OFF, alphaBeta: true, iterativeDeepening: true, aspiration: true, aspirationWindow: 0.5 },
     'alpha-beta + mate-distance pruning': { ...OFF, alphaBeta: true, mateDistancePruning: true },
-    'everything on except quiescence': { quiescence: false },
+    'everything exact on except quiescence': { ...EXACT, quiescence: false },
     'TT without alpha-beta': { ...OFF, transpositionTable: true, iterativeDeepening: true },
     'quiescence (plain minimax)': { ...OFF, quiescence: true },
     'alpha-beta + quiescence': ABQ,
-    'everything on (defaults, quiescence + SEE)': {},
+    'everything exact on (quiescence + SEE)': EXACT,
 };
 const usesQ = (opt) => opt.quiescence !== false;
 
@@ -86,14 +90,14 @@ describe.each(DEEP_CASES)('%s at depth %i: TT variants equal plain alpha-beta', 
             'TT': { ...OFF, alphaBeta: true, transpositionTable: true },
             'TT + ID': { ...OFF, alphaBeta: true, transpositionTable: true, iterativeDeepening: true },
             'TT + ID + aspiration (narrow)': { ...OFF, alphaBeta: true, transpositionTable: true, iterativeDeepening: true, aspiration: true, aspirationWindow: 0.5 },
-            'everything on except quiescence': { quiescence: false },
+            'everything exact on except quiescence': { ...EXACT, quiescence: false },
         };
         const got = {}, want = {};
         let hits = 0;
         for (const [name, opt] of Object.entries(variants)) { const r = run(opt); got[name] = r.v; want[name] = ab; hits += r.hits; }
         // with quiescence: everything on equals plain alpha-beta + quiescence
-        const abq = run(ABQ).v, all = run({});
-        got['everything on (defaults)'] = all.v; want['everything on (defaults)'] = abq; hits += all.hits;
+        const abq = run(ABQ).v, all = run(EXACT);
+        got['everything exact on'] = all.v; want['everything exact on'] = abq; hits += all.hits;
         expect(got).toEqual(want);
         expect(hits).toBeGreaterThan(0);
     });
@@ -103,11 +107,11 @@ describe('search behaviour', () => {
     test('iterative deepening + TT searches fewer nodes than plain minimax at depth 3', () => {
         const ctx = sandbox('classic-vs-classic/endgame');
         const nodes = (opt) => ctx.run(`challengerChooseMove(__fresh(), __turn, {depth: 3, search: ${JSON.stringify(opt)}}).challengerInfo.nodes`);
-        expect(nodes({ quiescence: false })).toBeLessThan(nodes(OFF) / 2);
+        expect(nodes({ ...EXACT, quiescence: false })).toBeLessThan(nodes(OFF) / 2);
     });
     test('a timeout keeps the result of the last completed depth (node budget, deterministic)', () => {
         const ctx = sandbox('cat-vs-cat/middlegame');
-        const r = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 8, maxNodes: 4000}); return {v: String(m.value), info: m.challengerInfo}; })()`);
+        const r = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 8, maxNodes: 4000, search: ${JSON.stringify(EXACT)}}); return {v: String(m.value), info: m.challengerInfo}; })()`);
         expect(r.info.timedOut).toBe(true);
         expect(r.info.depthCompleted).toBeGreaterThanOrEqual(2);
         const fixed = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${r.info.depthCompleted}, search: ${JSON.stringify(ABQ)}}).value)`);
@@ -123,14 +127,14 @@ describe('search behaviour', () => {
     });
     test('aspiration re-search runs and keeps the exact score', () => {
         const ctx = sandbox('cyborgs-vs-cat/endgame');
-        const asp = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 4, search: {aspirationWindow: 0.0001}}); return {v: String(m.value), re: m.challengerInfo.researches}; })()`);
+        const asp = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 4, search: {...${JSON.stringify(EXACT)}, aspirationWindow: 0.0001}}); return {v: String(m.value), re: m.challengerInfo.researches}; })()`);
         const ab = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: 4, search: ${JSON.stringify(ABQ)}}).value)`);
         expect(asp.re).toBeGreaterThan(0);
         expect(asp.v).toBe(ab);
     });
     test('a tiny TT (cleared repeatedly) keeps the exact score', () => {
         const ctx = sandbox('classic-vs-classic/late-endgame');
-        const t = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 5, search: {ttMaxEntries: 50}}); return {v: String(m.value), c: m.challengerInfo.ttClears}; })()`);
+        const t = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 5, search: {...${JSON.stringify(EXACT)}, ttMaxEntries: 50}}); return {v: String(m.value), c: m.challengerInfo.ttClears}; })()`);
         const ab = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: 5, search: ${JSON.stringify(ABQ)}}).value)`);
         expect(t.c).toBeGreaterThan(0);
         expect(t.v).toBe(ab);
@@ -144,7 +148,7 @@ describe('fail-soft contract of a single node (shared TT, random windows)', () =
         const ctx = sandbox(pid);
         const out = ctx.run(`(function(){
             const s = __fresh();
-            const S = challengerV1MakeSearcher(__turn, s.board, defaultCharacter(0), [], CHALLENGER_DEFAULT_FLAGS, challengerMakeClock(0, 0), {});
+            const S = challengerV1MakeSearcher(__turn, s.board, defaultCharacter(0), [], CHALLENGER_DEFAULT_FLAGS, challengerMakeClock(0, 0), ${JSON.stringify(EXACT)});
             const refs = {}; for (const d of ${JSON.stringify(depths)}) refs[d] = challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, d, 0, defaultCharacter(0), [], CHALLENGER_DEFAULT_FLAGS, {});
             const bad = []; let calls = 0, rnd = 12345;
             const rand = () => { rnd = (Math.imul(rnd, 1103515245) + 12345) >>> 0; return rnd / 4294967296; };
@@ -177,7 +181,7 @@ describe('ending rules inside the search (hand-built positions)', () => {
         const r = ctx.run(`(function(){ const s = ${build([1, 2], [2, 1])}; const m = challengerChooseMove(s, 'white', {depth: 2});
             return {to: [m.xClicked, m.yClicked], v: m.value, win: CHALLENGER_V1_WIN}; })()`);
         expect(r.v).toBe(r.win - 1);
-        expect([[1, 1], [2, 0]]).toContainEqual(r.to); // Qb7# or Qc8#
+        expect([[1, 1], [2, 0], [0, 1]]).toContainEqual(r.to); // Qb7#, Qc8# or Qa7#
     });
     test('no-moves rules: mate is a loss for the side to move, stalemate is 0', () => {
         const ctx = createContext({ seed: 1 });
@@ -201,12 +205,12 @@ describe('invariant with filters, NaN and Infinity evaluations', () => {
         test(`${pid} depth ${depth}: filters (one with allowEnemy)`, () => {
             const ctx = sandbox(pid);
             const ref = ctx.run(`(function(){ const s = __fresh(); return String(challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, ${depth}, 0, defaultCharacter(0), ${FILTERS}, CHALLENGER_DEFAULT_FLAGS, {})); })()`);
-            expect(ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${depth}, filters: ${FILTERS}}).value)`)).toBe(ref);
+            expect(ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${depth}, filters: ${FILTERS}, search: ${JSON.stringify(EXACT)}}).value)`)).toBe(ref);
         });
         test(`${pid} depth ${depth}: NaN and Infinity in the evaluation`, () => {
             const ctx = sandbox(pid);
             const ref = ctx.run(`(function(){ const s = __fresh(); return String(challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, ${depth}, 0, ${WEIRD}, [], CHALLENGER_DEFAULT_FLAGS, {})); })()`);
-            const got = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${depth}, magnifiers: ${WEIRD}}).value)`);
+            const got = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${depth}, magnifiers: ${WEIRD}, search: ${JSON.stringify(EXACT)}}).value)`);
             expect(got).toBe(ref);
         });
     }
@@ -239,9 +243,9 @@ describe('quiescence search (build step 3)', () => {
     test('at depth 1 the static search grabs the defended pawn; quiescence sees the recapture', () => {
         const ctx = createContext({ seed: 1 });
         const pick = (opt) => ctx.run(`(function(){ const m = challengerChooseMove(${poisoned}, 'white', {depth: 1, search: ${JSON.stringify(opt)}}); return [m.xClicked, m.yClicked]; })()`);
-        expect(pick({ quiescence: false })).toEqual([3, 3]);
-        expect(pick({})).not.toEqual([3, 3]);
-        expect(pick({ see: false })).not.toEqual([3, 3]);
+        expect(pick({ ...EXACT, quiescence: false })).toEqual([3, 3]);
+        expect(pick(EXACT)).not.toEqual([3, 3]);
+        expect(pick({ ...EXACT, see: false })).not.toEqual([3, 3]);
     });
     test('SEE skips the losing capture inside quiescence, and the score does not change here', () => {
         const ctx = createContext({ seed: 1 });
@@ -296,5 +300,92 @@ describe('quiescence: spawning pieces are quiet', () => {
         })()`);
         expect(r.spawned).toBeGreaterThan(0);
         expect(r.noisy).toBe(0);
+    });
+});
+
+describe('selective search (build step 4)', () => {
+    const PIDS = ['classic-vs-classic/middlegame', 'cat-vs-cat/middlegame', 'bug-vs-classic/middlegame', 'promoters-vs-bug/endgame', 'cyborgs-vs-cat/endgame', 'medieval-vs-medieval/middlegame'];
+    test.each(PIDS)('%s: plays a legal move, prunes, and searches fewer nodes at depth 4', (pid) => {
+        const ctx = sandbox(pid);
+        const r = ctx.run(`(function(){
+            const legal = challengerGenerateMoves(__fresh(), __turn, [], false, CHALLENGER_DEFAULT_FLAGS).map(x => x.pieceCounter + ',' + x.xClicked + ',' + x.yClicked);
+            const sel = challengerChooseMove(__fresh(), __turn, {depth: 4, search: {nullMove: true, lmr: true, futility: true, threatExtension: false, repetition: false}});
+            const ex = challengerChooseMove(__fresh(), __turn, {depth: 4, search: ${JSON.stringify(EXACT)}});
+            const i = sel.challengerInfo;
+            return {ok: legal.includes(sel.pieceCounter + ',' + sel.xClicked + ',' + sel.yClicked), pruned: i.nullCuts + i.lmrReductions + i.futilitySkips,
+                    nSel: i.nodes, nEx: ex.challengerInfo.nodes};
+        })()`);
+        expect(r.ok).toBe(true);
+        expect(r.pruned).toBeGreaterThan(0);
+        expect(r.nSel).toBeLessThanOrEqual(r.nEx);
+    });
+    test('selective search still finds the mate in one and scores it exactly', () => {
+        const ctx = createContext({ seed: 1 });
+        const r = ctx.run(`(function(){
+            const board = []; for (let x = 0; x <= 7; x++) for (let y = 0; y <= 7; y++) board.push({light: false, x: x, y: y});
+            const pieces = [kingFactory('black', 0, 0), kingFactory('white', 1, 2), queenFactory('white', 2, 1), rookFactory('white', 7, 7)];
+            const m = challengerChooseMove({board, pieces, turn: 'white'}, 'white', {depth: 5, search: {nullMove: true, lmr: true, futility: true}});
+            return {v: m.value, win: CHALLENGER_V1_WIN};
+        })()`);
+        expect(r.v).toBe(r.win - 1);
+    });
+    test('zugzwang guard: no null move for a side with only pawns and royals', () => {
+        const ctx = createContext({ seed: 1 });
+        expect(ctx.run(`challengerV1HasNullMaterial([kingFactory('white', 0, 0), pawnFactory('white', 3, 6)], 'white')`)).toBe(false);
+        expect(ctx.run(`challengerV1HasNullMaterial([kingFactory('white', 0, 0), rookFactory('white', 3, 6)], 'white')`)).toBe(true);
+    });
+});
+
+describe('threat extension (build step 5)', () => {
+    test('royal pieces are found by value and attacks by the rules engine', () => {
+        const ctx = createContext({ seed: 1 });
+        const r = ctx.run(`(function(){
+            const board = []; for (let x = 0; x <= 7; x++) for (let y = 0; y <= 7; y++) board.push({light: false, x: x, y: y});
+            const checked = [kingFactory('black', 0, 0), kingFactory('white', 7, 7), rookFactory('white', 0, 5)];
+            const quiet = [kingFactory('black', 0, 0), kingFactory('white', 7, 7), rookFactory('white', 1, 5)];
+            return [challengerV1RoyalAttacked(checked, board, 'black'), challengerV1RoyalAttacked(quiet, board, 'black'), challengerV1RoyalAttacked(checked, board, 'white')];
+        })()`);
+        expect(r).toEqual([true, false, false]);
+    });
+    test('extensions happen and the move stays legal', () => {
+        const ctx = sandbox('classic-vs-classic/endgame');
+        const r = ctx.run(`(function(){
+            const legal = challengerGenerateMoves(__fresh(), __turn, [], false, CHALLENGER_DEFAULT_FLAGS).map(x => x.pieceCounter + ',' + x.xClicked + ',' + x.yClicked);
+            const m = challengerChooseMove(__fresh(), __turn, {depth: 3});
+            return {ok: legal.includes(m.pieceCounter + ',' + m.xClicked + ',' + m.yClicked), ext: m.challengerInfo.extensions};
+        })()`);
+        expect(r.ok).toBe(true);
+        expect(r.ext).toBeGreaterThan(0);
+    });
+});
+
+describe('repetition memory (build step 6)', () => {
+    test('history keys ignore piece order; a new game clears the memory', () => {
+        const ctx = createContext({ seed: 1 });
+        const r = ctx.run(`(function(){
+            const board = []; for (let x = 0; x <= 7; x++) for (let y = 0; y <= 7; y++) board.push({light: false, x: x, y: y});
+            const a = [kingFactory('black', 0, 0), kingFactory('white', 7, 7), rookFactory('white', 1, 5)];
+            const b = [a[2], a[0], a[1]];
+            challengerV1HistoryNewRoot(a, board);
+            challengerV1HistoryAdd(a, 'white');
+            const seen = [challengerV1HistoryHas(b, 'white'), challengerV1HistoryHas(b, 'black')];
+            const more = a.concat([rookFactory('black', 5, 0)]);
+            challengerV1HistoryNewRoot(more, board);
+            seen.push(challengerV1HistoryHas(b, 'white'));
+            return seen;
+        })()`);
+        expect(r).toEqual([true, false, false]);
+    });
+    test('a position seen earlier in the game is scored as a repetition inside the search', () => {
+        const ctx = sandbox('classic-vs-classic/late-endgame');
+        const r = ctx.run(`(function(){
+            const s = __fresh();
+            // remember every position after each of our moves: every root move now repeats
+            challengerV1HistoryNewRoot(s.pieces, s.board);
+            for (const c of challengerGenerateMoves(s, __turn, [], false, CHALLENGER_DEFAULT_FLAGS)) challengerV1HistoryAdd(c.pieces, __turn === 'white' ? 'black' : 'white');
+            const m = challengerChooseMove(__fresh(), __turn, {depth: 2});
+            return {v: m.value, reps: m.challengerInfo.repetitions};
+        })()`);
+        expect(r.reps).toBeGreaterThan(0);
     });
 });

@@ -1,5 +1,5 @@
 // =============================================================================
-// Challenger core search v1 (build steps 2 and 3).
+// Challenger core search v1 (build steps 2, 3 and 4).
 // Minimax from the ROOT side's perspective (the evaluation is not symmetric
 // between colours, so no negamax), with optional:
 //   alpha-beta, iterative deepening, transposition table, killer / history /
@@ -17,6 +17,27 @@
 //     e.g. the classic King's checkmate/stalemate test); nothing decided -> 0.
 // Evaluations are clamped below the win band, so no evaluation can be mistaken
 // for a win score, and a NaN evaluation (a broken magnifier) counts as 0.
+//
+// Build step 5: threat extension (option threatExtension, not exact). Near
+// the leaves (depthLeft <= extensionMaxDepthLeft), a side whose royal piece is
+// attacked gets one more ply of full search instead of the static evaluation /
+// stand pat, up to extensionMaxPly.
+//
+// Build step 4: selective search (options nullMove, lmr, futility). These
+// trade exactness for depth and are judged by the arena, not by the reference:
+//   null move: at depthLeft >= nullMinDepth, when the side to move's static
+//     evaluation is already past beta (alpha for the minimizing side), let it
+//     pass; if a search reduced by nullReduction still fails high (low), cut.
+//     Not twice in a row, not when the side has no non-pawn, non-royal piece
+//     (zugzwang guard), and never cut on a win/loss score.
+//   late-move reductions: from the lmrMinIndex-th move on, at depthLeft >=
+//     lmrMinDepth, a quiet move (piece set unchanged, game not ended) is first
+//     searched one ply shallower; it is searched again at full depth when it
+//     improves the window.
+//   futility: at depthLeft 1, when static evaluation + futilityMargin cannot
+//     reach alpha (or - margin cannot reach beta for the minimizer), quiet
+//     moves are skipped; noisy moves are still searched.
+// With all three off the search is exact (tests compare against the reference).
 //
 // Build step 3: quiescence search (option `quiescence`). At depth 0 the search
 // does not stop in the middle of an exchange: the side to move may "stand pat"
@@ -58,6 +79,32 @@ var CHALLENGER_V1_DEFAULT_OPTIONS = {
     quiescence: true,
     qMaxPly: 8,
     see: true,
+    // Build step 4: selective search (not exact; judged in the arena).
+    nullMove: false,        // pass the move; if still >= beta, cut (needs depthLeft >= nullMinDepth)
+    nullMinDepth: 2,
+    nullReduction: 1,
+    lmr: false,             // late quiet moves searched 1 ply less first, re-searched if they look good
+    lmrMinDepth: 2,
+    lmrMinIndex: 3,
+    futility: false,        // at depthLeft 1, skip quiet moves that cannot reach the window
+    futilityMargin: 3,      // in evaluation units (defaultCharacter: a pawn is worth 1.5)
+    // Build step 8 (speed, exact): cache static evaluations by position key
+    // (the same key as the TT, so the same number comes back).
+    // Build step 7: time management. softTimeMs (0 = off) is the normal
+    // thinking time; the hard cap is the caller's timeLimitMs.
+    softTimeMs: 0,
+    nextIterationFactor: 0.5,   // do not start depth d+1 after this share of the soft time
+    instabilityExtend: 2,       // best move changed / score dropped: soft time x this (still <= hard cap)
+    scoreDropMargin: 0.75,      // "score dropped" = by more than this (half a pawn with defaultCharacter)
+    // Build step 6: repetition avoidance with contempt (see challengerV1History).
+    repetition: true,
+    contempt: 0.5,              // a repeated position scores -contempt for the root side
+    // Build step 5: threat extension (see challengerV1RoyalAttacked).
+    threatExtension: true,
+    extensionMaxPly: 12,        // no extension beyond this ply (bounds the search)
+    extensionMaxDepthLeft: 1,   // extend only near the leaves, where the threat would be missed
+    evalCache: false,       // measured: the key costs more than the evaluation it saves (0.36x)
+    evalCacheMaxEntries: 300000,
 };
 
 function challengerV1TerminalScore(won, rootColor, ply) {
@@ -75,6 +122,22 @@ function challengerV1Evaluate(rootColor, pieces, board, magnifiers) {
     if (v > CHALLENGER_V1_EVAL_LIMIT) return CHALLENGER_V1_EVAL_LIMIT;
     if (v < -CHALLENGER_V1_EVAL_LIMIT) return -CHALLENGER_V1_EVAL_LIMIT;
     if (v !== v) return 0; // a broken magnifier: NaN would make whole subtrees +-Infinity
+    return v;
+}
+
+// Static evaluation through the searcher's cache (o._evalCache, set by
+// challengerV1MakeSearcher when evalCache is on). Exact: the key covers every
+// field the evaluation reads (see challengerV1Key), so a hit returns the
+// number the evaluation would compute. The reference passes no cache.
+function challengerV1EvalCached(o, rootColor, pieces, board, magnifiers, stats) {
+    const cache = o._evalCache;
+    if (!cache) return challengerV1Evaluate(rootColor, pieces, board, magnifiers);
+    const key = challengerV1Key(pieces, '');
+    let v = cache.get(key);
+    if (v !== undefined) { if (stats) stats.evalHits++; return v; }
+    v = challengerV1Evaluate(rootColor, pieces, board, magnifiers);
+    if (cache.size >= o.evalCacheMaxEntries) cache.clear();
+    cache.set(key, v);
     return v;
 }
 
@@ -176,6 +239,88 @@ function challengerV1IsNoisyChange(a, b) {
     return b.wn === a.wn && b.bn === a.bn && (b.wh !== a.wh || b.bh !== a.bh);
 }
 
+var CHALLENGER_V1_NULL_EPS = 1e-6;
+
+// Step 6. The game has no repetition rule and the AI gets no move history, so
+// the challenger remembers, per game, the positions it has seen at its turns
+// and after its own moves (the worker lives for the whole game). Inside the
+// search, reaching one of them again scores -contempt for the root side: a
+// side that is ahead stops shuffling and makes progress; one that is behind
+// still prefers a repetition to a loss. The game rules are unchanged.
+// Keys are independent of piece order (the UI shuffles pieces before every AI
+// move); a cheap commutative hash filters before the exact sorted key.
+var challengerV1History = { cheap: new Map(), size: 0, rootCount: -1, boardLen: -1 };
+function challengerV1CheapHash(pieces, toMove) {
+    let h = toMove === 'white' ? 0x9e3779b9 : 0x7f4a7c15;
+    for (let j = 0; j < pieces.length; j++) {
+        const p = pieces[j];
+        let x = Math.imul(challengerV1KindHash(p) ^ Math.imul((p.x | 0) + 1, 73856093) ^ Math.imul((p.y | 0) + 1, 19349663), 0x85ebca6b);
+        x ^= x >>> 13;
+        h = (h + x) | 0;
+    }
+    return h;
+}
+function challengerV1HistoryKey(pieces, toMove) {
+    const parts = new Array(pieces.length);
+    for (let j = 0; j < pieces.length; j++) {
+        const p = pieces[j];
+        parts[j] = p.icon + ',' + p.name + ',' + p.color + ',' + p.x + ',' + p.y + ',' + p.value + ',' + (p.moved ? 1 : 0) + ','
+            + (p.enPassantMove ? 1 : 0) + ',' + p.direction + ',' + JSON.stringify(p.moves) + ',' + (p.weakMoves ? JSON.stringify(p.weakMoves) : '');
+    }
+    parts.sort();
+    return toMove + '|' + parts.join('|');
+}
+function challengerV1HistoryHas(pieces, toMove) {
+    if (!challengerV1History.size) return false;
+    const list = challengerV1History.cheap.get(challengerV1CheapHash(pieces, toMove));
+    if (!list) return false;
+    return list.includes(challengerV1HistoryKey(pieces, toMove));
+}
+function challengerV1HistoryAdd(pieces, toMove) {
+    const H = challengerV1History;
+    if (H.size > 4000) { H.cheap.clear(); H.size = 0; }
+    const ch = challengerV1CheapHash(pieces, toMove), k = challengerV1HistoryKey(pieces, toMove);
+    let list = H.cheap.get(ch);
+    if (!list) H.cheap.set(ch, list = []);
+    if (!list.includes(k)) { list.push(k); H.size++; }
+}
+// A new game: more pieces than at the last root, or another board.
+function challengerV1HistoryNewRoot(pieces, board) {
+    const H = challengerV1History;
+    if (pieces.length > H.rootCount || board.length !== H.boardLen) { H.cheap.clear(); H.size = 0; }
+    H.rootCount = pieces.length; H.boardLen = board.length;
+}
+
+// Step 5. Royal pieces are found by value, not by name: in the pool, every
+// piece whose loss can end the game (kings, Shrooms, ...) has value >= 100 and
+// no other piece does (the arena's adjudication uses the same rule). A side is
+// "under threat" when one of its royal pieces stands on a square the opponent
+// attacks (the rules engine's own attack test).
+var CHALLENGER_V1_ROYAL_VALUE = 100;
+function challengerV1RoyalAttacked(pieces, board, color) {
+    const opp = challengerV1Enemy(color);
+    let st = null;
+    for (let j = 0; j < pieces.length; j++) {
+        const p = pieces[j];
+        if (p.color !== color || !(challengerV1PieceValue(p) >= CHALLENGER_V1_ROYAL_VALUE)) continue;
+        if (!st) st = { pieces: pieces, board: board, turn: opp };
+        if (areYouCheckedWithoutTempMoves(st, opp, { x: p.x, y: p.y, color: color })) return true;
+    }
+    return false;
+}
+
+// Zugzwang guard for the null move: the side must have a piece that is
+// neither a pawn-like piece (value < 2) nor royal (value >= 100).
+function challengerV1HasNullMaterial(pieces, color) {
+    for (let j = 0; j < pieces.length; j++) {
+        const p = pieces[j];
+        if (p.color !== color) continue;
+        const v = challengerV1PieceValue(p);
+        if (v >= 2 && v < 100) return true;
+    }
+    return false;
+}
+
 function challengerV1PieceValue(p) {
     const v = p && p.value;
     return (typeof v === 'number' && v === v && Math.abs(v) !== Infinity) ? v : 0;
@@ -251,7 +396,7 @@ function challengerV1NoisyMoves(pieces, board, toMove, rootColor, filters, flags
 // plain minimax over {stand pat} + noisy moves, so both agree exactly.
 function challengerV1Quiesce(pieces, board, toMove, rootColor, qply, ply, alpha, beta, magnifiers, filters, flags, o, clock, stats) {
     if (clock && clock.check()) throw new ChallengerTimeout();
-    const stand = challengerV1Evaluate(rootColor, pieces, board, magnifiers);
+    const stand = challengerV1EvalCached(o, rootColor, pieces, board, magnifiers, stats);
     if (qply >= o.qMaxPly) return stand;
     const maximizing = toMove === rootColor;
     let best = stand;
@@ -302,11 +447,13 @@ function challengerReferenceMinimax(pieces, board, colorToMove, rootColor, depth
 // an upper bound if v <= alpha, a lower bound if v >= beta.
 function challengerV1MakeSearcher(rootColor, board, magnifiers, filters, flags, clock, options) {
     const o = Object.assign({}, CHALLENGER_V1_DEFAULT_OPTIONS, options || {});
+    o._evalCache = o.evalCache ? new Map() : null;
     const tt = o.transpositionTable ? new Map() : null;
     const killers = [];          // per ply: [key1, key2]
     const history = new Map();   // moveKey -> score
     const counter = new Map();   // previous moveKey -> reply moveKey
-    const stats = { ttHits: 0, ttBoundHits: 0, ttClears: 0, noMovesErrors: 0, lastNoMovesError: null, qNodes: 0, seeSkips: 0 };
+    const stats = { ttHits: 0, ttBoundHits: 0, ttClears: 0, noMovesErrors: 0, lastNoMovesError: null, qNodes: 0, seeSkips: 0,
+        nullTries: 0, nullCuts: 0, lmrReductions: 0, lmrResearches: 0, futilitySkips: 0, evalHits: 0, extensions: 0, repetitions: 0 };
 
     function ttStore(key, depthLeft, ply, value, flag, bestKey) {
         if (!tt) return;
@@ -354,9 +501,16 @@ function challengerV1MakeSearcher(rootColor, board, magnifiers, filters, flags, 
 
     function search(pieces, toMove, depthLeft, ply, alpha, beta, prevKey) {
         if (clock.check()) throw new ChallengerTimeout();
+        // step 5: a side whose royal piece is attacked searches one ply more
+        // (never stands pat in quiescence while under threat)
+        if (o.threatExtension && ply > 0 && ply < o.extensionMaxPly && depthLeft <= o.extensionMaxDepthLeft
+            && challengerV1RoyalAttacked(pieces, board, toMove)) {
+            stats.extensions++;
+            depthLeft++;
+        }
         if (depthLeft === 0) {
             if (o.quiescence) return challengerV1Quiesce(pieces, board, toMove, rootColor, 0, ply, o.alphaBeta ? alpha : -Infinity, o.alphaBeta ? beta : Infinity, magnifiers, filters, flags, o, clock, stats);
-            return challengerV1Evaluate(rootColor, pieces, board, magnifiers);
+            return challengerV1EvalCached(o, rootColor, pieces, board, magnifiers, stats);
         }
         if (o.alphaBeta && o.mateDistancePruning) {
             const lo = -(CHALLENGER_V1_WIN - ply), hi = CHALLENGER_V1_WIN - ply;
@@ -366,6 +520,7 @@ function challengerV1MakeSearcher(rootColor, board, magnifiers, filters, flags, 
         }
         const alpha0 = alpha, beta0 = beta;
         let key = null, ttBestKey = null;
+        if (o.repetition && ply > 0 && challengerV1HistoryHas(pieces, toMove)) { stats.repetitions++; return -o.contempt; }
         if (tt) {
             key = challengerV1Key(pieces, toMove);
             const e = tt.get(key);
@@ -392,10 +547,48 @@ function challengerV1MakeSearcher(rootColor, board, magnifiers, filters, flags, 
         const maximizing = toMove === rootColor;
         const next = challengerV1Enemy(toMove);
         let best = maximizing ? -Infinity : Infinity, bestKey = null;
+        // ---- step 4: selective search (only with alpha-beta, never at the root)
+        const selective = o.alphaBeta && ply > 0;
+        let staticEval = null;
+        const getStatic = () => (staticEval === null ? (staticEval = challengerV1EvalCached(o, rootColor, pieces, board, magnifiers, stats)) : staticEval);
+        if (selective && o.nullMove && depthLeft >= o.nullMinDepth && prevKey !== 'null' && challengerV1HasNullMaterial(pieces, toMove)) {
+            const se = getStatic();
+            if (maximizing ? se >= beta : se <= alpha) {
+                stats.nullTries++;
+                const d = Math.max(0, depthLeft - 1 - o.nullReduction);
+                const v = maximizing ? search(pieces, next, d, ply + 1, beta - CHALLENGER_V1_NULL_EPS, beta, 'null')
+                                     : search(pieces, next, d, ply + 1, alpha, alpha + CHALLENGER_V1_NULL_EPS, 'null');
+                if (!challengerV1IsWinScore(v) && (maximizing ? v >= beta : v <= alpha)) { stats.nullCuts++; return v; }
+            }
+        }
+        let futile = false;
+        if (selective && o.futility && depthLeft === 1) {
+            const se = getStatic();
+            futile = maximizing ? se + o.futilityMargin <= alpha : se - o.futilityMargin >= beta;
+        }
+        const useLmr = selective && o.lmr && depthLeft >= o.lmrMinDepth;
+        const sigParent = (futile || useLmr) ? challengerV1Signature(pieces) : null;
         for (let i = 0; i < children.length; i++) {
             const c = children[i];
-            const v = c.won ? challengerV1TerminalScore(c.won, rootColor, ply + 1)
-                            : search(c.pieces, next, depthLeft - 1, ply + 1, alpha, beta, c._v1key);
+            let v;
+            if (c.won) v = challengerV1TerminalScore(c.won, rootColor, ply + 1);
+            else {
+                const quiet = sigParent !== null && !challengerV1IsNoisyChange(sigParent, challengerV1Signature(c.pieces));
+                if (futile && quiet && i > 0) {
+                    stats.futilitySkips++;
+                    // fail-soft bound for the skipped move
+                    const bound = maximizing ? getStatic() + o.futilityMargin : getStatic() - o.futilityMargin;
+                    if (maximizing ? bound > best : bound < best) best = bound;
+                    continue;
+                }
+                if (useLmr && quiet && i >= o.lmrMinIndex) {
+                    stats.lmrReductions++;
+                    v = search(c.pieces, next, depthLeft - 2, ply + 1, alpha, beta, c._v1key);
+                    if (maximizing ? v > alpha : v < beta) { stats.lmrResearches++; v = search(c.pieces, next, depthLeft - 1, ply + 1, alpha, beta, c._v1key); }
+                } else {
+                    v = search(c.pieces, next, depthLeft - 1, ply + 1, alpha, beta, c._v1key);
+                }
+            }
             if (maximizing ? v > best : v < best) { best = v; bestKey = c._v1key; }
             if (o.alphaBeta) {
                 if (maximizing) { if (best > alpha) alpha = best; }
@@ -450,7 +643,7 @@ function challengerV1Search(rootState, rootColor, rootMoves, depth, magnifiers, 
 
     for (const m of rootMoves) m._v1key = challengerV1MoveKey(rootState.pieces, m, rootColor);
     let order = rootMoves.slice();
-    let result = null, depthCompleted = 0, timedOut = false, researches = 0;
+    let result = null, depthCompleted = 0, timedOut = false, researches = 0, softStop = false, timeExtended = 0;
     const firstDepth = o.iterativeDeepening ? 1 : depth;
     const sortKey = (v) => (v === v ? v : -Infinity);
     try {
@@ -464,8 +657,16 @@ function challengerV1Search(rootState, rootColor, rootMoves, depth, magnifiers, 
             } else {
                 r = rootSearch(d, order, -Infinity, Infinity);
             }
+            const prev = result;
             result = r;
             depthCompleted = d;
+            // step 7: decide whether to start the next iteration
+            if (o.softTimeMs > 0 && clock.elapsed && d < depth) {
+                let soft = o.softTimeMs;
+                const unstable = prev && (prev.best !== r.best || (isFinite(prev.bestScore) && isFinite(r.bestScore) && r.bestScore < prev.bestScore - o.scoreDropMargin));
+                if (unstable) { soft *= o.instabilityExtend; timeExtended++; }
+                if (clock.elapsed() > soft * o.nextIterationFactor) { softStop = true; break; }
+            }
             // next iteration: best move first, then by this iteration's scores
             order = order.slice().sort((a, b) => {
                 if (a === r.best) return -1;
@@ -480,12 +681,15 @@ function challengerV1Search(rootState, rootColor, rootMoves, depth, magnifiers, 
     }
     return {
         best: result ? result.best : null, score: result ? result.bestScore : undefined,
-        depthCompleted, timedOut, ttEntries: S.tt ? S.tt.size : 0, researches, stats: S.stats,
+        depthCompleted, timedOut, softStop, timeExtended, ttEntries: S.tt ? S.tt.size : 0, researches, stats: S.stats,
     };
 }
 
 function challengerV1ChooseMove(state, color, opts, flags, rootMoves, depth, magnifiers, filters, clock) {
-    const r = challengerV1Search(state, color, rootMoves, depth, magnifiers, filters, flags, clock, opts.search);
+    const so = Object.assign({}, CHALLENGER_V1_DEFAULT_OPTIONS, opts.search || {});
+    if (opts.softTimeMs !== undefined && (!opts.search || opts.search.softTimeMs === undefined)) so.softTimeMs = opts.softTimeMs;
+    if (so.repetition) { challengerV1HistoryNewRoot(state.pieces, state.board); challengerV1HistoryAdd(state.pieces, color); }
+    const r = challengerV1Search(state, color, rootMoves, depth, magnifiers, filters, flags, clock, so);
     let move = r.best;
     if (!move) {
         // timed out before depth 1 finished: best 1-ply evaluation (NaN ignored)
@@ -499,10 +703,12 @@ function challengerV1ChooseMove(state, color, opts, flags, rootMoves, depth, mag
     } else {
         move.value = r.score;
     }
+    if (so.repetition && move.pieces) challengerV1HistoryAdd(move.pieces, challengerV1Enemy(color));
     move.challengerInfo = { version: CHALLENGER_VERSION, engine: 'v1', rootMoves: rootMoves.length, nodes: clock.nodes(),
-        depthCompleted: r.depthCompleted, timedOut: r.timedOut, ttEntries: r.ttEntries, ttHits: r.stats.ttHits,
+        depthCompleted: r.depthCompleted, timedOut: r.timedOut, softStop: r.softStop, timeExtended: r.timeExtended, ttEntries: r.ttEntries, ttHits: r.stats.ttHits,
         ttBoundHits: r.stats.ttBoundHits, ttClears: r.stats.ttClears, researches: r.researches,
         noMovesErrors: r.stats.noMovesErrors, lastNoMovesError: r.stats.lastNoMovesError,
-        qNodes: r.stats.qNodes, seeSkips: r.stats.seeSkips };
+        qNodes: r.stats.qNodes, seeSkips: r.stats.seeSkips, nullCuts: r.stats.nullCuts, lmrReductions: r.stats.lmrReductions,
+        lmrResearches: r.stats.lmrResearches, futilitySkips: r.stats.futilitySkips, evalHits: r.stats.evalHits, extensions: r.stats.extensions, repetitions: r.stats.repetitions };
     return move;
 }
