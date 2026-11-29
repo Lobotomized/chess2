@@ -100,7 +100,10 @@ function challengerClonePieces(src) {
 }
 
 // enemy: true when generating the opponent's replies inside the search.
-function challengerGenerateMoves(state, color, filters, enemy, flags) {
+// squareFilter (optional, quiescence search): (piece, square) -> false skips
+// simulating that move; with it, an empty result is a valid answer (no retry
+// without filters).
+function challengerGenerateMoves(state, color, filters, enemy, flags, squareFilter) {
     if (!filters) filters = [];
     const applyFilters = flags.fixFilters && filters.length > 0;
     const myPieces = applyFilters ? state.pieces.filter(p => p.color === color) : null;
@@ -126,8 +129,9 @@ function challengerGenerateMoves(state, color, filters, enemy, flags) {
             }
         }
         for (let mc = 0; mc < allowedMoves.length; mc++) {
-            const newPieces = challengerClonePieces(state.pieces);
             const square = allowedMoves[mc];
+            if (squareFilter && !squareFilter(piece, square)) continue;
+            const newPieces = challengerClonePieces(state.pieces);
             const tempState = { board: state.board, pieces: newPieces, pieceSelected: newPieces[i], turn: color };
             if (playerMove({ x: square.x, y: square.y }, tempState, true, undefined, 'allowedMove')) {
                 result.push({ pieceCounter: piecesCounter, pieces: newPieces, xClicked: square.x, yClicked: square.y, won: tempState.won });
@@ -135,7 +139,7 @@ function challengerGenerateMoves(state, color, filters, enemy, flags) {
         }
         piecesCounter++;
     }
-    if (result.length === 0 && filters.length > 0) {
+    if (result.length === 0 && filters.length > 0 && !squareFilter) {
         return challengerGenerateMoves(state, color, [], enemy, flags);
     }
     return result;

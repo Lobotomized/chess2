@@ -207,7 +207,7 @@ self.addEventListener("message", async function(e) {
 
             else if(obj.AIPower === 201){
                 // Challenger bot (src/AI/challenger). Options can be passed as
-                // obj.challengerOptions = {depth, timeLimitMs, maxNodes, flags}.
+                // obj.challengerOptions = {depth, timeLimitMs, maxNodes, flags, search}.
                 // The challenger uses no move filters itself (filters are for the
                 // weaker difficulty levels planned later), so fixes 1 and 3 only act
                 // when a caller passes filters.
@@ -225,7 +225,8 @@ self.addEventListener("message", async function(e) {
                         removedTurns: obj.removedTurns,
                         timeLimitMs: co.timeLimitMs !== undefined ? co.timeLimitMs : 8000,
                         maxNodes: co.maxNodes,
-                        flags: co.flags
+                        flags: co.flags,
+                        search: co.search
                     });
                 } catch (e) {
                     move = undefined;

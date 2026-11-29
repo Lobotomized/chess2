@@ -3,13 +3,17 @@
 // killer/history/countermove ordering, aspiration windows and mate-distance
 // pruning must not change the ROOT SCORE: it must equal a plain full-width
 // minimax (challengerReferenceMinimax) with the same evaluation and endings.
+// Step 3: with quiescence on, the reference uses the same quiescence leaves
+// (challengerReferenceMinimax(..., qOptions)); the static exchange skip is a
+// fixed rule per position, so it is part of both.
 const { createContext } = require('../tools/ai/harness');
 const { loadPositions } = require('../tools/ai/cases');
 const { liveState } = require('../tools/ai/live-pieces');
 
 const positions = new Map(loadPositions().map(p => [p.id, p]));
 
-const OFF = { alphaBeta: false, iterativeDeepening: false, transpositionTable: false, killers: false, history: false, countermove: false, aspiration: false, mateDistancePruning: false };
+const OFF = { alphaBeta: false, iterativeDeepening: false, transpositionTable: false, killers: false, history: false, countermove: false, aspiration: false, mateDistancePruning: false, quiescence: false };
+const ABQ = { ...OFF, alphaBeta: true, quiescence: true }; // plain alpha-beta with quiescence
 const VARIANTS = {
     'plain minimax (all off)': OFF,
     'alpha-beta': { ...OFF, alphaBeta: true },
@@ -18,9 +22,13 @@ const VARIANTS = {
     'alpha-beta + ordering (killers, history, countermove)': { ...OFF, alphaBeta: true, killers: true, history: true, countermove: true },
     'alpha-beta + ID + aspiration (narrow window)': { ...OFF, alphaBeta: true, iterativeDeepening: true, aspiration: true, aspirationWindow: 0.5 },
     'alpha-beta + mate-distance pruning': { ...OFF, alphaBeta: true, mateDistancePruning: true },
-    'everything on (defaults)': {},
+    'everything on except quiescence': { quiescence: false },
     'TT without alpha-beta': { ...OFF, transpositionTable: true, iterativeDeepening: true },
+    'quiescence (plain minimax)': { ...OFF, quiescence: true },
+    'alpha-beta + quiescence': ABQ,
+    'everything on (defaults, quiescence + SEE)': {},
 };
+const usesQ = (opt) => opt.quiescence !== false;
 
 // [position, depth]: depth chosen so the full-width reference stays affordable
 const CASES = [
@@ -50,12 +58,13 @@ describe.each(CASES)('%s at depth %i', (pid, depth) => {
         test(`${magName}: every variant gives the reference root score`, () => {
             const ctx = sandbox(pid);
             const ref = ctx.run(`(function(){ const s = __fresh(); return String(challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, ${depth}, 0, ${magJs}, [], CHALLENGER_DEFAULT_FLAGS)); })()`);
+            const refQ = ctx.run(`(function(){ const s = __fresh(); return String(challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, ${depth}, 0, ${magJs}, [], CHALLENGER_DEFAULT_FLAGS, {})); })()`);
             const got = {};
             for (const [name, opt] of Object.entries(VARIANTS)) {
                 got[name] = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${depth}, magnifiers: ${magJs}, search: ${JSON.stringify(opt)}}).value)`);
             }
             const want = {};
-            for (const name of Object.keys(VARIANTS)) want[name] = ref;
+            for (const [name, opt] of Object.entries(VARIANTS)) want[name] = usesQ(opt) ? refQ : ref;
             expect(got).toEqual(want);
         });
     }
@@ -77,11 +86,14 @@ describe.each(DEEP_CASES)('%s at depth %i: TT variants equal plain alpha-beta', 
             'TT': { ...OFF, alphaBeta: true, transpositionTable: true },
             'TT + ID': { ...OFF, alphaBeta: true, transpositionTable: true, iterativeDeepening: true },
             'TT + ID + aspiration (narrow)': { ...OFF, alphaBeta: true, transpositionTable: true, iterativeDeepening: true, aspiration: true, aspirationWindow: 0.5 },
-            'everything on': {},
+            'everything on except quiescence': { quiescence: false },
         };
         const got = {}, want = {};
         let hits = 0;
         for (const [name, opt] of Object.entries(variants)) { const r = run(opt); got[name] = r.v; want[name] = ab; hits += r.hits; }
+        // with quiescence: everything on equals plain alpha-beta + quiescence
+        const abq = run(ABQ).v, all = run({});
+        got['everything on (defaults)'] = all.v; want['everything on (defaults)'] = abq; hits += all.hits;
         expect(got).toEqual(want);
         expect(hits).toBeGreaterThan(0);
     });
@@ -91,14 +103,14 @@ describe('search behaviour', () => {
     test('iterative deepening + TT searches fewer nodes than plain minimax at depth 3', () => {
         const ctx = sandbox('classic-vs-classic/endgame');
         const nodes = (opt) => ctx.run(`challengerChooseMove(__fresh(), __turn, {depth: 3, search: ${JSON.stringify(opt)}}).challengerInfo.nodes`);
-        expect(nodes({})).toBeLessThan(nodes(OFF) / 2);
+        expect(nodes({ quiescence: false })).toBeLessThan(nodes(OFF) / 2);
     });
     test('a timeout keeps the result of the last completed depth (node budget, deterministic)', () => {
         const ctx = sandbox('cat-vs-cat/middlegame');
         const r = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 8, maxNodes: 4000}); return {v: String(m.value), info: m.challengerInfo}; })()`);
         expect(r.info.timedOut).toBe(true);
         expect(r.info.depthCompleted).toBeGreaterThanOrEqual(2);
-        const fixed = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${r.info.depthCompleted}, search: ${JSON.stringify({ ...OFF, alphaBeta: true })}}).value)`);
+        const fixed = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${r.info.depthCompleted}, search: ${JSON.stringify(ABQ)}}).value)`);
         expect(r.v).toBe(fixed);
     });
     test('timeout before depth 1 completes: best 1-ply move, legal', () => {
@@ -112,14 +124,14 @@ describe('search behaviour', () => {
     test('aspiration re-search runs and keeps the exact score', () => {
         const ctx = sandbox('cyborgs-vs-cat/endgame');
         const asp = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 4, search: {aspirationWindow: 0.0001}}); return {v: String(m.value), re: m.challengerInfo.researches}; })()`);
-        const ab = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: 4, search: ${JSON.stringify({ ...OFF, alphaBeta: true })}}).value)`);
+        const ab = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: 4, search: ${JSON.stringify(ABQ)}}).value)`);
         expect(asp.re).toBeGreaterThan(0);
         expect(asp.v).toBe(ab);
     });
     test('a tiny TT (cleared repeatedly) keeps the exact score', () => {
         const ctx = sandbox('classic-vs-classic/late-endgame');
         const t = ctx.run(`(function(){ const m = challengerChooseMove(__fresh(), __turn, {depth: 5, search: {ttMaxEntries: 50}}); return {v: String(m.value), c: m.challengerInfo.ttClears}; })()`);
-        const ab = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: 5, search: ${JSON.stringify({ ...OFF, alphaBeta: true })}}).value)`);
+        const ab = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: 5, search: ${JSON.stringify(ABQ)}}).value)`);
         expect(t.c).toBeGreaterThan(0);
         expect(t.v).toBe(ab);
     });
@@ -133,7 +145,7 @@ describe('fail-soft contract of a single node (shared TT, random windows)', () =
         const out = ctx.run(`(function(){
             const s = __fresh();
             const S = challengerV1MakeSearcher(__turn, s.board, defaultCharacter(0), [], CHALLENGER_DEFAULT_FLAGS, challengerMakeClock(0, 0), {});
-            const refs = {}; for (const d of ${JSON.stringify(depths)}) refs[d] = challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, d, 0, defaultCharacter(0), [], CHALLENGER_DEFAULT_FLAGS);
+            const refs = {}; for (const d of ${JSON.stringify(depths)}) refs[d] = challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, d, 0, defaultCharacter(0), [], CHALLENGER_DEFAULT_FLAGS, {});
             const bad = []; let calls = 0, rnd = 12345;
             const rand = () => { rnd = (Math.imul(rnd, 1103515245) + 12345) >>> 0; return rnd / 4294967296; };
             const offs = [-Infinity, -50, -5, -1, -0.001, 0, 0.001, 1, 5, 50, Infinity];
@@ -188,12 +200,12 @@ describe('invariant with filters, NaN and Infinity evaluations', () => {
     for (const [pid, depth] of [['cat-vs-cat/middlegame', 2], ['classic-vs-classic/endgame', 3], ['cyborgs-vs-cat/endgame', 3]]) {
         test(`${pid} depth ${depth}: filters (one with allowEnemy)`, () => {
             const ctx = sandbox(pid);
-            const ref = ctx.run(`(function(){ const s = __fresh(); return String(challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, ${depth}, 0, defaultCharacter(0), ${FILTERS}, CHALLENGER_DEFAULT_FLAGS)); })()`);
+            const ref = ctx.run(`(function(){ const s = __fresh(); return String(challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, ${depth}, 0, defaultCharacter(0), ${FILTERS}, CHALLENGER_DEFAULT_FLAGS, {})); })()`);
             expect(ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${depth}, filters: ${FILTERS}}).value)`)).toBe(ref);
         });
         test(`${pid} depth ${depth}: NaN and Infinity in the evaluation`, () => {
             const ctx = sandbox(pid);
-            const ref = ctx.run(`(function(){ const s = __fresh(); return String(challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, ${depth}, 0, ${WEIRD}, [], CHALLENGER_DEFAULT_FLAGS)); })()`);
+            const ref = ctx.run(`(function(){ const s = __fresh(); return String(challengerReferenceMinimax(s.pieces, s.board, __turn, __turn, ${depth}, 0, ${WEIRD}, [], CHALLENGER_DEFAULT_FLAGS, {})); })()`);
             const got = ctx.run(`String(challengerChooseMove(__fresh(), __turn, {depth: ${depth}, magnifiers: ${WEIRD}}).value)`);
             expect(got).toBe(ref);
         });
@@ -212,5 +224,77 @@ describe('evaluation clamp', () => {
         expect(ctx.run(`challengerV1TerminalScore('white', 'white', 1) > challengerV1TerminalScore('white', 'white', 3)`)).toBe(true);
         expect(ctx.run(`challengerV1TerminalScore('black', 'white', 1) < challengerV1TerminalScore('black', 'white', 3)`)).toBe(true);
         expect(ctx.run(`challengerV1TerminalScore('tie', 'white', 2)`)).toBe(0);
+    });
+});
+
+describe('quiescence search (build step 3)', () => {
+    // 8x8: white king h1, black king a8, white queen d1, black pawn d5
+    // defended by a black pawn e6. Qxd5 wins a pawn but loses the queen.
+    const poisoned = `(function(){
+        const board = []; for (let x = 0; x <= 7; x++) for (let y = 0; y <= 7; y++) board.push({light: false, x: x, y: y});
+        const pieces = [kingFactory('white', 7, 7), kingFactory('black', 0, 0), queenFactory('white', 3, 7), pawnFactory('black', 3, 3), pawnFactory('black', 4, 2)];
+        for (const p of pieces) p.moved = true;
+        return {board: board, pieces: pieces, turn: 'white'};
+    })()`;
+    test('at depth 1 the static search grabs the defended pawn; quiescence sees the recapture', () => {
+        const ctx = createContext({ seed: 1 });
+        const pick = (opt) => ctx.run(`(function(){ const m = challengerChooseMove(${poisoned}, 'white', {depth: 1, search: ${JSON.stringify(opt)}}); return [m.xClicked, m.yClicked]; })()`);
+        expect(pick({ quiescence: false })).toEqual([3, 3]);
+        expect(pick({})).not.toEqual([3, 3]);
+        expect(pick({ see: false })).not.toEqual([3, 3]);
+    });
+    test('SEE skips the losing capture inside quiescence, and the score does not change here', () => {
+        const ctx = createContext({ seed: 1 });
+        const r = ctx.run(`(function(){
+            const s = ${poisoned};
+            const noisy = challengerV1NoisyMoves(s.pieces, s.board, 'white', 'white', [], CHALLENGER_DEFAULT_FLAGS, true, null);
+            const noisyAll = challengerV1NoisyMoves(s.pieces, s.board, 'white', 'white', [], CHALLENGER_DEFAULT_FLAGS, false, null);
+            const a = challengerChooseMove(${poisoned}, 'white', {depth: 2}).value;
+            const b = challengerChooseMove(${poisoned}, 'white', {depth: 2, search: {see: false}}).value;
+            return {n: noisy.length, nAll: noisyAll.length, same: a === b};
+        })()`);
+        expect(r.nAll).toBe(1);   // Qxd5 is the only capture
+        expect(r.n).toBe(0);      // ...and it is a losing one
+        expect(r.same).toBe(true);
+    });
+    // The cheap pre-selection of squares must not drop a noisy move: on stored
+    // positions of every race, the noisy moves (no SEE) are exactly the moves
+    // of the full move list that end the game, remove a piece or change a kind.
+    const PIDS = [...positions.keys()].filter(id => /middlegame|endgame/.test(id));
+    test.each(PIDS)('%s: noisy moves = piece-set-changing moves', (pid) => {
+        const ctx = sandbox(pid);
+        const r = ctx.run(`(function(){
+            const s = __fresh();
+            const key = (c) => c.pieceCounter + ':' + c.xClicked + ',' + c.yClicked;
+            const out = {};
+            for (const side of ['white', 'black']) {
+                // independent check: a piece of either colour gone, or same counts and a changed kind multiset
+                const kinds = (ps, col) => ps.filter(p => (p.color === 'white') === (col === 'white')).map(p => p.icon + '|' + p.name).sort().join();
+                const isNoisy = (a, b) => { for (const col of ['white', 'black']) { const na = a.filter(p => (p.color === 'white') === (col === 'white')).length, nb = b.filter(p => (p.color === 'white') === (col === 'white')).length; if (nb < na) return true; }
+                    return a.length === b.length && a.filter(p => p.color === 'white').length === b.filter(p => p.color === 'white').length && (kinds(a, 'white') !== kinds(b, 'white') || kinds(a, 'black') !== kinds(b, 'black')); };
+                const all = challengerGenerateMoves({pieces: s.pieces, board: s.board, turn: side}, side, [], false, CHALLENGER_DEFAULT_FLAGS)
+                    .filter(c => c.won || isNoisy(s.pieces, c.pieces)).map(key).sort();
+                const noisy = challengerV1NoisyMoves(s.pieces, s.board, side, side, [], CHALLENGER_DEFAULT_FLAGS, false, null).map(key).sort();
+                out[side] = {missing: all.filter(k => !noisy.includes(k)), extra: noisy.filter(k => !all.includes(k))};
+            }
+            return out;
+        })()`);
+        expect(r).toEqual({ white: { missing: [], extra: [] }, black: { missing: [], extra: [] } });
+    });
+});
+
+describe('quiescence: spawning pieces are quiet', () => {
+    test('a QueenBug move that only adds an ant is not noisy', () => {
+        const ctx = createContext({ seed: 1 });
+        const r = ctx.run(`(function(){
+            const board = []; for (let x = 0; x <= 7; x++) for (let y = 0; y <= 7; y++) board.push({light: false, x: x, y: y});
+            const pieces = [kingFactory('white', 7, 7), kingFactory('black', 0, 0), queenbugFactory('white', 3, 4)];
+            const all = challengerGenerateMoves({pieces, board, turn: 'white'}, 'white', [], false, CHALLENGER_DEFAULT_FLAGS);
+            const spawned = all.filter(c => c.pieces.length > pieces.length).length;
+            const noisy = challengerV1NoisyMoves(pieces, board, 'white', 'white', [], CHALLENGER_DEFAULT_FLAGS, true, null).length;
+            return {spawned, noisy};
+        })()`);
+        expect(r.spawned).toBeGreaterThan(0);
+        expect(r.noisy).toBe(0);
     });
 });
