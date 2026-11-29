@@ -1,7 +1,8 @@
 // Shared by the puzzle suite and the blunder finder: an "oracle" that scores
 // EVERY root move exactly at a fixed depth with the challenger's search
-// (full window per move, quiescence, threat extension; no time limit, no
-// repetition memory), so scores are deterministic and comparable.
+// (full window per move, quiescence + SEE; all inexact options off: no lazy
+// evaluation, pruning or extensions; no time limit, no repetition memory),
+// so scores are deterministic and comparable.
 // Also: rebuilding a derived position from {position id, seed, plies}.
 'use strict';
 const { createContext } = require('./harness');
@@ -21,7 +22,8 @@ function __oracle(state, color, depth){
     const flags = Object.assign({}, CHALLENGER_DEFAULT_FLAGS);
     const mags = defaultCharacter(0);
     const moves = challengerGenerateMoves(state, color, [], false, flags);
-    const S = challengerV1MakeSearcher(color, state.board, mags, [], flags, challengerMakeClock(0, 0), {repetition: false});
+    const S = challengerV1MakeSearcher(color, state.board, mags, [], flags, challengerMakeClock(0, 0),
+        {repetition: false, lazyEval: false, nullMove: false, lmr: false, futility: false, threatExtension: false, persistentTT: false});
     const enemy = color === 'white' ? 'black' : 'white';
     const out = [];
     for (const m of moves) {
@@ -31,8 +33,11 @@ function __oracle(state, color, depth){
     out.sort((a, b) => b.score - a.score);
     return out;
 }
+// Detects drift of a rebuilt position: placement, values and move sets of
+// every piece (a changed piece definition makes the stored answers stale).
 function __fingerprint(state){
-    return state.pieces.map(p => p.icon + '@' + p.x + ',' + p.y).sort().join(';') + '|' + state.turn;
+    return state.pieces.map(p => p.icon + '@' + p.x + ',' + p.y + ':' + p.value + ':' + JSON.stringify(p.moves) + ':' + (p.weakMoves ? JSON.stringify(p.weakMoves) : ''))
+        .sort().join(';') + '|' + state.turn;
 }`;
 
 // A fresh sandbox holding the derived position as __state (or null if it ended).

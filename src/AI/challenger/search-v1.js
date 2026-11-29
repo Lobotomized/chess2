@@ -113,7 +113,7 @@ var CHALLENGER_V1_DEFAULT_OPTIONS = {
     // Build step 8: lazy evaluation in quiescence (not exact). The cheap
     // material terms are computed first; if they are already lazyMargin
     // outside the window, the expensive terms (mobility...) are skipped.
-    lazyEval: false,
+    lazyEval: true,             // measured +56 Elo [14, 101] at 500 ms
     lazyMargin: 4,
     evalCache: false,       // measured: the key costs more than the evaluation it saves (0.36x)
     evalCacheMaxEntries: 300000,
