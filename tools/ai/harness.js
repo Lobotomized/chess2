@@ -65,9 +65,22 @@ function createContext(opts = {}) {
         setTimeout, clearTimeout,
         postMessage: (m) => posted.push(m),
     };
-    sandbox.self = sandbox;
-    sandbox.addEventListener = (type, fn) => listeners.push({ type, fn });
-    const ctx = vm.createContext(sandbox);
+    // A plain (not "contextified") global: in a contextified sandbox every
+    // global lookup (Math.imul, lightBoardFE, ...) goes through a V8
+    // interceptor and runs ~100x slower than in a browser worker, which skews
+    // every time-limited measurement. DONT_CONTEXTIFY (Node >= 22) gives an
+    // ordinary global object, like a worker's. AI_HARNESS_CONTEXTIFY=1 restores
+    // the old mode (for comparison).
+    const plain = vm.constants && vm.constants.DONT_CONTEXTIFY !== undefined && !process.env.AI_HARNESS_CONTEXTIFY;
+    let ctx;
+    if (plain) {
+        ctx = vm.createContext(vm.constants.DONT_CONTEXTIFY);
+        Object.assign(ctx, sandbox);
+    } else {
+        ctx = vm.createContext(sandbox);
+    }
+    ctx.self = ctx;
+    ctx.addEventListener = (type, fn) => listeners.push({ type, fn });
     // Seed the context's own Math (not the host's)
     vm.runInContext('Math', ctx).random = rng;
 
