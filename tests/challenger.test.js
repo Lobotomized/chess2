@@ -228,4 +228,17 @@ describe('difficulty levels from the challenger (build step 12)', () => {
         const ctx = createContext({ seed: 1 });
         expect(ctx.run('CHALLENGER_LEVEL_PRESETS[201].mistake')).toBeUndefined();
     });
+    test('level 201 from the menu (preset only, step 4 on) answers with a legal move', async () => {
+        const ctx = createContext({ seed: 5 });
+        expect(ctx.run('JSON.stringify(CHALLENGER_LEVEL_PRESETS[201].search)')).toBe('{"nullMove":true,"lmr":true,"futility":true}');
+        const p = positions.get('cyborgs-vs-cat/endgame');
+        const msg = `{"state":${liveState(p)},"color":${JSON.stringify(p.turn)},"AIPower":201}`;
+        const res = await ctx.message(msg);
+        expect(res.error).toBeUndefined();
+        const mv = ctx.get('JSONfn').parse(res.posted[0]);
+        ctx.run(`var __s = JSONfn.parse(${JSON.stringify(liveState(p))}); __s.turn = ${JSON.stringify(p.turn)};`);
+        const legal = ctx.run(`challengerGenerateMoves(__s, __s.turn, [], false, CHALLENGER_DEFAULT_FLAGS).map(x => x.pieceCounter + ',' + x.xClicked + ',' + x.yClicked)`);
+        expect(legal).toContain(mv.pieceCounter + ',' + mv.xClicked + ',' + mv.yClicked);
+        expect(mv.challengerInfo.depthCompleted).toBeGreaterThanOrEqual(1);
+    }, 20000);
 });

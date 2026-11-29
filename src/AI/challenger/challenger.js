@@ -38,7 +38,9 @@ var CHALLENGER_WIN = 9999999999999999999;
 // quick (quiescence) score is within `margin` of the best one, never a move
 // that loses the game on the spot.
 var CHALLENGER_LEVEL_PRESETS = {
-    201: { depth: 64, timeLimitMs: 8000, softTimeMs: 3000 },
+    // Step 4 (null move, LMR, futility) only for the real hard level: +37 Elo
+    // [6, 68] at 1.5 s/move, +10 [-20, 41] at 500 ms; it pays off with more time.
+    201: { depth: 64, timeLimitMs: 8000, softTimeMs: 3000, search: { nullMove: true, lmr: true, futility: true } },
     203: { depth: 4, timeLimitMs: 3000, softTimeMs: 1000, mistake: { chance: 0.1, margin: 1.5 } },
     202: { depth: 2, timeLimitMs: 1500, softTimeMs: 400, mistake: { chance: 0.3, margin: 3 } },
 };

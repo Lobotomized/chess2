@@ -351,7 +351,7 @@ describe('threat extension (build step 5)', () => {
         const ctx = sandbox('classic-vs-classic/endgame');
         const r = ctx.run(`(function(){
             const legal = challengerGenerateMoves(__fresh(), __turn, [], false, CHALLENGER_DEFAULT_FLAGS).map(x => x.pieceCounter + ',' + x.xClicked + ',' + x.yClicked);
-            const m = challengerChooseMove(__fresh(), __turn, {depth: 3});
+            const m = challengerChooseMove(__fresh(), __turn, {depth: 3, search: {threatExtension: true}}); // off by default (-44 Elo)
             return {ok: legal.includes(m.pieceCounter + ',' + m.xClicked + ',' + m.yClicked), ext: m.challengerInfo.extensions};
         })()`);
         expect(r.ok).toBe(true);
