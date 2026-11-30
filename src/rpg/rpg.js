@@ -4338,24 +4338,28 @@ function nodeEnemyPoints(node) {
     return node.actualEnemyValue || node.enemyPower || (node.difficulty && node.difficulty.enemyValue) || 0;
 }
 
-// Stored bots that fit a battle: same RPG army size and race, then other RPG
-// sizes of the race, then Hall of Fame bots of the race (the old order).
+// Stored bots that can command a battle: the Hall of Fame bots of the race
+// come first, always. Only a race with no Hall of Fame bot falls back to the
+// RPG bots (same army size, then the other sizes). The Marshal is always added
+// by chooseGeneral.
 function rpgGeneralCandidates(region, totalPoints) {
     const enemyRace = REGION_TO_RACE[region] || 'classic';
+    const ofRace = list => (list || []).filter(b => b && b.race === enemyRace);
+
+    const hallOfFame = ofRace(rpgState.hofBots);
+    if (hallOfFame.length > 0) return hallOfFame;
+
     let targetMode = 'rpg_army_boss';
     if (totalPoints < 11) targetMode = 'rpg_army_small';
     else if (totalPoints < 21) targetMode = 'rpg_army_medium';
     else if (totalPoints < 40) targetMode = 'rpg_army_strong';
 
     const rpgModes = ['rpg_army_small', 'rpg_army_medium', 'rpg_army_strong', 'rpg_army_boss'];
-    const ofRace = list => (list || []).filter(b => b && b.race === enemyRace);
     const bots = rpgState.rpgBots || {};
-
     let found = ofRace(bots[targetMode]);
     if (found.length === 0) {
         rpgModes.forEach(mode => { if (mode !== targetMode) found = found.concat(ofRace(bots[mode])); });
     }
-    if (found.length === 0) found = ofRace(rpgState.hofBots);
     return found;
 }
 
