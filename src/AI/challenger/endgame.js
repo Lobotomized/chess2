@@ -124,7 +124,36 @@ function challengerMagnifierSiege(piece, pieces, board, colorPerspective, option
     return options.perTarget + options.perPiece * (defenders - attackers) - (defenders < attackers ? options.hanging : 0);
 }
 
+// King safety (kingSafety): for every mobile royal piece, enemy non-royal
+// pieces close to it are danger and its own non-royal pieces close to it are
+// shelter. Closeness is the Chebyshev distance d: weight max(0, reach + 1 - d) / reach
+// (1 next to it, falling to 0 beyond reach). Piece values are capped so one
+// huge piece does not dominate. Danger counts quadratically (one attacker is
+// rarely a threat, several are), shelter linearly:
+//   value = -attack * danger^2 / scale + shelter * min(shelterSum, shelterCap)
+// The evaluation is symmetric, so the same term rewards bringing pieces close
+// to the enemy royal. Pure geometry (no move generation): cheap enough to run at
+// every leaf.
+function challengerMagnifierKingSafety(piece, pieces, board, colorPerspective, options) {
+    if (!challengerIsRoyal(piece) || challengerIsImmobile(piece)) return 0;
+    const reach = options.reach, cap = options.valueCap;
+    let danger = 0, shelter = 0;
+    for (let j = 0; j < pieces.length; j++) {
+        const q = pieces[j];
+        if (q === piece || challengerIsRoyal(q)) continue;
+        const v = typeof q.value === 'number' && q.value === q.value ? (q.value > cap ? cap : q.value > 0 ? q.value : 0) : 0;
+        if (!v) continue;
+        const dx = q.x - piece.x, dy = q.y - piece.y;
+        const d = Math.max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy);
+        if (d > reach) continue;
+        const w = (reach + 1 - d) / reach;
+        if (q.color === piece.color) shelter += v * w; else danger += v * w;
+    }
+    return -options.attack * danger * danger / options.scale + options.shelter * (shelter < options.shelterCap ? shelter : options.shelterCap);
+}
+
 var CHALLENGER_ENDGAME_OPTIONS = {
+    kingSafety: { reach: 3, valueCap: 10, attack: 0.15, scale: 10, shelter: 0.05, shelterCap: 6 },
     loneRoyal: { mobility: 0.3, center: 0.6, proximity: 0.4 },
     siege: { perTarget: 40, perPiece: 1.5, hanging: 3, safe: 0 },
 };
@@ -134,5 +163,6 @@ function challengerEndgameMagnifiers(so) {
     const out = [];
     if (so && so.mateSqueeze) out.push({ method: challengerMagnifierLoneRoyal, options: CHALLENGER_ENDGAME_OPTIONS.loneRoyal });
     if (so && so.siege) out.push({ method: challengerMagnifierSiege, options: CHALLENGER_ENDGAME_OPTIONS.siege });
+    if (so && so.kingSafety) out.push({ method: challengerMagnifierKingSafety, options: Object.assign({}, CHALLENGER_ENDGAME_OPTIONS.kingSafety, typeof so.kingSafety === 'object' ? so.kingSafety : {}) });
     return out;
 }

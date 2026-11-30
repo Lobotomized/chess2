@@ -100,14 +100,36 @@ Hall of Fame bots on strong armies. SPRT 0/50, max 60 pairs.
 | only Bug (HoF) | bug | principalVariationSearch d3 | +250 [175, 353] | 60 |
 | **Napraih medieval da staa (HoF)** | medieval | minimaxQuiescence d3 | **-69** [-138, -5] | 56 |
 
-**The challenger beats 13 of 17 and loses to 4.** Checked, not a test artefact:
-separate worker per side still -260; 4x the time (2 s/move) still -191 against
-Threat Generating Promoter (which uses only ~44 ms/move). Recorded games show
-the cause: the enemy Dragons (rook + knight, value 8, up to three in a
-Promoters army) close in on the challenger's king in its corner, and the
-challenger only sees the mate once it is forced. The winning bots use
-king-tropism / threat-generation evaluation terms; **the challenger's
-evaluation has no king-safety term.** That is the next thing to fix.
+**First run: the challenger beat 13 of 17 and lost to 4** (bold rows). Three
+of the four are Promoters bots. Cause: `dragonFactory` is the only piece with
+no `posValue`, so the MaxOptions term gives `NaN`, the whole evaluation is
+`NaN`, and the challenger turned that into 0: **every position with a Dragon
+scored 0, so the challenger played blind in Promoters armies.** (So did the
+earlier general army/race arena runs whenever a Promoters army was in play.)
+
+Fix (challenger only): the challenger now adds the evaluation terms itself and
+skips a non-number term (`challengerV1EvaluateTerms` in `search-v1.js`).
+Positions with no `NaN` term score exactly as before. Old bots that use
+MaxOptions have the same bug; they are unchanged (your decision).
+
+Re-run after the fix (same settings):
+
+| bot | before | after the fix |
+|---|---|---|
+| Threat Generating Promoter (HoF) | -226 | **+149** [75, 238] |
+| promo (HoF) | -439 | +3 [-47, 52] (undecided, 120 games) |
+| Promoters Natural (medium) | -283 | +12 [-20, 43] (undecided, 118 games) |
+| RPG Promoter (small) | +108 | +168 [122, 219] |
+| Promoter RPG (small) | +35 | +158 [113, 209] |
+| Napraih medieval da staa (HoF) | -69 | **-102** [-166, -44] |
+
+The non-Promoters rows above have no Dragon, so they do not change.
+
+**Still losing: Napraih medieval da staa** (medieval, minimaxQuiescence d3).
+Not the Dragon bug and not king safety: a general king-safety term
+(`kingSafety` option, `challengerMagnifierKingSafety` in `endgame.js`: enemy
+pieces near the king count against it, own pieces as shelter) made it worse,
+-219 [-351, -127]. It stays off by default. Cause not found yet.
 
 ## Phase 6 tools
 
@@ -135,7 +157,10 @@ evaluation has no king-safety term.** That is the next thing to fix.
 3. Step 10 (COOP/COEP headers) and step 13 (evolution tunes the challenger).
 4. Draw rules (the game has no repetition draw; the challenger only avoids
    repeating), Kolba / Blind Cat lose conditions.
-5. Merge / push: nothing is pushed; `llm-test-branch` is the old snapshot.
+5. Merge / push: ask before each push.
+6. Old bots and the Dragon: give `dragonFactory` a `posValue` so old bots that
+   use MaxOptions stop scoring Dragon positions as `NaN`? This changes old-bot
+   play (and the Hall of Fame bots evolved with the bug), so it is your call.
 
 ## Known limits
 

@@ -87,3 +87,61 @@ describe('Shroom siege', () => {
         expect(r[1]).toBeGreaterThan(r[0]);
     });
 });
+
+describe('king safety (kingSafety option)', () => {
+    test('enemy pieces near a royal are danger, own pieces shelter, distant pieces nothing', () => {
+        const ctx = createContext({ seed: 1 });
+        const r = ctx.run(`(function(){
+            const b = ${BOARD}; const o = CHALLENGER_ENDGAME_OPTIONS.kingSafety; const k = simpleKingFactory('black', 0, 0);
+            const far = [k, dragonFactory('white', 7, 7)];
+            const near = [k, dragonFactory('white', 1, 2), dragonFactory('white', 2, 1)];
+            const one = [k, dragonFactory('white', 1, 2)];
+            const shelter = [k, swordsMen('black', 1, 1)];
+            const f = ps => challengerMagnifierKingSafety(k, ps, b, 'black', o);
+            return [f(far), f(near), f(one), f(shelter), challengerMagnifierKingSafety(dragonFactory('white', 1, 2), near, b, 'white', o)];
+        })()`);
+        expect(r[0]).toBe(0);
+        expect(r[1]).toBeLessThan(r[2]);          // two attackers are worse than twice one (quadratic)
+        expect(r[1]).toBeLessThan(2 * r[2]);
+        expect(r[2]).toBeLessThan(0);
+        expect(r[3]).toBeGreaterThan(0);
+        expect(r[4]).toBe(0);                     // non-royal pieces get no term
+    });
+    test('off by default; on adds one magnifier', () => {
+        const ctx = createContext({ seed: 1 });
+        expect(ctx.run('CHALLENGER_V1_DEFAULT_OPTIONS.kingSafety')).toBe(false);
+        expect(ctx.run('challengerEndgameMagnifiers({kingSafety: true}).length')).toBe(1);
+        expect(ctx.run('challengerEndgameMagnifiers({kingSafety: {attack: 0.4}})[0].options.attack')).toBe(0.4);
+    });
+});
+
+describe('evaluation with incomplete piece data (Dragon has no posValue)', () => {
+    test('one NaN term no longer blinds the whole evaluation', () => {
+        const ctx = createContext({ seed: 1 });
+        const r = ctx.run(`(function(){
+            const b = ${BOARD}; const mags = defaultCharacter(0);
+            const ps = [simpleKingFactory('white', 0, 7), simpleKingFactory('black', 0, 0), dragonFactory('white', 4, 4), rookFactory('black', 7, 0)];
+            return [challengerEvaluate('white', ps, b, mags), challengerV1Evaluate('white', ps, b, mags)];
+        })()`);
+        expect(Number.isNaN(r[0])).toBe(true);    // the shared sum: NaN
+        expect(r[1]).toBeGreaterThan(3);          // v1: Dragon 8 vs Rook 5, times 1.5
+    });
+    test('the challenger sees a hanging Dragon', () => {
+        const ctx = createContext({ seed: 1 });
+        const m = ctx.run(`(function(){
+            const b = ${BOARD};
+            // black Dragon on c8 can jump to a7, where the white Dragon on a2 takes it down the file
+            const s = {board: b, turn: 'black', pieces: [simpleKingFactory('white', 7, 7), simpleKingFactory('black', 7, 0),
+                dragonFactory('white', 0, 6), dragonFactory('black', 2, 0), swordsMen('white', 5, 6), swordsMen('black', 5, 1)]};
+            const legal = challengerGenerateMoves(s, 'black', [], false, CHALLENGER_DEFAULT_FLAGS);
+            const mine = s.pieces.filter(p => p.color === 'black');
+            const S = challengerV1MakeSearcher('black', b, defaultCharacter(0), [], Object.assign({}, CHALLENGER_DEFAULT_FLAGS), challengerMakeClock(0, 0),
+                {repetition: false, lazyEval: false, nullMove: false, lmr: false, futility: false, threatExtension: false});
+            const score = x => S.search(x.pieces, 'white', 1, 1, -Infinity, Infinity, null);
+            const hang = legal.find(x => mine[x.pieceCounter].icon === 'blackDragon.png' && x.xClicked === 0 && x.yClicked === 1);
+            const quiet = legal.find(x => mine[x.pieceCounter].icon === 'blackSwordsmen.png');
+            return [score(hang), score(quiet)];
+        })()`);
+        expect(m[0]).toBeLessThan(m[1] - 5);
+    });
+});

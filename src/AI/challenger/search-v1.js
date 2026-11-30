@@ -94,6 +94,10 @@ var CHALLENGER_V1_DEFAULT_OPTIONS = {
     // the owner decides they go live.
     mateSqueeze: false,
     siege: false,
+    // King safety (endgame.js challengerMagnifierKingSafety): enemy pieces near
+    // a mobile royal piece are danger, own pieces near it shelter. true or an
+    // object overriding CHALLENGER_ENDGAME_OPTIONS.kingSafety.
+    kingSafety: false,
     // Keep the TT / history tables between the turns of one game (see
     // challengerV1PersistentTables). Off until measured.
     persistentTT: false,
@@ -129,8 +133,33 @@ function challengerV1IsWinScore(v) {
 }
 
 // Leaf evaluation used by the search AND the reference (identical numbers).
+// Same sum as challengerEvaluate, except that a term which is not a number
+// (NaN, undefined) counts as 0 for that piece only. Piece data can be
+// incomplete: the Dragon has no posValue, so the mobility term gives NaN, and
+// summing it turned EVERY evaluation with a Dragon on the board into NaN (then
+// 0 below): the challenger played blind in all Promoters armies (measured
+// -226 to -439 Elo against the stored Promoters bots).
+function challengerV1EvaluateTerms(colorPerspective, pieces, board, magnifierMethods) {
+    let valueCounter = 0;
+    const len = pieces.length, magLen = magnifierMethods.length;
+    for (let i = 0; i < len; i++) {
+        const piece = pieces[i];
+        const mine = colorPerspective === piece.color;
+        let magnifier = 0;
+        for (let j = 0; j < magLen; j++) {
+            const magObj = magnifierMethods[j];
+            const opt = magObj.options;
+            if (opt && (mine ? opt.onlyForEnemy : opt.onlyForMe)) continue;
+            const t = magObj.method(piece, pieces, board, piece.color, opt);
+            if (typeof t === 'number' && t === t) magnifier += t;
+        }
+        if (mine) valueCounter += magnifier; else valueCounter -= magnifier;
+    }
+    return valueCounter;
+}
+
 function challengerV1Evaluate(rootColor, pieces, board, magnifiers) {
-    const v = challengerEvaluate(rootColor, pieces, board, magnifiers);
+    const v = challengerV1EvaluateTerms(rootColor, pieces, board, magnifiers);
     if (v > CHALLENGER_V1_EVAL_LIMIT) return CHALLENGER_V1_EVAL_LIMIT;
     if (v < -CHALLENGER_V1_EVAL_LIMIT) return -CHALLENGER_V1_EVAL_LIMIT;
     if (v !== v) return 0; // a broken magnifier: NaN would make whole subtrees +-Infinity
@@ -457,7 +486,7 @@ function challengerV1LazyStand(o, rootColor, pieces, board, magnifiers, alpha, b
     if (!sp.cheap.length || !sp.rest.length) return challengerV1EvalCached(o, rootColor, pieces, board, magnifiers, stats);
     const c = challengerV1Evaluate(rootColor, pieces, board, sp.cheap);
     if (maximizing ? c - o.lazyMargin >= beta : c + o.lazyMargin <= alpha) { if (stats) stats.lazyCuts++; return c; }
-    const v = c + challengerEvaluate(rootColor, pieces, board, sp.rest);
+    const v = c + challengerV1EvaluateTerms(rootColor, pieces, board, sp.rest);
     if (v > CHALLENGER_V1_EVAL_LIMIT) return CHALLENGER_V1_EVAL_LIMIT;
     if (v < -CHALLENGER_V1_EVAL_LIMIT) return -CHALLENGER_V1_EVAL_LIMIT;
     return v === v ? v : 0;
@@ -763,7 +792,7 @@ function challengerV1ChooseMove(state, color, opts, flags, rootMoves, depth, mag
     if (opts.softTimeMs !== undefined && (!opts.search || opts.search.softTimeMs === undefined)) so.softTimeMs = opts.softTimeMs;
     if (so.repetition || so.persistentTT) challengerV1HistoryNewRoot(state.pieces, state.board);
     if (so.repetition) challengerV1HistoryAdd(state.pieces, color);
-    if ((so.mateSqueeze || so.siege) && typeof challengerEndgameMagnifiers === 'function') magnifiers = magnifiers.concat(challengerEndgameMagnifiers(so));
+    if ((so.mateSqueeze || so.siege || so.kingSafety) && typeof challengerEndgameMagnifiers === 'function') magnifiers = magnifiers.concat(challengerEndgameMagnifiers(so));
     const r = challengerV1Search(state, color, rootMoves, depth, magnifiers, filters, flags, clock, so);
     let move = r.best;
     if (!move) {
