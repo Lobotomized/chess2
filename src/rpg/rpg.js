@@ -213,30 +213,35 @@ function updateGoldDisplay() {
             enemyFoodDisplay.style.display = 'none';
         }
     }
+
+    updateGeneralDisplay();
 }
 
 // Initialize Game
 function initRpgGame() {
     // Fetch Hall of Fame bots to use against the player
-    fetch('/api/bots/mode/normal')
+    const botLoads = [];
+    botLoads.push(fetch('/api/bots/mode/normal')
         .then(res => res.json())
         .then(data => {
             rpgState.hofBots = data;
             console.log("Loaded Hall of Fame bots:", data.length);
         })
-        .catch(err => console.error("Failed to load Hall of Fame bots:", err));
+        .catch(err => console.error("Failed to load Hall of Fame bots:", err)));
 
     rpgState.rpgBots = {};
     const rpgModes = ['rpg_army_small', 'rpg_army_medium', 'rpg_army_strong', 'rpg_army_boss'];
     rpgModes.forEach(mode => {
-        fetch(`/api/bots/mode/${mode}`)
+        botLoads.push(fetch(`/api/bots/mode/${mode}`)
             .then(res => res.json())
             .then(data => {
                 rpgState.rpgBots[mode] = data;
                 console.log(`Loaded ${mode} bots:`, data.length);
             })
-            .catch(err => console.error(`Failed to load ${mode} bots:`, err));
+            .catch(err => console.error(`Failed to load ${mode} bots:`, err)));
     });
+    // Generals are chosen once the bot lists are in (or failed to load).
+    rpgBotsReady = Promise.all(botLoads);
 
     // Bind cancel events to dialogs so Escape key behaves correctly
     const mapDialog = document.getElementById('mapDialog');
@@ -1694,7 +1699,15 @@ function startLevel(level, difficultyOption) {
 
     // Setup Board
     setupBoard(boardShape);
-    
+
+    // A new General for this battle, chosen once the bot lists are loaded.
+    rpgState.general = null;
+    rpgBotsReady.then(() => {
+        if (rpgState.level !== level || !rpgState.gameActive) return;
+        announceGeneral();
+        saveProgress();
+    });
+
     // Reset Game State
     if (RPGStats.initiativeLevel > 0) {
         hotseatGame.state.turn = 'white';
@@ -4269,25 +4282,30 @@ canvas.addEventListener('click', (e) => {
     }
 });
 
-function triggerAI(color) {
-    if(!color) color = 'black';
-    if (!w) w = new Worker("src/webworker.js");
-    const state = hotseatGame.state;
-    
-    let aiPower = 101;
-    let customEvolutionBlackStr = undefined;
-    
-    // Map region to race string
-    let regionToRace = {
+// ---- Generals ----
+// One General commands the enemy army for a whole battle: one of the stored
+// evolved bots (shown by the name it was given in the evolution arena) or The
+// Marshal (the challenger AI, level 201). Chosen at random when the battle
+// starts, saved in rpgState.general, announced, and kept until the next battle.
+let rpgBotsReady = Promise.resolve();
+const MARSHAL_GENERAL = { name: 'The Marshal', kind: 'marshal', aiPower: 201 };
+
+function escapeGeneralText(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Stored bots that fit this battle: same RPG army size and race, then other
+// RPG sizes of the race, then Hall of Fame bots of the race (the old order).
+function rpgGeneralCandidates() {
+    const regionToRace = {
         'Classic': 'classic',
         'Medieval': 'medieval',
         'Insect': 'bug',
         'Promoters': 'promoters',
         'Cyborgs': 'cyborgs'
     };
-    let enemyRace = regionToRace[rpgState.enemyRegion] || 'classic';
+    const enemyRace = regionToRace[rpgState.enemyRegion] || 'classic';
 
-    // Calculate enemy army points
     let totalPoints = 0;
     if (hotseatGame && hotseatGame.state && hotseatGame.state.pieces) {
         hotseatGame.state.pieces.filter(p => p.color === 'black').forEach(p => {
@@ -4298,48 +4316,71 @@ function triggerAI(color) {
             }
         });
     }
-
     let targetMode = 'rpg_army_boss';
     if (totalPoints < 11) targetMode = 'rpg_army_small';
     else if (totalPoints < 21) targetMode = 'rpg_army_medium';
     else if (totalPoints < 40) targetMode = 'rpg_army_strong';
 
-    let selectedBot = null;
-    let rpgModes = ['rpg_army_small', 'rpg_army_medium', 'rpg_army_strong', 'rpg_army_boss'];
+    const rpgModes = ['rpg_army_small', 'rpg_army_medium', 'rpg_army_strong', 'rpg_army_boss'];
+    const ofRace = list => (list || []).filter(b => b && b.race === enemyRace);
+    const bots = rpgState.rpgBots || {};
 
-    // 1. Try exact mode and race
-    if (rpgState.rpgBots && rpgState.rpgBots[targetMode]) {
-        let exactBots = rpgState.rpgBots[targetMode].filter(b => b.race === enemyRace);
-        if (exactBots.length > 0) {
-            selectedBot = exactBots[Math.floor(Math.random() * exactBots.length)];
-        }
+    let found = ofRace(bots[targetMode]);
+    if (found.length === 0) {
+        rpgModes.forEach(mode => { if (mode !== targetMode) found = found.concat(ofRace(bots[mode])); });
     }
+    if (found.length === 0) found = ofRace(rpgState.hofBots);
+    return found;
+}
 
-    // 2. Try other RPG modes for the same race
-    if (!selectedBot && rpgState.rpgBots) {
-        let otherModesBots = [];
-        rpgModes.forEach(mode => {
-            if (mode !== targetMode && rpgState.rpgBots[mode]) {
-                otherModesBots = otherModesBots.concat(rpgState.rpgBots[mode].filter(b => b.race === enemyRace));
-            }
-        });
-        if (otherModesBots.length > 0) {
-            selectedBot = otherModesBots[Math.floor(Math.random() * otherModesBots.length)];
-        }
-    }
+function chooseGeneral() {
+    const pool = rpgGeneralCandidates().map(bot => ({
+        name: (bot.name && String(bot.name).trim()) || 'Nameless General',
+        kind: 'bot',
+        race: bot.race,
+        bot: bot
+    }));
+    pool.push(MARSHAL_GENERAL); // The Marshal can command any battle
+    return pool[Math.floor(Math.random() * pool.length)];
+}
 
-    // 3. Try normal Hall of Fame bots for the same race
-    if (!selectedBot && rpgState.hofBots && rpgState.hofBots.length > 0) {
-        let normalBots = rpgState.hofBots.filter(b => b.race === enemyRace);
-        if (normalBots.length > 0) {
-            selectedBot = normalBots[Math.floor(Math.random() * normalBots.length)];
-        }
-    }
+function ensureGeneral() {
+    if (!rpgState.general) rpgState.general = chooseGeneral();
+    return rpgState.general;
+}
 
-    if (selectedBot) {
-        aiPower = 'customEvolution';
-        customEvolutionBlackStr = JSON.stringify(selectedBot);
+function updateGeneralDisplay() {
+    const el = document.getElementById('generalDisplay');
+    if (!el) return;
+    if (rpgState.gameActive && rpgState.general) {
+        el.textContent = `General: ${rpgState.general.name}`;
+        el.style.display = 'block';
+    } else {
+        el.style.display = 'none';
     }
+}
+
+function announceGeneral() {
+    const g = ensureGeneral();
+    updateGeneralDisplay();
+    showNotification(`General <strong>${escapeGeneralText(g.name)}</strong> commands the enemy army.`);
+}
+
+function triggerAI(color) {
+    if(!color) color = 'black';
+    if (!w) w = new Worker("src/webworker.js");
+    // Wait for the bot lists so the battle's General can be chosen.
+    rpgBotsReady.then(() => postAIMove(color));
+}
+
+function postAIMove(color) {
+    const state = hotseatGame.state;
+    if (state.won || state.turn !== color) return;
+
+    const general = ensureGeneral();
+    updateGeneralDisplay();
+    const aiPower = general.kind === 'bot' ? 'customEvolution' : general.aiPower;
+    const customEvolutionBlackStr = general.kind === 'bot' ? JSON.stringify(general.bot) : undefined;
 
     w.postMessage(JSONfn.stringify({
         state: state,
