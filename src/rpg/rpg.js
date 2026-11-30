@@ -1701,9 +1701,12 @@ function startLevel(level, difficultyOption) {
     setupBoard(boardShape);
 
     // A new General for this battle, chosen once the bot lists are loaded.
+    // A map square keeps the General shown in its info.
     rpgState.general = null;
+    const generalNode = difficultyOption && difficultyOption.node;
     rpgBotsReady.then(() => {
         if (rpgState.level !== level || !rpgState.gameActive) return;
+        if (!rpgState.general && nodeHasGeneral(generalNode)) rpgState.general = ensureNodeGeneral(generalNode);
         announceGeneral();
         saveProgress();
     });
@@ -4285,8 +4288,9 @@ canvas.addEventListener('click', (e) => {
 // ---- Generals ----
 // One General commands the enemy army for a whole battle: one of the stored
 // evolved bots (shown by the name it was given in the evolution arena) or The
-// Marshal (the challenger AI, level 201). Chosen at random when the battle
-// starts, saved in rpgState.general, announced, and kept until the next battle.
+// Marshal (the challenger AI, level 201). Chosen at random for each map square
+// (shown in its info) or, without a square, when the battle starts; saved in
+// rpgState.general, announced, and kept until the next battle.
 let rpgBotsReady = Promise.resolve();
 const MARSHAL_GENERAL = { name: 'The Marshal', kind: 'marshal', aiPower: 201 };
 
@@ -4294,18 +4298,24 @@ function escapeGeneralText(s) {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// Stored bots that fit this battle: same RPG army size and race, then other
-// RPG sizes of the race, then Hall of Fame bots of the race (the old order).
-function rpgGeneralCandidates() {
-    const regionToRace = {
-        'Classic': 'classic',
-        'Medieval': 'medieval',
-        'Insect': 'bug',
-        'Promoters': 'promoters',
-        'Cyborgs': 'cyborgs'
-    };
-    const enemyRace = regionToRace[rpgState.enemyRegion] || 'classic';
+const REGION_TO_RACE = {
+    'Classic': 'classic',
+    'Medieval': 'medieval',
+    'Insect': 'bug',
+    'Promoters': 'promoters',
+    'Cyborgs': 'cyborgs'
+};
 
+function armyPointsOf(factoryNames) {
+    let total = 0;
+    factoryNames.forEach(f => {
+        if (f && !f.toLowerCase().includes('king')) total += getPieceValue(f) || 0;
+    });
+    return total;
+}
+
+// Enemy army value on the board (the battle in progress).
+function boardEnemyPoints() {
     let totalPoints = 0;
     if (hotseatGame && hotseatGame.state && hotseatGame.state.pieces) {
         hotseatGame.state.pieces.filter(p => p.color === 'black').forEach(p => {
@@ -4316,6 +4326,22 @@ function rpgGeneralCandidates() {
             }
         });
     }
+    return totalPoints;
+}
+
+// Enemy army value of a map square, before the battle.
+function nodeEnemyPoints(node) {
+    const army = node.army;
+    if (Array.isArray(army) && army.length > 0 && army.every(u => !u || typeof u === 'string')) {
+        return armyPointsOf(army);
+    }
+    return node.actualEnemyValue || node.enemyPower || (node.difficulty && node.difficulty.enemyValue) || 0;
+}
+
+// Stored bots that fit a battle: same RPG army size and race, then other RPG
+// sizes of the race, then Hall of Fame bots of the race (the old order).
+function rpgGeneralCandidates(region, totalPoints) {
+    const enemyRace = REGION_TO_RACE[region] || 'classic';
     let targetMode = 'rpg_army_boss';
     if (totalPoints < 11) targetMode = 'rpg_army_small';
     else if (totalPoints < 21) targetMode = 'rpg_army_medium';
@@ -4333,8 +4359,8 @@ function rpgGeneralCandidates() {
     return found;
 }
 
-function chooseGeneral() {
-    const pool = rpgGeneralCandidates().map(bot => ({
+function chooseGeneral(region, totalPoints) {
+    const pool = rpgGeneralCandidates(region, totalPoints).map(bot => ({
         name: (bot.name && String(bot.name).trim()) || 'Nameless General',
         kind: 'bot',
         race: bot.race,
@@ -4344,8 +4370,22 @@ function chooseGeneral() {
     return pool[Math.floor(Math.random() * pool.length)];
 }
 
+// The General of a map square: chosen the first time the square is looked at
+// (or attacked) and saved with the map, so the info and the battle agree.
+function nodeHasGeneral(node) {
+    return !!node && !node.cleared && !['Market', 'Library', 'Inn', 'Bank', 'Mountain'].includes(node.board);
+}
+
+function ensureNodeGeneral(node) {
+    if (!node.general) {
+        node.general = chooseGeneral(node.region, nodeEnemyPoints(node));
+        if (typeof saveProgress === 'function') saveProgress();
+    }
+    return node.general;
+}
+
 function ensureGeneral() {
-    if (!rpgState.general) rpgState.general = chooseGeneral();
+    if (!rpgState.general) rpgState.general = chooseGeneral(rpgState.enemyRegion, boardEnemyPoints());
     return rpgState.general;
 }
 
