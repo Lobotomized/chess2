@@ -66,6 +66,49 @@ game it thinks 3-8 s. Note: 8 L5 games hit the arena's whole-game time cap
 (L5 is slow), and 41-67% of games end by adjudication (material lead at the
 move limit; spot-checks played out agree in most cases).
 
+## Challenger vs the RPG enemy bots (stored evolved bots)
+
+`node tools/ai/export-bots.js --env <path to .env>` exports the bots the RPG
+uses (read only; the connection string comes only from `.env` and is never
+printed or stored) to `tools/ai/out/db-bots.json` (gitignored). The database
+holds 7 RPG-small, 2 RPG-medium and 8 Hall of Fame bots; no strong/boss RPG
+bots, so the RPG falls back to Hall of Fame bots for those fights.
+
+Arena: `--b db:<mode>:<index> --setups rpg-small|rpg-medium|rpg-strong|rpg-boss`
+uses the RPG's own army generator and its extra win rule (a king left alone
+loses). Both sides play the stored bot's race (the race it was evolved for);
+each pair swaps colours. Challenger at 500 ms/move; RPG bots on their RPG size,
+Hall of Fame bots on strong armies. SPRT 0/50, max 60 pairs.
+
+| bot | race | search | Elo (challenger) | games |
+|---|---|---|---|---|
+| Medieval Natural (small) | medieval | minimaxQuiescence d2 | +73 [29, 118] | 103 |
+| RPG Medieval napraih (small) | medieval | minimaxQuiescence d2 | +130 [88, 176] | 56 |
+| RPG Promoter (small) | promoters | minimaxAlphaBeta d2 | +108 [58, 162] | 60 |
+| Classic RPG (small) | classic | minimaxQuiescence d2 | +392 [306, 537] | 59 |
+| Classic BUG (small) | bug | minimaxQuiescence d2 | +191 [116, 287] | 58 |
+| Promoter RPG (small) | promoters | minimaxQuiescence d2 | +35 [-13, 84] | 120 |
+| Cyborg RPG (small) | cyborgs | minimaxQuiescence d2 | +375 [289, 522] | 58 |
+| Natural Classic (medium) | classic | minimaxQuiescence d2 | +276 [205, 374] | 57 |
+| **Promoters Natural (medium)** | promoters | minimaxAlphaBeta d4 | **-283** [-374, -216] | 58 |
+| Best bot till now (HoF) | cyborgs | minimaxDeep d3 | +76 [18, 139] | 120 |
+| winningKiborg (HoF) | cyborgs | minimaxDeep d3 | +58 [6, 114] | 103 |
+| Cyborgs true master (HoF) | cyborgs | minimaxAlphaBeta d3 | +80 [25, 139] | 107 |
+| **Threat Generating Promoter (HoF)** | promoters | minimaxAlphaBetaBudget d2 | **-226** [-358, -135] | 56 |
+| Bot-VLP93H (HoF) | classic | minimaxAlphaBeta d3 | +492 [355, 2400] | 54 |
+| **promo (HoF)** | promoters | minimaxAlphaBeta d3 | **-439** [-1053, -307] | 55 |
+| only Bug (HoF) | bug | principalVariationSearch d3 | +250 [175, 353] | 60 |
+| **Napraih medieval da staa (HoF)** | medieval | minimaxQuiescence d3 | **-69** [-138, -5] | 56 |
+
+**The challenger beats 13 of 17 and loses to 4.** Checked, not a test artefact:
+separate worker per side still -260; 4x the time (2 s/move) still -191 against
+Threat Generating Promoter (which uses only ~44 ms/move). Recorded games show
+the cause: the enemy Dragons (rook + knight, value 8, up to three in a
+Promoters army) close in on the challenger's king in its corner, and the
+challenger only sees the mate once it is forced. The winning bots use
+king-tropism / threat-generation evaluation terms; **the challenger's
+evaluation has no king-safety term.** That is the next thing to fix.
+
 ## Phase 6 tools
 
 * `node tools/ai/hook-audit.js --md tools/ai/data/hook-audit.md` — per piece:
