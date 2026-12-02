@@ -168,6 +168,9 @@ app.get('/api/webhook-debug', (req, res) => {
 
 // 2. NOW mount express.json() for all other routes
 app.use(express.json({ limit: '50mb' }));
+
+// Deposit checkout for custom fighting-game orders (see customGameCheckout.js).
+require('./customGameCheckout').mountCustomGameCheckout(app, stripe);
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.use('/boardGeneration.js', express.static('./boardGeneration.js'))
