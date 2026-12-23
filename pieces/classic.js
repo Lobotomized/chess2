@@ -99,6 +99,7 @@ function pawnFactory(color, x, y) {
                 return square.x === move.x && square.y < move.y;
                })
                let isItLast = false;
+               let isItFirstRow = false;
                if(!checkForLastRow){
                 isItLast = true;
                }
