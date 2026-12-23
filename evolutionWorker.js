@@ -353,7 +353,7 @@ self.addEventListener("message", function(e) {
         }
         
         for (let i = state.pieces.length - 1; i >= 0; i--) {
-            if (state.pieces[i] && state.pieces[i].color === state.turn) {
+            if(state.pieces[i].color === state.turn){
                 if (state.pieces[i].afterEnemyPlayerMove) {
                     state.pieces[i].afterEnemyPlayerMove(state, playerMove);
                 }

@@ -88,7 +88,6 @@ const _ceUnitImages = {
     pigImage: "Pig.png",
     ladyBugImage: "LadyBug.png",
     spiderImage: "Spider.png",
-    brainBugImage: "BrainBug.png",
     swordsMenImage: "Swordsmen.png",
     northernKingImage: "NorthernKing.png",
     pikemanImage: "Pikeman.png",
@@ -113,70 +112,6 @@ const _ceUnitImages = {
     fatCatImage: "FatCat.png",
     cuteCatImage: "CuteCat.png"
 };
-
-// Built-in pieces whose factory is not simply "<imageName>Factory".
-const _ceFactoryAliases = {
-    starmanfactory: "starManWeakFactory",
-    crystalempoweredfactory: "empoweredCrystalFactory"
-};
-
-let _ceFactoryLookup = null;
-
-// The builder stores factory names derived from the image names (e.g. "fatCatFactory"),
-// which don't always match the real function ("fatcatFactory", "swordsMen", ...).
-function _ceFindFactory(factoryName) {
-    if (!factoryName) return undefined;
-    const _globalObj = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : global);
-
-    const wanted = _ceFactoryAliases[factoryName.toLowerCase()] || factoryName;
-    if (typeof _globalObj[wanted] === 'function') return _globalObj[wanted];
-
-    if (!_ceFactoryLookup) {
-        // On the server the factories are modules, in the browser and in workers they are globals
-        let source = _globalObj;
-        if (typeof window === 'undefined' && typeof self === 'undefined' && typeof require === 'function') {
-            source = require('./pieceDefinitions.js');
-        }
-        const lookup = {};
-        Object.getOwnPropertyNames(source).forEach(name => {
-            const lower = name.toLowerCase();
-            const isPiece = lower.endsWith('factory') || _ceNamesWithoutSuffix.includes(name);
-            if (isPiece && typeof source[name] === 'function') {
-                lookup[lower.replace(/factory$/, '')] = source[name];
-            }
-        });
-        _ceFactoryLookup = lookup;
-    }
-    return _ceFactoryLookup[wanted.toLowerCase().replace(/factory$/, '')];
-}
-
-const _ceNamesWithoutSuffix = [
-    "swordsMen", "northernKing", "pikeman", "fencer", "general", "shield", "plagueDoctor", "sleepingDragon"
-];
-
-function _ceSquareExists(state, x, y) {
-    return state.board.some(sq => sq.x === x && sq.y === y);
-}
-
-function _cePieceAt(state, x, y) {
-    return state.pieces.find(p => p.x === x && p.y === y);
-}
-
-function _ceIsTarget(piece, other, target) {
-    if (target === 'Everyone') return true;
-    if (target === 'Allies') return other.color === piece.color;
-    return other.color !== piece.color;
-}
-
-// Remove a piece as if it was captured, so its own "taken" logic (losing a king, exploding...) still runs
-function _ceDestroy(state, victim) {
-    const index = state.pieces.indexOf(victim);
-    if (index === -1) return;
-    state.pieces.splice(index, 1);
-    if (typeof victim.afterThisPieceTaken === 'function') {
-        victim.afterThisPieceTaken(state);
-    }
-}
 
 const effects = {
     spawn: function(state, piece, settings) {
@@ -236,7 +171,8 @@ const effects = {
                 id: "spawned_" + Date.now() + "_" + Math.floor(Math.random() * 1000)
             };
         } else {
-            const factoryFunc = _ceFindFactory(factoryName);
+            const _globalObj = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : global);
+            const factoryFunc = _globalObj[factoryName];
             
             if (typeof factoryFunc === 'function') {
                 spawnedPiece = factoryFunc(piece.color, targetX, targetY);
@@ -308,7 +244,8 @@ const effects = {
             // Wait, we need customDef to render custom pieces correctly. We shouldn't remove it entirely if it's a custom piece,
             // we just need to ensure the morph effect itself doesn't infinite loop. Let's keep it.
         } else {
-            const factoryFunc = _ceFindFactory(factoryName);
+            const _globalObj = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : global);
+            const factoryFunc = _globalObj[factoryName];
             
             if (typeof factoryFunc === 'function') {
                 newPiece = factoryFunc(piece.color, piece.x, piece.y);
@@ -346,132 +283,39 @@ const effects = {
             piece.options.gameEndedEvent(state.won);
         }
         console.log(state)
-    },
-    // Destroy the pieces around this one
-    explode: function(state, piece, settings) {
-        // Two bombs that catch each other must not trigger each other forever
-        if (piece._exploding) return;
-        piece._exploding = true;
-
-        const radius = Math.max(1, parseInt(settings.radius) || 1);
-        const { x, y } = piece;
-        // The same square counts too: when this piece is taken, its attacker is standing on it
-        const victims = state.pieces.filter(p => p !== piece && !p._exploding &&
-            Math.abs(p.x - x) <= radius && Math.abs(p.y - y) <= radius &&
-            _ceIsTarget(piece, p, settings.target));
-        victims.forEach(victim => _ceDestroy(state, victim));
-
-        delete piece._exploding;
-    },
-    // Remove this piece from the board. This is not a capture, so afterThisPieceTaken doesn't run
-    destroySelf: function(state, piece) {
-        const index = state.pieces.indexOf(piece);
-        if (index !== -1) state.pieces.splice(index, 1);
-    },
-    // Destroy whatever stands on one square relative to this piece
-    destroyAt: function(state, piece, settings) {
-        const flip = piece.color === 'black' && settings.flipForBlack !== false;
-        const targetX = piece.x + (settings.offsetX || 0) * (flip ? -1 : 1);
-        const targetY = piece.y + (settings.offsetY || 0) * (flip ? 1 : -1);
-        const victim = state.pieces.find(p => p !== piece && p.x === targetX && p.y === targetY &&
-            _ceIsTarget(piece, p, settings.target));
-        if (victim) _ceDestroy(state, victim);
-    },
-    // Leave a new piece on the square this piece just moved from
-    spawnBehind: function(state, piece, settings, context) {
-        const from = context && context.prevMove;
-        if (!from || !_ceSquareExists(state, from.x, from.y) || _cePieceAt(state, from.x, from.y)) return;
-        effects.spawn(state, piece, {
-            pieceType: settings.pieceType,
-            customDef: settings.customDef,
-            offsetX: from.x - piece.x,
-            offsetY: piece.y - from.y,
-            flipForBlack: false
-        });
-    },
-    // Go back to where the move started and put a new piece on the chosen square instead
-    layPiece: function(state, piece, settings, context) {
-        const from = context && context.prevMove;
-        if (!from || _cePieceAt(state, from.x, from.y)) return;
-        const offsetX = piece.x - from.x;
-        const offsetY = from.y - piece.y;
-        piece.x = from.x;
-        piece.y = from.y;
-        effects.spawn(state, piece, {
-            pieceType: settings.pieceType,
-            customDef: settings.customDef,
-            offsetX: offsetX,
-            offsetY: offsetY,
-            flipForBlack: false
-        });
-    },
-    // Take over the moves, look and value of the piece that was just captured
-    copyCaptured: function(state, piece, settings, context) {
-        const taken = context && context.enemyPiece;
-        // Some pieces only have conditional moves. Copying those would leave this piece unable to move
-        if (!taken || !taken.moves || !taken.moves.length) return;
-        piece.moves = JSON.parse(JSON.stringify(taken.moves));
-        piece.value = taken.value;
-        piece.posValue = taken.posValue;
-        // Uploaded images are full URLs without a color prefix, so there is no own-color version to switch to
-        if (taken.icon && taken.icon.startsWith(taken.color)) {
-            piece.icon = piece.color + taken.icon.slice(taken.color.length);
-        }
-    },
-    // Turn every friendly piece of one type into another type
-    transformAllies: function(state, piece, settings) {
-        const allies = state.pieces.filter(p => {
-            if (p === piece || p.color !== piece.color) return false;
-            if (settings.targetCustomName) return p.name === settings.targetCustomName;
-            return !p.name && p.icon === p.color + settings.targetImage;
-        });
-        allies.forEach(ally => effects.morph(state, ally, settings));
     }
-};
-
-// The hooks each effect can run on. Effects that aren't listed work on all of them.
-// afterPlayerMove runs before a move is final (it can still be rejected), so nothing is destroyed there.
-const effectHooks = {
-    explode: ['afterPieceMove', 'afterThisPieceTaken', 'afterEnemyPieceTaken', 'afterEnemyPlayerMove'],
-    destroySelf: ['afterPieceMove', 'afterEnemyPieceTaken', 'afterEnemyPlayerMove'],
-    destroyAt: ['afterPieceMove', 'afterThisPieceTaken', 'afterEnemyPieceTaken', 'afterEnemyPlayerMove'],
-    spawnBehind: ['afterPieceMove', 'afterEnemyPieceTaken'],
-    layPiece: ['afterPieceMove'],
-    copyCaptured: ['afterEnemyPieceTaken'],
-    transformAllies: ['afterPieceMove', 'afterThisPieceTaken', 'afterEnemyPieceTaken', 'afterEnemyPlayerMove']
 };
 
 function applyCustomEffects(piece, customDef) {
     if (!customDef || !customDef.specialMoves) return;
 
-    // Group by hook so that a piece can have several special moves on the same one.
-    const movesByHook = {};
     customDef.specialMoves.forEach(specialMove => {
         const hookName = specialMove.hook;
-        const effectDef = specialMove.effect;
-        if (!hookName || !effectDef) return;
-
         // Support legacy single condition format or new array format
         const conditionsList = specialMove.condition ? (Array.isArray(specialMove.condition) ? specialMove.condition : [specialMove.condition]) : [];
-        if (!movesByHook[hookName]) movesByHook[hookName] = [];
-        movesByHook[hookName].push({ conditions: conditionsList, effect: effectDef });
-    });
-
-    Object.keys(movesByHook).forEach(hookName => {
+        const effectDef = specialMove.effect;
+        
+        if (!hookName || !effectDef) return;
+        
         // Save the original hook if the piece already has one
         const originalHook = piece[hookName];
-
+        
+        // Safely serialize variables to avoid injection during eval
+        const safeHookName = JSON.stringify(hookName);
+        const safeEffectName = JSON.stringify(effectDef.name);
+        
         // Create a self-contained stringified function body for JSONfn serialization
         // This avoids closure scope issues when the AI worker parses the state
         const wrapperString = `
-            const currentHook = ${JSON.stringify(hookName)};
-            const specialMoves = ${JSON.stringify(movesByHook[hookName])};
+            let state;
+            const currentHook = ${safeHookName};
+            const currentEffectName = ${safeEffectName};
 
-            const state = currentHook === 'afterEnemyPieceTaken' ? args[1] : args[0];
-            const context = {
-                enemyPiece: currentHook === 'afterEnemyPieceTaken' ? args[0] : undefined,
-                prevMove: currentHook === 'afterEnemyPieceTaken' || currentHook === 'afterPieceMove' ? args[2] : undefined
-            };
+            if (currentHook === 'afterEnemyPieceTaken') {
+                state = args[1];
+            } else {
+                state = args[0];
+            }
 
             let returnVal;
             const originalHookName = '_original_' + currentHook;
@@ -483,31 +327,35 @@ function applyCustomEffects(piece, customDef) {
             // WebWorkers use 'self', Node uses 'global', Browsers use 'window'
             const _globalObj = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : global);
             
-            for (const specialMove of specialMoves) {
-                // An earlier effect may have destroyed or replaced this piece
-                if (currentHook !== 'afterThisPieceTaken' && !state.pieces.includes(this)) break;
-
-                let allConditionsMet = true;
-                for (const condDef of specialMove.conditions) {
-                    const condFunc = _globalObj.conditions[condDef.name];
-                    if (!condFunc) {
-                        console.error("customEffects error: Condition function not found:", condDef.name);
-                    }
-                    if (!condFunc || !condFunc(state, this, condDef.settings)) {
+            const conditionsList = ${JSON.stringify(conditionsList)};
+            
+            let allConditionsMet = true;
+            for (const condDef of conditionsList) {
+                const condFunc = _globalObj.conditions[condDef.name];
+                if (condFunc) {
+                    const result = condFunc(state, this, condDef.settings);
+                    if (!result) {
                         allConditionsMet = false;
                         break;
                     }
-                }
-                if (!allConditionsMet) continue;
-
-                const effFunc = _globalObj.effects[specialMove.effect.name];
-                if (effFunc) {
-                    const effectReturn = effFunc(state, this, specialMove.effect.settings || {}, context);
-                    if (effectReturn !== undefined) returnVal = effectReturn;
                 } else {
-                    console.error("customEffects error: Effect function not found:", specialMove.effect.name);
+                    console.error("customEffects error: Condition function not found:", condDef.name);
+                    allConditionsMet = false;
+                    break;
                 }
             }
+
+            if (allConditionsMet) {
+                const effFunc = _globalObj.effects[currentEffectName];
+                const effSettings = ${JSON.stringify(effectDef.settings)};
+                if (effFunc) {
+                    let effectReturn = effFunc(state, this, effSettings);
+                    if (effectReturn !== undefined) returnVal = effectReturn;
+                } else {
+                    console.error("customEffects error: Effect function not found:", currentEffectName);
+                }
+            }
+                
             
             // For hooks like afterPieceMove that require a truthy return value to validate the move
             if (returnVal === undefined && currentHook === 'afterPieceMove') {
@@ -530,7 +378,6 @@ try {
     module.exports = {
         conditions,
         effects,
-        effectHooks,
         applyCustomEffects
     };
 } catch(err) {
@@ -541,6 +388,5 @@ const _globalEnv = typeof window !== 'undefined' ? window : (typeof self !== 'un
 if (_globalEnv) {
     _globalEnv.conditions = conditions;
     _globalEnv.effects = effects;
-    _globalEnv.effectHooks = effectHooks;
     _globalEnv.applyCustomEffects = applyCustomEffects;
 }

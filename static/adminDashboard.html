@@ -601,7 +601,7 @@
                     changeTurn(gameState);
                     
                     for (let i = gameState.pieces.length - 1; i >= 0; i--) {
-                        if (gameState.pieces[i] && gameState.pieces[i].color == gameState.turn) {
+                        if(gameState.pieces[i].color == gameState.turn){
                             if (gameState.pieces[i].afterEnemyPlayerMove) {
                                 // Need to pass a mock move function like the real engine does
                                 gameState.pieces[i].afterEnemyPlayerMove(gameState, playerMove)
