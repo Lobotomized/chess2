@@ -142,7 +142,7 @@ function nextMove() {
         
         // Emulate worker loop
         for (let i = gameState.pieces.length - 1; i >= 0; i--) {
-            if(gameState.pieces[i].color === gameState.turn){
+            if (gameState.pieces[i] && gameState.pieces[i].color === gameState.turn) {
                 if (gameState.pieces[i].afterEnemyPlayerMove) {
                     gameState.pieces[i].afterEnemyPlayerMove(gameState, playerMove);
                 }

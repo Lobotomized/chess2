@@ -131,7 +131,16 @@ function playerMove(playerMove, state,alwaysLight,selectedForced, specialFlag) {
             }
             enemyPiece.x = undefined;
             enemyPiece.y = undefined;
-            state.pieces.splice(state.pieces.indexOf(enemyPiece), 1)
+            // An effect may have already removed the taken piece, or replaced it with another one
+            let takenIndex = state.pieces.indexOf(enemyPiece);
+            if (takenIndex === -1) {
+                takenIndex = state.pieces.findIndex((p) => {
+                    return p !== operatedPiece && p.x === x && p.y === y && p.color === enemyPiece.color;
+                });
+            }
+            if (takenIndex !== -1) {
+                state.pieces.splice(takenIndex, 1);
+            }
         }
     }
     if (operatedPiece.afterPieceMove) {

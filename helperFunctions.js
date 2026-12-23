@@ -582,7 +582,7 @@ function getSinglePlayerGame() {
                         }
 
                         for (let i = state.pieces.length - 1; i >= 0; i--) {
-                            if(state.pieces[i].color ==  state.turn){
+                            if (state.pieces[i] && state.pieces[i].color == state.turn) {
                                 if (state.pieces[i].afterEnemyPlayerMove) {
                                     state.pieces[i].afterEnemyPlayerMove(state, playerMove)
                                 }
@@ -1214,11 +1214,13 @@ function conditionalSplice(array,index){
 function conditionalSpliceWithBonus(state,index,color){
 
     if(index> -1){
-        if(state.pieces[index].afterThisPieceTaken){
-            state.pieces[index].afterThisPieceTaken(state);
+        const piece = state.pieces[index];
+        if(piece.afterThisPieceTaken){
+            piece.afterThisPieceTaken(state);
         }
-        if(state.pieces[index].color != color || !color){
-            state.pieces.splice(index,1)
+        if(piece.color != color || !color){
+            // Being taken can remove other pieces, so the index may have changed
+            conditionalSplice(state.pieces, state.pieces.indexOf(piece));
         }
     }
 }

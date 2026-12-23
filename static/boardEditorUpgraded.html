@@ -770,6 +770,13 @@
                                         <option value="spawn">spawn</option>
                                         <option value="morph">morph</option>
                                         <option value="causeVictory">causeVictory</option>
+                                        <option value="explode">explode</option>
+                                        <option value="destroySelf">destroySelf</option>
+                                        <option value="destroyAt">destroyAt</option>
+                                        <option value="spawnBehind">spawnBehind</option>
+                                        <option value="layPiece">layPiece</option>
+                                        <option value="copyCaptured">copyCaptured</option>
+                                        <option value="transformAllies">transformAllies</option>
                                     </select>
                                 </div>
                                 <div id="specialEffXContainer">
@@ -780,9 +787,31 @@
                                     <label style="font-size: 12px; margin-bottom: 2px;">Eff Y:</label>
                                     <input type="number" id="specialEffY" value="1" style="width: 100%; padding: 6px; font-size: 13px; margin-bottom: 0;">
                                 </div>
+                                <div id="specialEffRadiusContainer" style="display: none;">
+                                    <label for="specialEffRadius" style="font-size: 12px; margin-bottom: 2px;">Radius:</label>
+                                    <input type="number" id="specialEffRadius" value="1" min="1" style="width: 100%; padding: 6px; font-size: 13px; margin-bottom: 0;">
+                                </div>
+                            </div>
+
+                            <div id="specialEffHint" style="font-size: 13px; margin-bottom: 10px;"></div>
+
+                            <div id="specialEffTargetContainer" style="display: none; margin-bottom: 15px;">
+                                <label for="specialEffTarget" style="font-size: 12px; margin-bottom: 2px;">Effect Param (Who is destroyed):</label>
+                                <select id="specialEffTarget" style="width: 100%; padding: 6px; background: #f0f0f0; border: 2px solid var(--border-color); border-radius: 12px; font-size: 13px; margin-bottom: 0;">
+                                    <option value="Enemies">Enemies</option>
+                                    <option value="Allies">Allies</option>
+                                    <option value="Everyone">Everyone</option>
+                                </select>
+                            </div>
+
+                            <div id="specialEffFromContainer" style="display: none; margin-bottom: 15px;">
+                                <label for="specialEffFrom" style="font-size: 12px; margin-bottom: 2px;">Effect Param (Friendly piece to transform):</label>
+                                <select id="specialEffFrom" style="width: 100%; padding: 6px; background: #f0f0f0; border: 2px solid var(--border-color); border-radius: 12px; font-size: 13px; margin-bottom: 0;">
+                                    <!-- Options populated by JS -->
+                                </select>
                             </div>
                             
-                            <div style="margin-bottom: 15px;">
+                            <div id="specialEffParamContainer" style="margin-bottom: 15px;">
                                 <label id="specialEffParamLabel" style="font-size: 12px; margin-bottom: 2px;">Effect Param (Piece to Spawn):</label>
                                 <select id="specialEffParam" style="width: 100%; padding: 6px; background: #f0f0f0; border: 2px solid var(--border-color); border-radius: 12px; font-size: 13px; margin-bottom: 0;">
                                     <!-- Options populated by JS -->
@@ -893,30 +922,64 @@
         const addSpecialMoveBtn = document.getElementById("addSpecialMoveBtn");
         const currentSpecialMovesList = document.getElementById("currentSpecialMovesList");
 
-        specialEffect.addEventListener("change", (e) => {
-            if (e.target.value === "causeVictory") {
-                specialEffParam.style.display = "none";
-                specialEffParamVictory.style.display = "block";
-                specialEffParamLabel.textContent = "Effect Param (Who wins):";
-            } else {
-                specialEffParam.style.display = "block";
-                specialEffParamVictory.style.display = "none";
-                specialEffParamLabel.textContent = "Effect Param (Piece to Spawn/Morph):";
-            }
+        const specialEffRadius = document.getElementById("specialEffRadius");
+        const specialEffRadiusContainer = document.getElementById("specialEffRadiusContainer");
+        const specialEffTarget = document.getElementById("specialEffTarget");
+        const specialEffTargetContainer = document.getElementById("specialEffTargetContainer");
+        const specialEffFrom = document.getElementById("specialEffFrom");
+        const specialEffFromContainer = document.getElementById("specialEffFromContainer");
+        const specialEffParamContainer = document.getElementById("specialEffParamContainer");
+        const specialEffHint = document.getElementById("specialEffHint");
 
-            if (e.target.value === "spawn") {
-                specialEffXContainer.style.display = "block";
-                specialEffYContainer.style.display = "block";
-                specialEffectGrid.style.gridTemplateColumns = "2fr 1fr 1fr";
-            } else {
-                specialEffXContainer.style.display = "none";
-                specialEffYContainer.style.display = "none";
-                specialEffectGrid.style.gridTemplateColumns = "1fr";
+        // Which inputs each effect needs, and what it does
+        const effectForms = {
+            spawn: { fields: ["offset", "piece"], pieceLabel: "Piece to Spawn", hint: "Puts a new piece on a square relative to this one." },
+            morph: { fields: ["piece"], pieceLabel: "Piece to Morph into", hint: "Turns this piece into another one." },
+            causeVictory: { fields: ["winner"], hint: "Ends the game." },
+            explode: { fields: ["radius", "target"], hint: "Destroys the pieces around this one. If this piece is taken, its attacker is in range too." },
+            destroySelf: { fields: [], hint: "Removes this piece from the board." },
+            destroyAt: { fields: ["offset", "target"], hint: "Destroys the piece on a square relative to this one." },
+            spawnBehind: { fields: ["piece"], pieceLabel: "Piece to Leave behind", hint: "Leaves a new piece on the square this piece moved from." },
+            layPiece: { fields: ["piece"], pieceLabel: "Piece to Lay", hint: "This piece stays where it was, and a new piece appears on the square you moved to." },
+            copyCaptured: { fields: [], hint: "Takes over the moves, look and value of the piece it captures." },
+            transformAllies: { fields: ["from", "piece"], pieceLabel: "Piece to Transform into", hint: "Turns all your other pieces of one type into another type." }
+        };
+
+        function updateEffectForm() {
+            const form = effectForms[specialEffect.value];
+            const show = (element, field) => {
+                element.style.display = form.fields.includes(field) ? "block" : "none";
+            };
+            show(specialEffXContainer, "offset");
+            show(specialEffYContainer, "offset");
+            show(specialEffRadiusContainer, "radius");
+            show(specialEffTargetContainer, "target");
+            show(specialEffFromContainer, "from");
+            show(specialEffParam, "piece");
+            show(specialEffParamVictory, "winner");
+            specialEffParamContainer.style.display = form.fields.includes("piece") || form.fields.includes("winner") ? "block" : "none";
+            specialEffParamLabel.textContent = `Effect Param (${form.pieceLabel || "Who wins"}):`;
+            specialEffHint.textContent = form.hint;
+            specialEffectGrid.style.gridTemplateColumns = form.fields.includes("offset") ? "2fr 1fr 1fr" : (form.fields.includes("radius") ? "3fr 1fr" : "1fr");
+        }
+
+        // Some effects only make sense on some hooks
+        function updateAvailableEffects() {
+            Array.from(specialEffect.options).forEach(option => {
+                const hooks = effectHooks[option.value];
+                option.disabled = !!hooks && !hooks.includes(specialHook.value);
+            });
+            if (specialEffect.selectedOptions[0].disabled) {
+                specialEffect.value = "spawn";
             }
-        });
+            updateEffectForm();
+        }
+
+        specialEffect.addEventListener("change", updateEffectForm);
+        specialHook.addEventListener("change", updateAvailableEffects);
 
         // Initialize state on load
-        specialEffect.dispatchEvent(new Event("change"));
+        updateAvailableEffects();
 
         const customPiecesSubmenu = document.getElementById("customPiecesSubmenu");
         const customPiecesContainer = document.getElementById("customPiecesContainer");
@@ -1710,6 +1773,11 @@
                     option.value = factoryString;
                     option.textContent = name + " (" + factoryString + ")";
                     specialEffParam.appendChild(option);
+
+                    const fromOption = document.createElement("option");
+                    fromOption.value = unitImages[unit];
+                    fromOption.textContent = name;
+                    specialEffFrom.appendChild(fromOption);
                 }
             }
 
@@ -1876,17 +1944,36 @@
         addSpecialMoveBtn.addEventListener("click", () => {
             const hook = specialHook.value;
             const effName = specialEffect.value;
-            const effX = parseInt(specialEffX.value) || 0;
-            const effY = parseInt(specialEffY.value) || 0;
-            let effParam = effName === 'causeVictory' ? specialEffParamVictory.value.trim() : specialEffParam.value.trim();
-            let customDef = undefined;
-            
-            if (effName !== 'causeVictory' && effParam.startsWith('custom_')) {
-                const pieceId = effParam.replace('custom_', '');
-                const cp = customPieces.find(p => p.id === pieceId);
+            const fields = effectForms[effName].fields;
+            const effSettings = {};
+
+            if (fields.includes("offset")) {
+                effSettings.offsetX = parseInt(specialEffX.value) || 0;
+                effSettings.offsetY = parseInt(specialEffY.value) || 0;
+            }
+            if (fields.includes("radius")) {
+                effSettings.radius = Math.max(1, parseInt(specialEffRadius.value) || 1);
+            }
+            if (fields.includes("target")) {
+                effSettings.target = specialEffTarget.value;
+            }
+            if (fields.includes("winner")) {
+                effSettings.pieceType = specialEffParamVictory.value;
+            }
+            if (fields.includes("piece")) {
+                effSettings.pieceType = specialEffParam.value.trim();
+                const cp = customPieces.find(p => 'custom_' + p.id === effSettings.pieceType);
                 if (cp) {
-                    effParam = 'customPiece';
-                    customDef = cp;
+                    effSettings.pieceType = 'customPiece';
+                    effSettings.customDef = cp;
+                }
+            }
+            if (fields.includes("from")) {
+                const cp = customPieces.find(p => 'custom_' + p.id === specialEffFrom.value);
+                if (cp) {
+                    effSettings.targetCustomName = cp.name;
+                } else {
+                    effSettings.targetImage = specialEffFrom.value;
                 }
             }
 
@@ -1917,12 +2004,9 @@
                 condition: conditionsList,
                 effect: {
                     name: effName,
-                    settings: { offsetX: effX, offsetY: effY, pieceType: effParam }
+                    settings: effSettings
                 }
             };
-            if (customDef) {
-                specialMove.effect.settings.customDef = customDef;
-            }
 
             customPieceSpecialMoves.push(specialMove);
             updateSpecialMovesList();
@@ -2008,15 +2092,19 @@
                 });
                 const conditionText = conditionStrings.length > 0 ? `if ${conditionStrings.join(' AND ')} -> ` : '';
                 
-                let pieceNameDisplay = sm.effect.settings.pieceType;
-                if (sm.effect.settings.customDef) {
-                    pieceNameDisplay = "Custom: " + sm.effect.settings.customDef.name;
+                const settings = sm.effect.settings || {};
+                const fields = effectForms[sm.effect.name] ? effectForms[sm.effect.name].fields : [];
+                const effectParams = [];
+                if (fields.includes("offset")) effectParams.push(settings.offsetX, settings.offsetY);
+                if (fields.includes("radius")) effectParams.push(`radius ${settings.radius}`);
+                if (fields.includes("target")) effectParams.push(settings.target);
+                if (fields.includes("from")) {
+                    effectParams.push((settings.targetCustomName ? "Custom: " + settings.targetCustomName : settings.targetImage.replace('.png', '')) + " to");
                 }
-                let effectText = `${sm.effect.name}(`;
-                if (sm.effect.name === "spawn") {
-                    effectText += `${sm.effect.settings.offsetX},${sm.effect.settings.offsetY},`;
+                if (fields.includes("piece") || fields.includes("winner")) {
+                    effectParams.push(settings.customDef ? "Custom: " + settings.customDef.name : settings.pieceType);
                 }
-                effectText += `${pieceNameDisplay})`;
+                const effectText = `${sm.effect.name}(${effectParams.join(', ').replace(' to, ', ' to ')})`;
 
                 textSpan.textContent = `${sm.hook}: ${conditionText}${effectText} `;
                 
@@ -2289,7 +2377,10 @@
             specialHook.value = "afterPlayerMove";
             conditionsContainer.innerHTML = "";
             specialEffect.value = "spawn";
-            specialEffect.dispatchEvent(new Event("change"));
+            updateAvailableEffects();
+            specialEffRadius.value = "1";
+            specialEffTarget.value = "Enemies";
+            if (specialEffFrom.options.length > 0) specialEffFrom.selectedIndex = 0;
             specialEffX.value = "0";
             specialEffY.value = "1";
             if (specialEffParam.options.length > 0) specialEffParam.selectedIndex = 0;
@@ -2377,7 +2468,10 @@
             specialHook.value = "afterPlayerMove";
             conditionsContainer.innerHTML = "";
             specialEffect.value = "spawn";
-            specialEffect.dispatchEvent(new Event("change"));
+            updateAvailableEffects();
+            specialEffRadius.value = "1";
+            specialEffTarget.value = "Enemies";
+            if (specialEffFrom.options.length > 0) specialEffFrom.selectedIndex = 0;
             specialEffX.value = "0";
             specialEffY.value = "1";
             if (specialEffParam.options.length > 0) specialEffParam.selectedIndex = 0;
@@ -2437,10 +2531,12 @@
             customPiecesContainer.innerHTML = "";
             
             // Update special effect param dropdown with custom pieces
-            Array.from(specialEffParam.options).forEach(opt => {
-                if (opt.value.startsWith('custom_')) {
-                    opt.remove();
-                }
+            [specialEffParam, specialEffFrom].forEach(select => {
+                Array.from(select.options).forEach(opt => {
+                    if (opt.value.startsWith('custom_')) {
+                        opt.remove();
+                    }
+                });
             });
             
             customPieces.forEach(piece => {
@@ -2448,6 +2544,7 @@
                 option.value = 'custom_' + piece.id;
                 option.textContent = "Custom: " + piece.name;
                 specialEffParam.appendChild(option);
+                specialEffFrom.appendChild(option.cloneNode(true));
             });
             
             customPieces.forEach(piece => {
