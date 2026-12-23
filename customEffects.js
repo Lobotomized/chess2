@@ -114,7 +114,7 @@ const _ceUnitImages = {
 };
 
 const effects = {
-    spawn: function(state, piece, settings) {
+    spawn: function(state, piece, settings, prevMove) {
         // Assume offsetY = 1 means "1 square forward"
         // White starts at bottom (high Y), so moving forward means decreasing Y (-1).
         // Black starts at top (low Y), so moving forward means increasing Y (+1).
@@ -125,8 +125,15 @@ const effects = {
             directionX = -1;
         }
         
-        const targetX = piece.x + ((settings.offsetX || 0) * directionX);
-        const targetY = piece.y + ((settings.offsetY || 0) * directionY);
+        let targetX = piece.x + ((settings.offsetX || 0) * directionX);
+        let targetY = piece.y + ((settings.offsetY || 0) * directionY);
+
+        // Spawn on the square this piece just moved from instead
+        if (settings.target === 'previousSquare') {
+            if (!prevMove || state.pieces.some(p => p.x === prevMove.x && p.y === prevMove.y)) return;
+            targetX = prevMove.x;
+            targetY = prevMove.y;
+        }
         
         // Piece type to spawn, passed in settings.pieceType (e.g., 'ghostFactory')
         const factoryName = settings.pieceType;
@@ -289,33 +296,32 @@ const effects = {
 function applyCustomEffects(piece, customDef) {
     if (!customDef || !customDef.specialMoves) return;
 
+    // Group by hook, so that a piece can have several special moves on the same one
+    const movesByHook = {};
     customDef.specialMoves.forEach(specialMove => {
         const hookName = specialMove.hook;
+        const effectDef = specialMove.effect;
+        if (!hookName || !effectDef) return;
+
         // Support legacy single condition format or new array format
         const conditionsList = specialMove.condition ? (Array.isArray(specialMove.condition) ? specialMove.condition : [specialMove.condition]) : [];
-        const effectDef = specialMove.effect;
-        
-        if (!hookName || !effectDef) return;
-        
+        if (!movesByHook[hookName]) movesByHook[hookName] = [];
+        movesByHook[hookName].push({ conditions: conditionsList, effect: effectDef });
+    });
+
+    Object.keys(movesByHook).forEach(hookName => {
         // Save the original hook if the piece already has one
         const originalHook = piece[hookName];
-        
-        // Safely serialize variables to avoid injection during eval
-        const safeHookName = JSON.stringify(hookName);
-        const safeEffectName = JSON.stringify(effectDef.name);
-        
+
         // Create a self-contained stringified function body for JSONfn serialization
         // This avoids closure scope issues when the AI worker parses the state
         const wrapperString = `
-            let state;
-            const currentHook = ${safeHookName};
-            const currentEffectName = ${safeEffectName};
+            const currentHook = ${JSON.stringify(hookName)};
+            const specialMoves = ${JSON.stringify(movesByHook[hookName])};
 
-            if (currentHook === 'afterEnemyPieceTaken') {
-                state = args[1];
-            } else {
-                state = args[0];
-            }
+            const state = currentHook === 'afterEnemyPieceTaken' ? args[1] : args[0];
+            // Only these hooks run for the piece that made the move
+            const prevMove = currentHook === 'afterPieceMove' || currentHook === 'afterEnemyPieceTaken' ? args[2] : undefined;
 
             let returnVal;
             const originalHookName = '_original_' + currentHook;
@@ -327,35 +333,28 @@ function applyCustomEffects(piece, customDef) {
             // WebWorkers use 'self', Node uses 'global', Browsers use 'window'
             const _globalObj = typeof window !== 'undefined' ? window : (typeof self !== 'undefined' ? self : global);
             
-            const conditionsList = ${JSON.stringify(conditionsList)};
-            
-            let allConditionsMet = true;
-            for (const condDef of conditionsList) {
-                const condFunc = _globalObj.conditions[condDef.name];
-                if (condFunc) {
-                    const result = condFunc(state, this, condDef.settings);
-                    if (!result) {
+            for (const specialMove of specialMoves) {
+                let allConditionsMet = true;
+                for (const condDef of specialMove.conditions) {
+                    const condFunc = _globalObj.conditions[condDef.name];
+                    if (!condFunc) {
+                        console.error("customEffects error: Condition function not found:", condDef.name);
+                    }
+                    if (!condFunc || !condFunc(state, this, condDef.settings)) {
                         allConditionsMet = false;
                         break;
                     }
-                } else {
-                    console.error("customEffects error: Condition function not found:", condDef.name);
-                    allConditionsMet = false;
-                    break;
                 }
-            }
+                if (!allConditionsMet) continue;
 
-            if (allConditionsMet) {
-                const effFunc = _globalObj.effects[currentEffectName];
-                const effSettings = ${JSON.stringify(effectDef.settings)};
+                const effFunc = _globalObj.effects[specialMove.effect.name];
                 if (effFunc) {
-                    let effectReturn = effFunc(state, this, effSettings);
+                    const effectReturn = effFunc(state, this, specialMove.effect.settings, prevMove);
                     if (effectReturn !== undefined) returnVal = effectReturn;
                 } else {
-                    console.error("customEffects error: Effect function not found:", currentEffectName);
+                    console.error("customEffects error: Effect function not found:", specialMove.effect.name);
                 }
             }
-                
             
             // For hooks like afterPieceMove that require a truthy return value to validate the move
             if (returnVal === undefined && currentHook === 'afterPieceMove') {

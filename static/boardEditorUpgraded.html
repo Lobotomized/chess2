@@ -782,6 +782,14 @@
                                 </div>
                             </div>
                             
+                            <div id="specialEffTargetContainer" style="margin-bottom: 10px;">
+                                <label for="specialEffTarget" style="font-size: 12px; margin-bottom: 2px;">Spawn on:</label>
+                                <select id="specialEffTarget" style="width: 100%; padding: 6px; background: #f0f0f0; border: 2px solid var(--border-color); border-radius: 12px; font-size: 13px; margin-bottom: 0;">
+                                    <option value="offset">Eff X / Eff Y from this piece</option>
+                                    <option value="previousSquare">Square it moved from</option>
+                                </select>
+                            </div>
+
                             <div style="margin-bottom: 15px;">
                                 <label id="specialEffParamLabel" style="font-size: 12px; margin-bottom: 2px;">Effect Param (Piece to Spawn):</label>
                                 <select id="specialEffParam" style="width: 100%; padding: 6px; background: #f0f0f0; border: 2px solid var(--border-color); border-radius: 12px; font-size: 13px; margin-bottom: 0;">
@@ -893,6 +901,26 @@
         const addSpecialMoveBtn = document.getElementById("addSpecialMoveBtn");
         const currentSpecialMovesList = document.getElementById("currentSpecialMovesList");
 
+        const specialEffTarget = document.getElementById("specialEffTarget");
+        const specialEffTargetContainer = document.getElementById("specialEffTargetContainer");
+
+        // The previous square is only known on hooks that run for the piece that made the move
+        function updateSpawnTarget() {
+            const previousSquareOption = specialEffTarget.querySelector('option[value="previousSquare"]');
+            previousSquareOption.disabled = !["afterPieceMove", "afterEnemyPieceTaken"].includes(specialHook.value);
+            if (previousSquareOption.disabled) specialEffTarget.value = "offset";
+
+            const isSpawn = specialEffect.value === "spawn";
+            const usesOffset = isSpawn && specialEffTarget.value === "offset";
+            specialEffTargetContainer.style.display = isSpawn ? "block" : "none";
+            specialEffXContainer.style.display = usesOffset ? "block" : "none";
+            specialEffYContainer.style.display = usesOffset ? "block" : "none";
+            specialEffectGrid.style.gridTemplateColumns = usesOffset ? "2fr 1fr 1fr" : "1fr";
+        }
+
+        specialHook.addEventListener("change", updateSpawnTarget);
+        specialEffTarget.addEventListener("change", updateSpawnTarget);
+
         specialEffect.addEventListener("change", (e) => {
             if (e.target.value === "causeVictory") {
                 specialEffParam.style.display = "none";
@@ -904,15 +932,7 @@
                 specialEffParamLabel.textContent = "Effect Param (Piece to Spawn/Morph):";
             }
 
-            if (e.target.value === "spawn") {
-                specialEffXContainer.style.display = "block";
-                specialEffYContainer.style.display = "block";
-                specialEffectGrid.style.gridTemplateColumns = "2fr 1fr 1fr";
-            } else {
-                specialEffXContainer.style.display = "none";
-                specialEffYContainer.style.display = "none";
-                specialEffectGrid.style.gridTemplateColumns = "1fr";
-            }
+            updateSpawnTarget();
         });
 
         // Initialize state on load
@@ -1920,6 +1940,9 @@
                     settings: { offsetX: effX, offsetY: effY, pieceType: effParam }
                 }
             };
+            if (effName === 'spawn' && specialEffTarget.value === 'previousSquare') {
+                specialMove.effect.settings = { target: 'previousSquare', pieceType: effParam };
+            }
             if (customDef) {
                 specialMove.effect.settings.customDef = customDef;
             }
@@ -2014,7 +2037,9 @@
                 }
                 let effectText = `${sm.effect.name}(`;
                 if (sm.effect.name === "spawn") {
-                    effectText += `${sm.effect.settings.offsetX},${sm.effect.settings.offsetY},`;
+                    effectText += sm.effect.settings.target === 'previousSquare'
+                        ? 'square it moved from, '
+                        : `${sm.effect.settings.offsetX},${sm.effect.settings.offsetY},`;
                 }
                 effectText += `${pieceNameDisplay})`;
 
@@ -2289,6 +2314,7 @@
             specialHook.value = "afterPlayerMove";
             conditionsContainer.innerHTML = "";
             specialEffect.value = "spawn";
+            specialEffTarget.value = "offset";
             specialEffect.dispatchEvent(new Event("change"));
             specialEffX.value = "0";
             specialEffY.value = "1";
@@ -2377,6 +2403,7 @@
             specialHook.value = "afterPlayerMove";
             conditionsContainer.innerHTML = "";
             specialEffect.value = "spawn";
+            specialEffTarget.value = "offset";
             specialEffect.dispatchEvent(new Event("change"));
             specialEffX.value = "0";
             specialEffY.value = "1";
