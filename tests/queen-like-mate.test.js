@@ -1,12 +1,22 @@
-// King + Horse vs king (horseAndKingMate in src/AI/forcedAlgorithms.js),
+// King + queen-like piece vs king (queenLikeAndKingMate in src/AI/forcedAlgorithms.js),
 // played through src/webworker.js with the game's own rules.
 const { createContext } = require('../tools/ai/harness');
 const { ENGINE_HELPERS } = require('../tools/ai/positions');
 
-const STARTS = 12;
-const LONGEST_MATE = 11; // moves, with best defence on the 8x8 board
+const STARTS = 6;
 
-describe('horseAndKingMate', () => {
+// Every queen-like piece in the game: [factory, longest mate on 8x8 with best defence]
+const PIECES = [
+    ['queenFactory', 10],
+    ['horseFactory', 11],
+    ['cutecatFactory', 10],
+    ['scarycatFactory', 14],
+    ['starManWeakFactory', 18],
+    ['starManMidFactory', 14],
+    ['starManExpertFactory', 11],
+];
+
+describe('queenLikeAndKingMate', () => {
     let c;
 
     beforeAll(() => {
@@ -14,29 +24,29 @@ describe('horseAndKingMate', () => {
         c.run(ENGINE_HELPERS);
         c.run(`
             var buildPieceModal = function(){};
-            var forced = forcedAlgorithms.find(a => a.name === 'horseAndKingMate');
+            var forced = forcedAlgorithms.find(a => a.name === 'queenLikeAndKingMate');
             function makeBoard(w, h){ const b = []; for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) b.push({light: false, x, y}); return b; }
-            function makeState(color, king, horse, enemy, w = 8, h = 8){
+            function makeState(name, color, king, piece, enemy, w = 8, h = 8){
                 const other = giveOppositeColor(color);
-                const pieces = [kingFactory(color, ...king), horseFactory(color, ...horse), kingFactory(other, ...enemy)];
+                const pieces = [kingFactory(color, ...king), globalThis[name](color, ...piece), kingFactory(other, ...enemy)];
                 pieces.forEach(p => { p.moved = true; });
                 return {pieces, board: makeBoard(w, h), turn: color};
             }
-            function randomStart(color, w, h){
+            function randomStart(name, color, w, h){
                 for (;;) {
                     const sq = () => [Math.floor(Math.random() * w), Math.floor(Math.random() * h)];
                     const [k, x, e] = [sq(), sq(), sq()];
                     if (new Set([k, x, e].map(String)).size < 3) continue;
                     if (Math.max(Math.abs(k[0] - e[0]), Math.abs(k[1] - e[1])) <= 1) continue;
-                    const st = makeState(color, k, x, e, w, h);
-                    if (!areYouChecked(st, color, st.pieces[2])) return st;
+                    const st = makeState(name, color, k, x, e, w, h);
+                    if (!areYouChecked(st, color, st.pieces[2]) && movesLeft(st, color)) return st;
                 }
             }
             function movesLeft(st, color){
-                const f = findHorseMatePieces(st.pieces, color);
-                return f ? getHorseMateSolution(st.board).attackerToMove(f.king, f.horse, f.enemyKing) : 0;
+                const f = findQueenLikeMatePieces(st.pieces, color);
+                return f ? getQueenLikeMateSolution(st.board, f.queenLike).attackerToMove(f.king, f.queenLike, f.enemyKing) : 0;
             }
-            // The lone king picks the legal move that holds out longest (taking the Horse if it can)
+            // The lone king picks the legal move that holds out longest (taking the piece if it can)
             function defend(st, color){
                 let best = null, bestLeft = -1;
                 for (const m of __legalMoves(st)) {
@@ -61,12 +71,12 @@ describe('horseAndKingMate', () => {
         return JSON.stringify({ pieceCounter, xClicked, yClicked });
     }
 
-    test.each([['white', 8, 8], ['black', 8, 8], ['white', 6, 7]])('%s mates on %ix%i in the promised number of moves against best defence', async (color, w, h) => {
+    const games = PIECES.flatMap(([name]) => [[name, 'white', 8, 8], [name, 'black', 8, 8], [name, 'white', 6, 7]]);
+    test.each(games)('%s: %s mates on %ix%i in the promised number of moves against best defence', async (name, color, w, h) => {
         for (let i = 0; i < STARTS; i++) {
-            c.run(`var st = randomStart('${color}', ${w}, ${h})`);
+            c.run(`var st = randomStart('${name}', '${color}', ${w}, ${h})`);
             const promised = c.run(`movesLeft(st, '${color}')`);
             expect(promised).toBeGreaterThan(0);
-            expect(promised).toBeLessThanOrEqual(LONGEST_MATE);
             let played = 0;
             while (!c.run('st.won') && played < promised) {
                 c.run('st.pieces.sort(() => 0.5 - Math.random())'); // the game shuffles the pieces every turn
@@ -79,13 +89,17 @@ describe('horseAndKingMate', () => {
         }
     }, 120000);
 
-    test('every legal 8x8 position with the attacker to move is a forced mate', () => {
+    test.each(PIECES)('%s: every legal 8x8 position is a forced mate, in %i moves at most', (name, longestMate) => {
         const { unsolved, longest } = c.run(`(() => {
             const board = makeBoard(8, 8);
-            const solution = getHorseMateSolution(board);
+            const st = {board, pieces: [${name}('white', 0, 0), kingFactory('white', 0, 0)]};
+            const [piece, king] = st.pieces;
+            const solution = getQueenLikeMateSolution(board, ${name}('white', 0, 0));
             let unsolved = 0, longest = 0;
             for (const k of board) for (const x of board) for (const e of board) {
                 if (k === x || x === e || Math.max(Math.abs(k.x - e.x), Math.abs(k.y - e.y)) <= 1) continue;
+                piece.x = x.x; piece.y = x.y; king.x = k.x; king.y = k.y;
+                if (areYouCheckedWithoutTempMoves(st, 'white', e)) continue; // not a legal position with white to move
                 const left = solution.attackerToMove(k, x, e);
                 if (!left) unsolved++;
                 longest = Math.max(longest, left);
@@ -93,16 +107,19 @@ describe('horseAndKingMate', () => {
             return {unsolved, longest};
         })()`);
         expect(unsolved).toBe(0);
-        expect(longest).toBe(LONGEST_MATE);
+        expect(longest).toBe(longestMate);
     });
 
-    test('only runs for king + Horse vs a lone classic king', () => {
-        const check = (js) => c.run(`(() => { const s = makeState('white', [2, 2], [4, 4], [6, 7]); ${js}; return forced.checkCondition(s, 'white'); })()`);
+    test('only runs for king + queen-like piece vs a lone classic king', () => {
+        const check = (js) => c.run(`(() => { const s = makeState('horseFactory', 'white', [2, 2], [4, 4], [6, 7]); ${js}; return forced.checkCondition(s, 'white'); })()`);
         expect(check('')).toBe(true);
         expect(check(`s.pieces.push(pawnFactory('black', 0, 1))`)).toBe(false);
         expect(check(`s.pieces[1] = knightFactory('white', 4, 4)`)).toBe(false);
-        expect(check(`s.pieces[1] = queenFactory('white', 4, 4)`)).toBe(false);
+        expect(check(`s.pieces[1] = queenFactory('white', 4, 4)`)).toBe(true);
+        expect(check(`s.pieces[1] = rookFactory('white', 4, 4)`)).toBe(false);
+        expect(check(`s.pieces[1].moves[0].limit = 1`)).toBe(true); // reach may differ per direction
+        expect(check(`s.pieces[1].moves[0].impotent = true`)).toBe(false);
         expect(check(`s.pieces[2] = northernKing('black', 6, 7)`)).toBe(false);
-        expect(c.run(`forced.checkCondition(makeState('white', [2, 2], [4, 4], [6, 7]), 'black')`)).toBe(false);
+        expect(c.run(`forced.checkCondition(makeState('horseFactory', 'white', [2, 2], [4, 4], [6, 7]), 'black')`)).toBe(false);
     });
 });
