@@ -3762,6 +3762,20 @@ function testMate(state){
 
 
 
+// Pieces whose function isn't named after their image, so customMap can't guess it
+const customMapFactories = {
+    swordsmen: 'swordsMen',
+    northernking: 'northernKing',
+    pikeman: 'pikeman',
+    fencer: 'fencer',
+    general: 'general',
+    shield: 'shield',
+    plaguedoctor: 'plagueDoctor',
+    starman: 'starManMidFactory',
+    sleepingdragon: 'sleepingDragon',
+    crystalempowered: 'empoweredCrystalFactory'
+}
+
 async function customMap(state){
     state.pieces = [];
     state.board = [];
@@ -3841,8 +3855,8 @@ async function customMap(state){
             }
             return newPiece;
         }
-        let pieceString = piece.pieceType.slice(0,-4).toLowerCase() + 'Factory'
-        console.log(pieceString)
+        const pieceFile = piece.pieceType.slice(0,-4).toLowerCase()
+        const pieceString = customMapFactories[pieceFile] || pieceFile + 'Factory'
         return window[pieceString](piece.color,piece.x,piece.y)
     })
     state.board = json.squares;
