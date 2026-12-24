@@ -903,6 +903,10 @@ app.get('/create-board-upgraded', function(req,res){
     return res.status(200).sendFile(__dirname + '/static/boardEditorUpgraded.html');
 })
 
+app.get('/create-board-easy', function(req,res){
+    return res.status(200).sendFile(__dirname + '/static/boardEditorEasy.html');
+})
+
 app.get('/taenadmin', function(req,res){
     return res.status(200).sendFile(__dirname + '/static/adminDashboard.html');
 })
