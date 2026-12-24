@@ -38,23 +38,34 @@ function isRook(p) {
 
 const EIGHT_DIRECTIONS = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, 1], [-1, 1], [1, -1]];
 
-// How far a queen-like piece slides in each of EIGHT_DIRECTIONS, or null for any other piece.
-// Queen-like pieces slide in all eight directions and do nothing else; only the distance
-// differs, such as the Queen (no limit), the Horse (3) or the Scary Cat (2).
-function queenLikeReach(p) {
-    if (!p.moves || p.moves.length !== 8 || p.conditionalMoves) return null;
-    const reach = EIGHT_DIRECTIONS.map(([x, y]) => {
-        const slide = p.moves.find(m =>
-            m.x === x && m.y === y && m.type === 'blockable' && m.repeat &&
-            !m.impotent && !m.offsetX && !m.offsetY && !m.missedSquareX && !m.missedSquareY
-        );
-        return slide ? slide.limit || Infinity : 0;
-    });
-    return reach.includes(0) ? null : reach;
+// How far a piece slides in each of EIGHT_DIRECTIONS, 0 where it can't,
+// or null if it has any move that isn't a plain slide.
+function sliderReach(p) {
+    if (!p.moves || !p.moves.length || p.conditionalMoves) return null;
+    const reach = EIGHT_DIRECTIONS.map(() => 0);
+    for (let m of p.moves) {
+        const direction = EIGHT_DIRECTIONS.findIndex(([x, y]) => m.x === x && m.y === y);
+        const isPlainSlide = m.type === 'blockable' && m.repeat && !m.impotent &&
+            !m.offsetX && !m.offsetY && !m.missedSquareX && !m.missedSquareY;
+        if (direction === -1 || !isPlainSlide) return null;
+        reach[direction] = Math.max(reach[direction], m.limit || Infinity);
+    }
+    return reach;
 }
 
+// Slides in all eight directions, any distance: Queen, Horse (3), Scary Cat (2)...
 function isQueenLike(p) {
-    return queenLikeReach(p) !== null;
+    const reach = sliderReach(p);
+    return !!reach && reach.every(distance => distance > 0);
+}
+
+// Slides in the four straight directions only, any distance: Rook, Shield (1 forward and back)...
+function isRookLike(p) {
+    const reach = sliderReach(p);
+    return !!reach && reach.every((distance, i) => {
+        const [x, y] = EIGHT_DIRECTIONS[i];
+        return (distance > 0) === (x === 0 || y === 0);
+    });
 }
 
 // The classic King. Other royal pieces have no checkmate or have extra ways to win.
@@ -63,16 +74,16 @@ function isClassicKing(p) {
         EIGHT_DIRECTIONS.every(([x, y]) => p.moves.some(m => m.x === x && m.y === y && m.type === 'absolute' && !m.impotent));
 }
 
-// Solves king + queen-like piece vs king for a whole board, working backwards from every checkmate.
-// Squares are numbered by their place in the list of squares; a position is (my king, my queen-like piece, enemy king).
+// Solves king + slider vs king for a whole board, working backwards from every checkmate.
+// Squares are numbered by their place in the list of squares; a position is (my king, my slider, enemy king).
 //   attackerToMove[position] = moves until mate with best play, 0 if there is no forced mate
 //   defenderToMove[position] = the same after the attacker has moved, 1 being checkmate on the board
-function solveQueenLikeMate(squares, reach) {
+function solveSliderMate(squares, reach) {
     const n = squares.length;
     const numberOf = new Map(squares.map((sq, i) => [sq.x + ',' + sq.y, i]));
-    const position = (king, queenLike, enemy) => (king * n + queenLike) * n + enemy;
+    const position = (king, slider, enemy) => (king * n + slider) * n + enemy;
 
-    // raysOf(reach)[square] = for each direction, the squares a slider passes through in order
+    // raysOf(reach)[square] = for each direction, the squares the piece passes through in order
     const raysOf = (reach) => squares.map(sq => EIGHT_DIRECTIONS.map(([dx, dy], direction) => {
         const ray = [];
         for (let step = 1; step <= reach[direction]; step++) {
@@ -87,14 +98,14 @@ function solveQueenLikeMate(squares, reach) {
     const touching = new Uint8Array(n * n);
     kingSteps.forEach((steps, from) => steps.forEach(to => { touching[from * n + to] = 1; }));
 
-    // Squares the queen-like piece attacks when only the attacking king can stand in its way
+    // Squares the slider attacks when only the attacking king can stand in its way
     const attacks = new Uint8Array(n * n * n);
     for (let king = 0; king < n; king++) {
-        for (let queenLike = 0; queenLike < n; queenLike++) {
-            for (const ray of rays[queenLike]) {
+        for (let slider = 0; slider < n; slider++) {
+            for (const ray of rays[slider]) {
                 for (const to of ray) {
                     if (to === king) break;
-                    attacks[position(king, queenLike, to)] = 1;
+                    attacks[position(king, slider, to)] = 1;
                 }
             }
         }
@@ -104,22 +115,22 @@ function solveQueenLikeMate(squares, reach) {
     const defenderToMove = new Uint8Array(n * n * n);
 
     // Moves until mate if every defender move is already solved, otherwise 0
-    function solveDefender(king, queenLike, enemy, round) {
+    function solveDefender(king, slider, enemy, round) {
         let canMove = false;
         for (const to of kingSteps[enemy]) {
-            if (touching[king * n + to] || attacks[position(king, queenLike, to)]) continue;
+            if (touching[king * n + to] || attacks[position(king, slider, to)]) continue;
             canMove = true;
-            if (to === queenLike || !attackerToMove[position(king, queenLike, to)]) return 0;
+            if (to === slider || !attackerToMove[position(king, slider, to)]) return 0;
         }
         if (canMove) return round;
-        return attacks[position(king, queenLike, enemy)] ? round : 0; // no move and no check is a stalemate
+        return attacks[position(king, slider, enemy)] ? round : 0; // no move and no check is a stalemate
     }
 
-    function solveAttacker(king, queenLike, enemy) {
+    function solveAttacker(king, slider, enemy) {
         for (const to of kingSteps[king]) {
-            if (to !== queenLike && to !== enemy && !touching[to * n + enemy] && defenderToMove[position(to, queenLike, enemy)]) return true;
+            if (to !== slider && to !== enemy && !touching[to * n + enemy] && defenderToMove[position(to, slider, enemy)]) return true;
         }
-        for (const ray of rays[queenLike]) {
+        for (const ray of rays[slider]) {
             for (const to of ray) {
                 if (to === king || to === enemy) break;
                 if (defenderToMove[position(king, to, enemy)]) return true;
@@ -134,12 +145,12 @@ function solveQueenLikeMate(squares, reach) {
         for (const defending of [true, false]) {
             const table = defending ? defenderToMove : attackerToMove;
             for (let king = 0; king < n; king++) {
-                for (let queenLike = 0; queenLike < n; queenLike++) {
-                    if (queenLike === king) continue;
+                for (let slider = 0; slider < n; slider++) {
+                    if (slider === king) continue;
                     for (let enemy = 0; enemy < n; enemy++) {
-                        const at = position(king, queenLike, enemy);
-                        if (table[at] || enemy === king || enemy === queenLike || touching[king * n + enemy]) continue;
-                        const solved = defending ? solveDefender(king, queenLike, enemy, round) : solveAttacker(king, queenLike, enemy);
+                        const at = position(king, slider, enemy);
+                        if (table[at] || enemy === king || enemy === slider || touching[king * n + enemy]) continue;
+                        const solved = defending ? solveDefender(king, slider, enemy, round) : solveAttacker(king, slider, enemy);
                         if (solved) {
                             table[at] = round;
                             changed = true;
@@ -150,34 +161,34 @@ function solveQueenLikeMate(squares, reach) {
         }
     }
 
-    const lookup = (table) => (king, queenLike, enemy) => {
-        const at = [king, queenLike, enemy].map(p => numberOf.get(p.x + ',' + p.y));
+    const lookup = (table) => (king, slider, enemy) => {
+        const at = [king, slider, enemy].map(p => numberOf.get(p.x + ',' + p.y));
         return at.includes(undefined) ? 0 : table[position(...at)];
     };
     return { attackerToMove: lookup(attackerToMove), defenderToMove: lookup(defenderToMove) };
 }
 
 // Solving takes a moment, so the last board and piece are kept for the rest of the game
-const QUEEN_LIKE_MATE_MAX_SQUARES = 100;
-let queenLikeMateKey = null;
-let queenLikeMateSolution = null;
-function getQueenLikeMateSolution(board, queenLike) {
-    const reach = queenLikeReach(queenLike);
+const SLIDER_MATE_MAX_SQUARES = 100;
+let sliderMateKey = null;
+let sliderMateSolution = null;
+function getSliderMateSolution(board, slider) {
+    const reach = sliderReach(slider);
     const key = reach.join(',') + ' ' + board.map(sq => sq.x + ',' + sq.y).join(' ');
-    if (key !== queenLikeMateKey) {
-        queenLikeMateSolution = solveQueenLikeMate(board, reach);
-        queenLikeMateKey = key;
+    if (key !== sliderMateKey) {
+        sliderMateSolution = solveSliderMate(board, reach);
+        sliderMateKey = key;
     }
-    return queenLikeMateSolution;
+    return sliderMateSolution;
 }
 
-// The three pieces of king + queen-like piece vs king, or null if the board holds anything else
-function findQueenLikeMatePieces(pieces, color) {
+// The three pieces of king + queen-like or rook-like piece vs king, or null if the board holds anything else
+function findSliderMatePieces(pieces, color) {
     if (pieces.length !== 3) return null;
     const king = pieces.find(p => p.color === color && isClassicKing(p));
-    const queenLike = pieces.find(p => p.color === color && isQueenLike(p));
+    const slider = pieces.find(p => p.color === color && (isQueenLike(p) || isRookLike(p)));
     const enemyKing = pieces.find(p => p.color !== color && isClassicKing(p));
-    return king && queenLike && enemyKing ? { king, queenLike, enemyKing } : null;
+    return king && slider && enemyKing ? { king, slider, enemyKing } : null;
 }
 
 const forcedAlgorithms = [
@@ -289,23 +300,23 @@ const forcedAlgorithms = [
         }
     },
     {
-        name: 'queenLikeAndKingMate',
+        name: 'sliderAndKingMate',
         checkCondition: function(state, color) {
-            const found = findQueenLikeMatePieces(state.pieces, color);
-            if (!found || state.board.length > QUEEN_LIKE_MATE_MAX_SQUARES) return false;
-            return getQueenLikeMateSolution(state.board, found.queenLike).attackerToMove(found.king, found.queenLike, found.enemyKing) > 0;
+            const found = findSliderMatePieces(state.pieces, color);
+            if (!found || state.board.length > SLIDER_MATE_MAX_SQUARES) return false;
+            return getSliderMateSolution(state.board, found.slider).attackerToMove(found.king, found.slider, found.enemyKing) > 0;
         },
         execute: function(state, color, depth, removedTurns, mags, filters) {
             // The bot's filters are left out on purpose: they could remove the only move that keeps the mate
             const moves = generateMovesFromPiecesAlphaBeta(state, color);
-            const solution = getQueenLikeMateSolution(state.board, findQueenLikeMatePieces(state.pieces, color).queenLike);
+            const solution = getSliderMateSolution(state.board, findSliderMatePieces(state.pieces, color).slider);
 
             let bestMove = moves[0];
             let bestDistance = Infinity;
             for (let m of moves) {
                 if (m.won === color) return m;
-                const found = findQueenLikeMatePieces(m.pieces, color);
-                const distance = found && solution.defenderToMove(found.king, found.queenLike, found.enemyKing);
+                const found = findSliderMatePieces(m.pieces, color);
+                const distance = found && solution.defenderToMove(found.king, found.slider, found.enemyKing);
                 if (distance && distance < bestDistance) {
                     bestDistance = distance;
                     bestMove = m;
