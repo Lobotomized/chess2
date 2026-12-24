@@ -59,6 +59,139 @@ function isQueen(p) {
     return hasUp && hasDown && hasLeft && hasRight && hasUpRight && hasUpLeft && hasDownRight && hasDownLeft;
 }
 
+const EIGHT_DIRECTIONS = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, 1], [-1, 1], [1, -1]];
+const HORSE_REACH = 3;
+
+// Moves exactly like the Horse: up to 3 squares in all eight directions, and nothing else
+function isHorse(p) {
+    if (!p.moves || p.moves.length !== 8 || p.conditionalMoves) return false;
+    return EIGHT_DIRECTIONS.every(([x, y]) => p.moves.some(m =>
+        m.x === x && m.y === y && m.type === 'blockable' && m.repeat && m.limit === HORSE_REACH &&
+        !m.impotent && !m.offsetX && !m.offsetY && !m.missedSquareX && !m.missedSquareY
+    ));
+}
+
+// The classic King. Other royal pieces have no checkmate or have extra ways to win.
+function isClassicKing(p) {
+    return p.icon === p.color + 'King.png' && !!p.moves && p.moves.length === 8 &&
+        EIGHT_DIRECTIONS.every(([x, y]) => p.moves.some(m => m.x === x && m.y === y && m.type === 'absolute' && !m.impotent));
+}
+
+// Solves king + Horse vs king for a whole board, working backwards from every checkmate.
+// Squares are numbered by their place in the list of squares; a position is (my king, my Horse, enemy king).
+//   attackerToMove[position] = moves until mate with best play, 0 if there is no forced mate
+//   defenderToMove[position] = the same after the attacker has moved, 1 being checkmate on the board
+function solveHorseMate(squares) {
+    const n = squares.length;
+    const numberOf = new Map(squares.map((sq, i) => [sq.x + ',' + sq.y, i]));
+    const position = (king, horse, enemy) => (king * n + horse) * n + enemy;
+
+    // rays[square] = for each direction, the squares a Horse passes through in order
+    const rays = squares.map(sq => EIGHT_DIRECTIONS.map(([dx, dy]) => {
+        const ray = [];
+        for (let step = 1; step <= HORSE_REACH; step++) {
+            const next = numberOf.get((sq.x + dx * step) + ',' + (sq.y + dy * step));
+            if (next === undefined) break;
+            ray.push(next);
+        }
+        return ray;
+    }));
+    const kingSteps = rays.map(fromSquare => fromSquare.filter(ray => ray.length).map(ray => ray[0]));
+    const touching = new Uint8Array(n * n);
+    kingSteps.forEach((steps, from) => steps.forEach(to => { touching[from * n + to] = 1; }));
+
+    // Squares the Horse attacks when only the attacking king can stand in its way
+    const attacks = new Uint8Array(n * n * n);
+    for (let king = 0; king < n; king++) {
+        for (let horse = 0; horse < n; horse++) {
+            for (const ray of rays[horse]) {
+                for (const to of ray) {
+                    if (to === king) break;
+                    attacks[position(king, horse, to)] = 1;
+                }
+            }
+        }
+    }
+
+    const attackerToMove = new Uint8Array(n * n * n);
+    const defenderToMove = new Uint8Array(n * n * n);
+
+    // Moves until mate if every defender move is already solved, otherwise 0
+    function solveDefender(king, horse, enemy, round) {
+        let canMove = false;
+        for (const to of kingSteps[enemy]) {
+            if (touching[king * n + to] || attacks[position(king, horse, to)]) continue;
+            canMove = true;
+            if (to === horse || !attackerToMove[position(king, horse, to)]) return 0;
+        }
+        if (canMove) return round;
+        return attacks[position(king, horse, enemy)] ? round : 0; // no move and no check is a stalemate
+    }
+
+    function solveAttacker(king, horse, enemy) {
+        for (const to of kingSteps[king]) {
+            if (to !== horse && to !== enemy && !touching[to * n + enemy] && defenderToMove[position(to, horse, enemy)]) return true;
+        }
+        for (const ray of rays[horse]) {
+            for (const to of ray) {
+                if (to === king || to === enemy) break;
+                if (defenderToMove[position(king, to, enemy)]) return true;
+            }
+        }
+        return false;
+    }
+
+    // Round r finds every position that is mate in r
+    for (let round = 1, changed = true; changed && round < 255; round++) {
+        changed = false;
+        for (const defending of [true, false]) {
+            const table = defending ? defenderToMove : attackerToMove;
+            for (let king = 0; king < n; king++) {
+                for (let horse = 0; horse < n; horse++) {
+                    if (horse === king) continue;
+                    for (let enemy = 0; enemy < n; enemy++) {
+                        const at = position(king, horse, enemy);
+                        if (table[at] || enemy === king || enemy === horse || touching[king * n + enemy]) continue;
+                        const solved = defending ? solveDefender(king, horse, enemy, round) : solveAttacker(king, horse, enemy);
+                        if (solved) {
+                            table[at] = round;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    const lookup = (table) => (king, horse, enemy) => {
+        const at = [king, horse, enemy].map(p => numberOf.get(p.x + ',' + p.y));
+        return at.includes(undefined) ? 0 : table[position(...at)];
+    };
+    return { attackerToMove: lookup(attackerToMove), defenderToMove: lookup(defenderToMove) };
+}
+
+// Solving takes a moment, so the last board is kept for the rest of the game
+const HORSE_MATE_MAX_SQUARES = 100;
+let horseMateBoard = null;
+let horseMateSolution = null;
+function getHorseMateSolution(board) {
+    const key = board.map(sq => sq.x + ',' + sq.y).join(' ');
+    if (key !== horseMateBoard) {
+        horseMateSolution = solveHorseMate(board);
+        horseMateBoard = key;
+    }
+    return horseMateSolution;
+}
+
+// The three pieces of king + Horse vs king, or null if the board holds anything else
+function findHorseMatePieces(pieces, color) {
+    if (pieces.length !== 3) return null;
+    const king = pieces.find(p => p.color === color && isClassicKing(p));
+    const horse = pieces.find(p => p.color === color && isHorse(p));
+    const enemyKing = pieces.find(p => p.color !== color && isClassicKing(p));
+    return king && horse && enemyKing ? { king, horse, enemyKing } : null;
+}
+
 const forcedAlgorithms = [
     {
         name: 'ladderMateTwoRooks',
@@ -164,6 +297,32 @@ const forcedAlgorithms = [
                 }
             }
             
+            return bestMove;
+        }
+    },
+    {
+        name: 'horseAndKingMate',
+        checkCondition: function(state, color) {
+            const found = findHorseMatePieces(state.pieces, color);
+            if (!found || state.board.length > HORSE_MATE_MAX_SQUARES) return false;
+            return getHorseMateSolution(state.board).attackerToMove(found.king, found.horse, found.enemyKing) > 0;
+        },
+        execute: function(state, color, depth, removedTurns, mags, filters) {
+            // The bot's filters are left out on purpose: they could remove the only move that keeps the mate
+            const moves = generateMovesFromPiecesAlphaBeta(state, color);
+            const solution = getHorseMateSolution(state.board);
+
+            let bestMove = moves[0];
+            let bestDistance = Infinity;
+            for (let m of moves) {
+                if (m.won === color) return m;
+                const found = findHorseMatePieces(m.pieces, color);
+                const distance = found && solution.defenderToMove(found.king, found.horse, found.enemyKing);
+                if (distance && distance < bestDistance) {
+                    bestDistance = distance;
+                    bestMove = m;
+                }
+            }
             return bestMove;
         }
     },
