@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chess2-cache-v35';
+const CACHE_NAME = 'chess2-cache-v41';
 const urlsToCache = [
   '/',
   '/campaign.html',
@@ -37,6 +37,9 @@ const urlsToCache = [
   '/src/AI/general.js',
   '/src/AI/magnifiers.js',
   '/src/AI/filters.js',
+  '/src/AI/challenger/challenger.js',
+  '/src/AI/challenger/search-v1.js',
+  '/src/AI/challenger/endgame.js',
   '/pieces/classic.js',
   '/pieces/bugs.js',
   '/pieces/animals.js',
