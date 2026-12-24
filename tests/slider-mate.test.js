@@ -18,6 +18,16 @@ const PIECES = [
     ['shield', 22],
 ];
 
+// Rooks that slide at most this many squares: [reach, longest 8x8 mate, legal 8x8 positions with no forced mate]
+const SLOW_ROOKS = [
+    [1, 0, 211368], // can never force mate
+    [2, 29, 7860],
+    [3, 20, 0],
+    [4, 17, 0],
+    [5, 17, 0],
+    [6, 16, 0],
+];
+
 describe('sliderAndKingMate', () => {
     let c;
 
@@ -26,6 +36,14 @@ describe('sliderAndKingMate', () => {
         c.run(ENGINE_HELPERS);
         c.run(`
             var buildPieceModal = function(){};
+            // A custom rook-like piece, built like customMap in boardGeneration.js builds one
+            const slowRook = (reach) => (color, x, y) => {
+                const piece = {color, x, y, initialX: x, initialY: y, name: 'Slow rook', icon: '/uploads/slow.png', value: 3, posValue: 2,
+                    moves: [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([mx, my]) => ({type: 'blockable', repeat: true, x: mx, y: my, limit: reach}))};
+                applyCustomEffects(piece, {moves: piece.moves});
+                return piece;
+            };
+            for (let reach = 1; reach <= 6; reach++) globalThis['slowRook' + reach] = slowRook(reach);
             var forced = forcedAlgorithms.find(a => a.name === 'sliderAndKingMate');
             function makeBoard(w, h){ const b = []; for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) b.push({light: false, x, y}); return b; }
             function makeState(name, color, king, piece, enemy, w = 8, h = 8){
@@ -73,7 +91,7 @@ describe('sliderAndKingMate', () => {
         return JSON.stringify({ pieceCounter, xClicked, yClicked });
     }
 
-    const games = PIECES.flatMap(([name]) => [[name, 'white', 8, 8], [name, 'black', 8, 8], [name, 'white', 6, 7]]);
+    const games = [...PIECES, ...SLOW_ROOKS.slice(1).map(([reach]) => ['slowRook' + reach])].flatMap(([name]) => [[name, 'white', 8, 8], [name, 'black', 8, 8], [name, 'white', 6, 7]]);
     test.each(games)('%s: %s mates on %ix%i in the promised number of moves against best defence', async (name, color, w, h) => {
         for (let i = 0; i < STARTS; i++) {
             c.run(`var st = randomStart('${name}', '${color}', ${w}, ${h})`);
@@ -91,8 +109,9 @@ describe('sliderAndKingMate', () => {
         }
     }, 120000);
 
-    test.each(PIECES)('%s: every legal 8x8 position is a forced mate, in %i moves at most', (name, longestMate) => {
-        const { unsolved, longest } = c.run(`(() => {
+    // Counts every legal 8x8 position with the attacker to move
+    function solveAll(name) {
+        return c.run(`(() => {
             const board = makeBoard(8, 8);
             const st = {board, pieces: [${name}('white', 0, 0), kingFactory('white', 0, 0)]};
             const [piece, king] = st.pieces;
@@ -108,8 +127,20 @@ describe('sliderAndKingMate', () => {
             }
             return {unsolved, longest};
         })()`);
-        expect(unsolved).toBe(0);
-        expect(longest).toBe(longestMate);
+    }
+
+    test.each(PIECES)('%s: every legal 8x8 position is a forced mate, in %i moves at most', (name, longestMate) => {
+        expect(solveAll(name)).toEqual({ unsolved: 0, longest: longestMate });
+    });
+
+    test.each(SLOW_ROOKS)('rook with reach %i: longest 8x8 mate is %i moves, %i positions have none', (reach, longestMate, noMate) => {
+        expect(solveAll('slowRook' + reach)).toEqual({ unsolved: noMate, longest: longestMate });
+    });
+
+    test('leaves the move to the normal search when there is no forced mate', async () => {
+        c.run(`var st = makeState('slowRook1', 'white', [2, 2], [4, 4], [6, 7])`);
+        expect(c.run(`forced.checkCondition(st, 'white')`)).toBe(false);
+        expect(c.run(`__applyMove(st, ${await botMove('white')})`)).toBe(true);
     });
 
     test('only runs for king + queen-like or rook-like piece vs a lone classic king', () => {
