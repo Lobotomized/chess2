@@ -127,14 +127,15 @@ function setBoardDimensions(board){
 
 function evaluationMagnifierMaxOptions(piece,pieces,board,colorPerspective,options){
     lightBoardFE(piece,{pieces:pieces, board:board, turn:piece.color},'allowedMove',undefined,true)
-    const filtered = board.filter((square) => {
-        return square['allowedMove']
-    })
+    let litCount = 0; // same count as board.filter(sq => sq.allowedMove).length
+    for (let i = 0; i < board.length; i++) {
+        if (board[i]['allowedMove']) litCount++;
+    }
     let piecePosValue = piece.posValue;
     if(options.mask && options.mask[piece.icon]){
         piecePosValue = options.mask[piece.icon]
     }
-    return filtered.length * options.posValue*piecePosValue;
+    return litCount * options.posValue*piecePosValue;
 }
 
 

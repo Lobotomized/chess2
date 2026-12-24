@@ -19,6 +19,9 @@ importScripts('/src/AI/general.js')
 importScripts('/src/AI/magnifiers.js')
 importScripts('/src/AI/filters.js')
 importScripts('/src/AI/forcedAlgorithms.js')
+importScripts('/src/AI/challenger/challenger.js')
+importScripts('/src/AI/challenger/search-v1.js')
+importScripts('/src/AI/challenger/endgame.js')
 
 
 function buildMagsFromLegacy(charConfig) {
@@ -203,6 +206,48 @@ self.addEventListener("message", async function(e) {
                 console.timeEnd('101')
             }
 
+            else if(obj.AIPower === 201 || obj.AIPower === 202 || obj.AIPower === 203){
+                // Challenger bot (src/AI/challenger). Options can be passed as
+                // obj.challengerOptions = {depth, timeLimitMs, softTimeMs, maxNodes, flags, search}.
+                // The challenger uses no move filters itself (filters are for the
+                // weaker difficulty levels planned later), so fixes 1 and 3 only act
+                // when a caller passes filters.
+                // Levels 202 (easy) and 203 (medium) are presets of the same bot
+                // (CHALLENGER_LEVEL_PRESETS); challengerOptions override them.
+                // (level 201 with explicit challengerOptions: those options only,
+                // so tools can run fixed-depth / custom configurations)
+                let preset = (typeof CHALLENGER_LEVEL_PRESETS !== 'undefined' && CHALLENGER_LEVEL_PRESETS[obj.AIPower]) || {};
+                if (obj.AIPower === 201 && obj.challengerOptions) preset = {};
+                let co = Object.assign({}, preset, obj.challengerOptions || {});
+                let challengerMags;
+                try {
+                    challengerMags = (methods[obj.AICharacter] || defaultCharacter)(0);
+                } catch (e) {
+                    challengerMags = defaultCharacter(0); // unknown/broken character: never fail to answer
+                }
+                try {
+                    move = challengerSafeMove(obj.state, obj.color, {
+                        // deepen until the soft time (3 s; more when the best move is
+                        // unstable), never past the hard cap (8 s)
+                        // explicit depth = fixed-depth mode (no soft time unless given)
+                        depth: co.depth !== undefined ? co.depth : ((co.flags && co.flags.engine === 'v0') ? 3 : 64),
+                        magnifiers: challengerMags,
+                        removedTurns: obj.removedTurns,
+                        timeLimitMs: co.timeLimitMs !== undefined ? co.timeLimitMs : 8000,
+                        softTimeMs: co.softTimeMs !== undefined ? co.softTimeMs : (co.depth !== undefined ? 0 : 3000),
+                        maxNodes: co.maxNodes,
+                        flags: co.flags,
+                        search: co.search,
+                        mistake: co.mistake
+                    });
+                } catch (e) {
+                    move = undefined;
+                }
+                if(!move){
+                    // No legal move: same as the other levels for now (no reply).
+                    return;
+                }
+            }
             else if(obj.AIPower === 'customEvolution'){
                 console.time('customEvolution');
                 // Read custom AI configuration

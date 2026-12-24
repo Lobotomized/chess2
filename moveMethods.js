@@ -22,9 +22,9 @@ function closeLights(board, flag) {
     if (!flag) {
         flag = 'light'
     }
-    board.forEach((square) => {
-        square[flag] = false;
-    })
+    for (let i = 0; i < board.length; i++) {
+        board[i][flag] = false;
+    }
 }
 
 function changeTurn(state) {

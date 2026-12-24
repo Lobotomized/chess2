@@ -797,6 +797,11 @@ function showMapCellPopup(node, grandMap) {
             <h3 style="margin:10px 0; color: #8b4513;">${diffName}</h3>
         `;
     }
+
+    // The enemy General of this square (chosen once, kept for the battle).
+    if (typeof nodeHasGeneral === 'function' && nodeHasGeneral(node)) {
+        content += `<p class="popup-general" style="margin:5px 0 10px; font-weight:bold; color:#b71c1c;">General: ...</p>`;
+    }
     
     if (typeof RPGStats !== 'undefined' && RPGStats.scoutingLevel >= 2 && node.board !== 'Market' && node.board !== 'Library' && node.board !== 'Mountain') {
         // Pre-calculate exact layout for preview
@@ -1122,6 +1127,11 @@ function showMapCellPopup(node, grandMap) {
     popup.innerHTML = content;
     document.body.appendChild(popup);
     popup.showModal();
+
+    const generalEl = popup.querySelector('.popup-general');
+    if (generalEl && typeof rpgBotsReady !== 'undefined') {
+        rpgBotsReady.then(() => { generalEl.textContent = `General: ${ensureNodeGeneral(node).name}`; });
+    }
     
     // Handlers
     const closeBtn = document.getElementById('popupCloseBtn');
