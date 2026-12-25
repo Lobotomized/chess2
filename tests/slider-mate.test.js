@@ -62,18 +62,19 @@ describe('sliderAndKingMate', () => {
                     if (!areYouChecked(st, color, st.pieces[2]) && movesLeft(st, color)) return st;
                 }
             }
+            // Moves until the attacker mates, 0 if there is no forced mate
             function movesLeft(st, color){
-                const f = findSliderMatePieces(st.pieces, color);
-                return f ? getSliderMateSolution(st.board, f.slider).attackerToMove(f.king, f.slider, f.enemyKing) : 0;
+                const mate = findSliderMate(st.pieces, st.board, color);
+                return mate ? mate.movesLeft : 0;
             }
             // The lone king picks the legal move that holds out longest (taking the piece if it can)
             function defend(st, color){
                 let best = null, bestLeft = -1;
                 for (const m of __legalMoves(st)) {
                     const copy = JSONfn.parse(JSONfn.stringify(st));
-                    copy.pieceSelected = copy.pieces.find(p => p.color === st.turn);
+                    copy.pieceSelected = copy.pieces.filter(p => p.color === st.turn)[m.pieceCounter];
                     if (!playerMove({x: m.xClicked, y: m.yClicked}, copy, true)) continue;
-                    if (areYouChecked(copy, color, copy.pieces.find(p => p.color === st.turn))) continue;
+                    if (areYouChecked(copy, color, copy.pieces.find(p => p.color === st.turn && isClassicKing(p)))) continue;
                     const left = movesLeft(copy, color) || Infinity;
                     if (left > bestLeft) { best = m; bestLeft = left; }
                 }
@@ -82,9 +83,9 @@ describe('sliderAndKingMate', () => {
         `);
     });
 
-    async function botMove(color) {
+    async function botMove(color, level = 'customEvolution') {
         const bot = JSON.stringify({ algorithm: 'minimaxAlphaBeta', depth: 1, useRandomlyRemove: true, magnifiers: [{ name: 'Piece', options: { pieceValue: 1 } }] });
-        const msg = c.run(`JSONfn.stringify({state: st, color: '${color}', AIPower: 'customEvolution', customEvolutionWhite: ${JSON.stringify(bot)}, customEvolutionBlack: ${JSON.stringify(bot)}})`);
+        const msg = c.run(`JSONfn.stringify({state: st, color: '${color}', AIPower: '${level}', customEvolutionWhite: ${JSON.stringify(bot)}, customEvolutionBlack: ${JSON.stringify(bot)}})`);
         const { posted, error } = await c.message(msg);
         if (error) throw error;
         const { pieceCounter, xClicked, yClicked } = JSON.parse(posted[0]);
@@ -115,7 +116,7 @@ describe('sliderAndKingMate', () => {
             const board = makeBoard(8, 8);
             const st = {board, pieces: [${name}('white', 0, 0), kingFactory('white', 0, 0)]};
             const [piece, king] = st.pieces;
-            const solution = getSliderMateSolution(board, ${name}('white', 0, 0));
+            const solution = solveSliderMate(board, sliderReach(${name}('white', 0, 0)));
             let unsolved = 0, longest = 0;
             for (const k of board) for (const x of board) for (const e of board) {
                 if (k === x || x === e || Math.max(Math.abs(k.x - e.x), Math.abs(k.y - e.y)) <= 1) continue;
@@ -143,10 +144,9 @@ describe('sliderAndKingMate', () => {
         expect(c.run(`__applyMove(st, ${await botMove('white')})`)).toBe(true);
     });
 
-    test('only runs for king + queen-like or rook-like piece vs a lone classic king', () => {
+    test('only runs for king + queen-like or rook-like piece vs a classic king', () => {
         const check = (js) => c.run(`(() => { const s = makeState('horseFactory', 'white', [2, 2], [4, 4], [6, 7]); ${js}; return forced.checkCondition(s, 'white'); })()`);
         expect(check('')).toBe(true);
-        expect(check(`s.pieces.push(pawnFactory('black', 0, 1))`)).toBe(false);
         expect(check(`s.pieces[1] = knightFactory('white', 4, 4)`)).toBe(false);
         expect(check(`s.pieces[1] = queenFactory('white', 4, 4)`)).toBe(true);
         expect(check(`s.pieces[1] = rookFactory('white', 4, 4)`)).toBe(true);
@@ -168,5 +168,103 @@ describe('sliderAndKingMate', () => {
             if (!c.run('st.won')) expect(c.run(`__applyMove(st, defend(st, 'white'))`)).toBe(true);
         }
         expect(c.run('st.won')).toBe('white');
+    });
+
+    describe('with other pieces standing still as walls', () => {
+        beforeAll(() => {
+            c.run(`
+                // pieces: 'whiteKing 2 2' style list. Everything has moved already.
+                function place(color, ...list){
+                    const make = {King: kingFactory, Queen: queenFactory, Rook: rookFactory, Pawn: pawnFactory, Knight: knightFactory,
+                        Bishop: bishopFactory, Shroom: shroomFactory, Ladybug: ladybugFactory, Cyborg: cyborgFactory};
+                    const pieces = list.map(text => {
+                        const [, side, name, x, y] = text.match(/^(white|black)(\\w+) (\\d) (\\d)$/);
+                        const piece = make[name](side, +x, +y);
+                        piece.moved = true;
+                        return piece;
+                    });
+                    return {pieces, board: makeBoard(8, 8), turn: color};
+                }
+                const pick = list => list[Math.floor(Math.random() * list.length)];
+                // Random walls: held enemy pawns and pieces of my own, on a position with a forced mate
+                function randomWalls(color){
+                    const other = giveOppositeColor(color), forward = other === 'black' ? 1 : -1;
+                    for (;;) {
+                        const used = new Set(), free = (x = pick([0, 1, 2, 3, 4, 5, 6, 7]), y = pick([0, 1, 2, 3, 4, 5, 6, 7])) => {
+                            if (y < 0 || y > 7 || used.has(x + ',' + y)) return null;
+                            used.add(x + ',' + y);
+                            return [x, y];
+                        };
+                        const spots = [kingFactory, pick([queenFactory, rookFactory, horseFactory])].map(make => [make, color, free()]);
+                        spots.push([kingFactory, other, free()]);
+                        const pawn = free();
+                        spots.push([pawnFactory, other, pawn], [pick([pawnFactory, knightFactory]), color, pawn && free(pawn[0], pawn[1] + forward)]);
+                        spots.push([pick([bishopFactory, knightFactory, rookFactory, shroomFactory]), color, free()]);
+                        if (spots.some(([, , at]) => !at)) continue;
+                        const pieces = spots.map(([make, side, at]) => Object.assign(make(side, ...at), {moved: true}));
+                        const st = {pieces, board: makeBoard(8, 8), turn: color};
+                        const [king, , enemy] = pieces;
+                        if (Math.max(Math.abs(king.x - enemy.x), Math.abs(king.y - enemy.y)) <= 1) continue;
+                        if (areYouChecked(st, color, enemy) || areYouChecked(st, other, king)) continue;
+                        if (movesLeft(st, color)) return st;
+                    }
+                }
+            `);
+        });
+        const mateIn = (...list) => c.run(`movesLeft(place('white', ${list.map(t => `'${t}'`).join(', ')}), 'white')`);
+        const base = ['whiteKing 2 2', 'whiteQueen 4 4', 'blackKing 6 0'];
+
+        test.each(['white', 'black'])('%s keeps its promise on random boards with walls', async (color) => {
+            for (let i = 0; i < 20; i++) {
+                c.run(`var st = randomWalls('${color}')`);
+                const promised = c.run(`movesLeft(st, '${color}')`);
+                let played = 0;
+                while (!c.run('st.won') && played < promised) {
+                    c.run('st.pieces.sort(() => 0.5 - Math.random())');
+                    expect(c.run(`__applyMove(st, ${await botMove(color, '3')})`)).toBe(true);
+                    played++;
+                    if (!c.run('st.won')) expect(c.run(`__applyMove(st, defend(st, '${color}'))`)).toBe(true);
+                }
+                expect(c.run('st.won')).toBe(color);
+            }
+        }, 120000);
+
+        test('an enemy piece is only a wall while it can never move', () => {
+            expect(mateIn(...base, 'blackPawn 0 4', 'whitePawn 0 5')).toBeGreaterThan(0);
+            expect(mateIn(...base, 'blackPawn 0 4')).toBe(0); // free to walk
+            expect(mateIn(...base, 'blackPawn 4 3')).toBe(0); // held by the Queen only, which will move
+            expect(mateIn(...base, 'blackPawn 0 4', 'whitePawn 0 5', 'whiteShroom 1 5')).toBe(0); // can capture
+            expect(mateIn(...base, 'blackKnight 0 4')).toBe(0);
+            expect(mateIn(...base, 'blackShroom 0 4')).toBeGreaterThan(0);
+        });
+
+        test('pieces whose moves depend on the others are not treated as walls', () => {
+            expect(mateIn(...base, 'whiteLadybug 0 6')).toBe(0);
+            expect(mateIn(...base, 'blackCyborg 0 6')).toBe(0);
+        });
+
+        test('capturing a wall counts as an escape', () => {
+            const cornered = ['whiteKing 2 1', 'whiteQueen 3 1', 'blackKing 0 0'];
+            expect(mateIn(...cornered)).toBe(1);
+            // The Knight on b7 stops the mate there, and the king may take it once nothing guards it
+            const solved = c.run(`(() => {
+                const st = place('white', 'whiteKing 7 7', 'whiteRook 7 0', 'blackKing 0 0', 'whiteKnight 1 1');
+                const mate = findSliderMate(st.pieces, st.board, 'white');
+                return mate ? mate.solution.defenderToMove({x: 7, y: 7}, {x: 7, y: 0}, {x: 0, y: 0}) : 0;
+            })()`);
+            expect(solved).toBe(0);
+        });
+
+        test.each(['-5', '-4', '-3', '-2', '-1', '0', '1', '2', '3', '4', '5', '6', '101', '201', '202', '203'])('level %s plays the mate', async (level) => {
+            c.run(`var st = place('white', ${[...base, 'blackPawn 0 4', 'whitePawn 0 5'].map(t => `'${t}'`).join(', ')})`);
+            const promised = c.run(`movesLeft(st, 'white')`);
+            let played = 0;
+            while (!c.run('st.won') && played < promised) {
+                expect(c.run(`__applyMove(st, ${await botMove('white', level)})`)).toBe(true);
+                played++;
+                if (!c.run('st.won')) expect(c.run(`__applyMove(st, defend(st, 'white'))`)).toBe(true);
+            }
+            expect(c.run('st.won')).toBe('white');
+        });
     });
 });
