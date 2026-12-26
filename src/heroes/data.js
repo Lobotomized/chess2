@@ -44,7 +44,7 @@
         cyborg: { name: 'Cyborg', plural: 'Cyborgs', factory: 'cyborgFactory', icon: 'Cyborg', value: 1.2, pts: 1.2, grow: 6, front: true, cost: { gold: 90 }, text: 'Jumps two squares ahead and can swap with a friendly neighbour. Becomes a Juggernaut on the last row.' },
         bootvessel: { name: 'Bootvessel', plural: 'Bootvessels', factory: 'bootvesselFactory', icon: 'Bootvessel', value: 2, pts: 2, grow: 4, cost: { gold: 200 }, text: 'Slides diagonally but lands only on every second square. Can swap with a friendly neighbour.' },
         executor: { name: 'Executor', plural: 'Executors', factory: 'executorFactory', icon: 'Executor', value: 3, pts: 2.5, grow: 4, cost: { gold: 340 }, text: 'Slides in straight lines but lands only on every second square. Can swap with a friendly neighbour.' },
-        juggernaut: { name: 'Juggernaut', plural: 'Juggernauts', factory: 'juggernautFactory', icon: 'Juggernaut', value: 9, pts: 10, grow: 1, cost: { gold: 1500, mercury: 1 }, text: 'Rolls up to three single steps in one move, turning as it goes.' },
+        juggernaut: { name: 'Juggernaut', plural: 'Juggernauts', factory: 'juggernautFactory', icon: 'Juggernaut', value: 9, pts: 10, grow: 1, cost: { gold: 2000, gems: 2 }, text: 'Rolls up to three single steps in one move, turning as it goes.' },
 
         // no town breeds these; they roam the wilderness
         scarycat: { name: 'Scary Cat', plural: 'Scary Cats', factory: 'scarycatFactory', icon: 'ScaryCat', value: 5, pts: 6, grow: 2, cost: { gold: 600 }, text: 'A stray that moves like a queen, up to two squares.' },
@@ -159,7 +159,8 @@
             name: 'Cyborgs', townKind: 'Works', terrain: 3, rare: 'mercury', captain: 'twocrystals',
             tiers: ['cyborg', 'bootvessel', 'executor', 'juggernaut'],
             dwellings: ['Brain Vats', 'Boot Works', 'Executor Dock', 'Juggernaut Line'],
-            special: { name: 'Assembly Line', text: 'Adds 2 Executors to the weekly growth.', grow: { executor: 2 } },
+            costs: { juggernaut: { gold: 7000, wood: 10, ore: 10, gems: 8 } },
+            special: { name: 'Assembly Line', text: 'Adds 1 Juggernaut to the weekly growth.', grow: { juggernaut: 1 }, cost: { gold: 10000, gems: 5 }, req: ['dwell4'] },
             towns: ['Cogsworth', 'Slagheap', 'Boilerton', 'Ninth Furnace'],
             heroes: [
                 { name: 'Rivet', leader: 'crystal', fav: 'lead', skill: 'tactics' },
