@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chess2-cache-v45';
+const CACHE_NAME = 'chess2-cache-v46';
 const urlsToCache = [
   '/',
   '/campaign.html',
@@ -15,6 +15,7 @@ const urlsToCache = [
   '/manifest.json',
   '/sw.js',
   '/src/auth.js',
+  '/src/menus.css',
   '/src/modal.js',
   '/src/jsonfn.js',
   '/src/coreAlgorithms.js',
