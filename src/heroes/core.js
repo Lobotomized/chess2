@@ -7,7 +7,6 @@
 
     const SAVE_VERSION = 2; // games from before the five races cannot be opened
     const MAX_STACKS = 7;
-    const BOARD_CAP = 15; // pieces next to the hero on the battle board
     const MAX_HEROES = 5;
     const HIRE_COST = 2500;
     const XP_PER_VALUE = 50;
@@ -67,13 +66,17 @@
         return need === 'promoter' ? icons.includes('PlagueDoctor') || icons.includes('NorthernKing') : icons.includes(need);
     }
     function armyValue(army) { return stacks(army).reduce((s, a) => s + a.n * D.CREATURES[a.cid].value, 0); }
-    // Only 15 pieces fit next to the hero, so strength counts the best 15 fully
-    // and the reserves a little. `leader` is the kind of hero piece in charge.
+    // Back row seats for pieces that are not frontline, next to the hero pieces.
+    const backSeats = leader => 8 - (leader ? D.LEADERS[leader].slots.length : 0);
+    // Strength counts the pieces that can start on the board fully, and the
+    // reserves a little. `leader` is the kind of hero piece in charge.
     function armyPower(army, leader) {
-        const vals = [];
-        for (const a of stacks(army)) for (let i = 0; i < a.n; i++) vals.push(D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1));
-        vals.sort((p, q) => q - p);
-        return vals.reduce((s, v, i) => s + (i < BOARD_CAP ? v : v * 0.15), 0) + (vals.length && leader ? D.LEADERS[leader].worth : 0);
+        const back = [], front = [], seats = backSeats(leader);
+        for (const a of stacks(army)) for (let i = 0; i < a.n; i++) (D.CREATURES[a.cid].front ? front : back).push(D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1));
+        const sum = (list, room) => list.sort((p, q) => q - p).reduce((s, v, i) => s + (i < room ? v : v * 0.15), 0);
+        if (!back.length && !front.length) return 0;
+        // frontline pieces also fill the seats left over in the back
+        return sum(back, seats) + sum(front, 8 + Math.max(0, seats - back.length)) + (leader ? D.LEADERS[leader].worth : 0);
     }
     function canAdd(army, cid) { return army.some(a => a && a.cid === cid) || army.length < MAX_STACKS || army.some(a => !a); }
     function addToArmy(army, cid, n) {
@@ -88,10 +91,24 @@
     // Moves whatever hero `h` can still lead out of `from`, the best first.
     function fillArmy(h, from) {
         const order = stacks(from).sort((a, b) => canUse(b.cid, h.leader) - canUse(a.cid, h.leader) || D.CREATURES[b.cid].value - D.CREATURES[a.cid].value);
-        for (const a of order) {
-            const n = Math.min(a.n, roomFor(h, a.cid));
-            if (n && addToArmy(h.army, a.cid, n)) removeFromArmy(from, a.cid, n);
-        }
+        const isFront = cid => !!D.CREATURES[cid].front;
+        const count = front => stacks(h.army).reduce((s, a) => s + (isFront(a.cid) === front ? a.n : 0), 0);
+        // `limit` pieces of one sort, using at most `points` Leadership
+        const take = (front, limit, points) => {
+            for (const a of order) {
+                if (isFront(a.cid) !== front) continue;
+                const n = Math.min(a.n, roomFor(h, a.cid), limit, Math.floor(points / D.CREATURES[a.cid].pts));
+                if (n < 1 || !addToArmy(h.army, a.cid, n)) continue;
+                removeFromArmy(from, a.cid, n); // empties `a` as well
+                limit -= n; points -= n * D.CREATURES[a.cid].pts;
+            }
+        };
+        // some frontline first, then the back row, a full front row, and reserves last
+        take(true, 8 - count(true), leadMax(h) / 4);
+        take(false, backSeats(h.leader) - count(false), Infinity);
+        take(true, 8 - count(true), Infinity);
+        take(false, Infinity, Infinity);
+        take(true, Infinity, Infinity);
     }
     // Like fillArmy, but may also leave weaker creatures behind. Nothing changes
     // when the ones left behind would not find a slot.
@@ -678,7 +695,7 @@
     }
     // A town's captain has Leadership too, more of it behind better walls. The
     // best creatures of the garrison fight, the rest stay out of it.
-    const captainLead = town => 24 + 10 * wallLevel(town);
+    const captainLead = town => 20 + 6 * wallLevel(town);
     function townGuard(town) {
         const captain = { army: [], lead: captainLead(town), worn: [], leader: D.FACTIONS[town.faction].captain };
         fillArmy(captain, JSON.parse(JSON.stringify(town.garrison)));
@@ -1396,7 +1413,7 @@
     }
 
     const api = {
-        MAX_STACKS, BOARD_CAP, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
+        MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, canUse, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
         xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,

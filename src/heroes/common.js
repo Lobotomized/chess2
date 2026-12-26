@@ -80,13 +80,13 @@
     }
     function creatureCard(cid, n) {
         const c = D.CREATURES[cid];
-        return ask(n ? `${c.plural} (${n})` : c.name, `<div class="armyline"><div class="face" style="background:#6d8a4f">${creatureImg(cid)}</div><div><p>${esc(c.text)}</p><p class="dim">${points(c.pts)} each. Costs ${costHtml(c.cost)}</p></div></div>`);
+        return ask(n ? `${c.plural} (${n})` : c.name, `<div class="armyline"><div class="face" style="background:#6d8a4f">${creatureImg(cid)}</div><div><p>${esc(c.text)}</p><p class="dim">${points(c.pts)} each. ${c.front ? 'Frontline, may start in front.' : 'Starts in the back row.'} Costs ${costHtml(c.cost)}</p></div></div>`);
     }
 
     // ---- Hovering a creature anywhere shows what it is and the Leadership it takes ----
     function unitNote(cid, n) {
         const c = D.CREATURES[cid];
-        return `<b>${esc(c.name)}</b><span class="pts">${points(c.pts)}${n > 1 ? ` each, ${c.pts * n} for all ${n}` : ''}</span><span>${esc(c.text)}</span>`;
+        return `<b>${esc(c.name)}</b><span class="pts">${points(c.pts)}${n > 1 ? ` each, ${c.pts * n} for all ${n}` : ''}</span><span class="pts">${c.front ? 'Frontline, may start in front' : 'Starts in the back row'}</span><span>${esc(c.text)}</span>`;
     }
     const note = document.createElement('div');
     note.id = 'unitNote'; note.hidden = true;

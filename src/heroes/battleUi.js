@@ -70,12 +70,12 @@
                         const c = p.cid && p.cid !== 'hero' ? D.CREATURES[p.cid] : null;
                         const state = (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.isFrozen(B, p) ? ' <span class="bad">Frozen.</span>' : '');
                         if (p.cid === 'hero') return `<b>${esc(B.sides[p.color].name)}</b>: ${esc(D.LEADERS[B.sides[p.color].leader].text)}${state}`;
-                        return `<b>${c ? c.name : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''}${c ? ` <span class="pts">${U.points(c.pts)}</span>` : ''}: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
+                        return `<b>${c ? c.name : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''}${c ? ` <span class="pts">${U.points(c.pts)}${c.front ? ', frontline' : ''}</span>` : ''}: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
                     }
                 }
-                if (B.phase === 'deploy') return reserve ? 'Click a square in your home rows to place the reserve.' : 'Arrange your army: click a piece, then a square in your home rows.';
+                if (B.phase === 'deploy') return reserve ? 'Click a green square to place the reserve.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in front of the back row.';
                 if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick an empty square.' : 'pick a target, or click the spell again to cancel.'}`;
-                if (reserve) return 'Pick an empty square in your first two rows. This uses your turn.';
+                if (reserve) return 'Pick a marked square to call it in. This uses your turn.';
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
                 return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
@@ -83,6 +83,9 @@
 
             // Would losing one more hero piece end it?
             const lastStand = () => meSide.leader === 'hats' || R.heroPieces(B, ME).length < 2;
+
+            // What is being placed right now; any frontline piece will do when nothing is.
+            const picked = () => reserve || (sel && (R.at(B, sel.x, sel.y) || {}).cid) || 'pawn';
 
             // ---- Drawing ----
             function size() {
@@ -112,7 +115,7 @@
                 const dot = (x, y, c, ring) => { g.beginPath(); g.arc((x + .5) * sq, (y + .5) * sq, ring ? sq * .43 : sq * .15, 0, 7); if (ring) { g.strokeStyle = c; g.lineWidth = sq * .08; g.stroke(); } else { g.fillStyle = c; g.fill(); } };
                 const om = B.state.oldMove;
                 if (om) { tint(om.oldX, om.oldY, 'rgba(213,145,72,.5)'); tint(om.currentX, om.currentY, 'rgba(213,145,72,.5)'); }
-                if (B.phase === 'deploy') for (const y of R.homeRows(B, ME)) for (let x = 0; x < S; x++) if (R.square(B, x, y)) tint(x, y, 'rgba(120,170,80,.38)');
+                if (B.phase === 'deploy') for (const y of R.homeRows(B, ME)) for (let x = 0; x < S; x++) if (R.square(B, x, y) && R.mayStand(B, ME, picked(), y)) tint(x, y, 'rgba(120,170,80,.38)');
                 for (const w of B.walls) wall(w.x, w.y);
                 if (sel) tint(sel.x, sel.y, 'rgba(244,88,109,.55)');
                 for (const k of R.heroesInDanger(B, ME)) tint(k.x, k.y, 'rgba(230,40,50,.7)');
@@ -126,7 +129,7 @@
                 }
                 // what can be done from here
                 if (spell) for (const t of R.targets(B, ME, spell, blinkFrom)) dot(t.x, t.y, 'rgba(60,140,230,.9)', !!R.at(B, t.x, t.y));
-                else if (reserve && B.phase === 'fight') for (const t of R.reserveSquares(B, ME)) dot(t.x, t.y, 'rgba(60,140,230,.9)');
+                else if (reserve && B.phase === 'fight') for (const t of R.reserveSquares(B, ME, reserve)) dot(t.x, t.y, 'rgba(60,140,230,.9)');
                 else if (sel && B.phase === 'fight') { const p = R.at(B, sel.x, sel.y); if (p) for (const t of R.movesOf(B, p)) dot(t.x, t.y, 'rgba(50,120,40,.85)', !!R.at(B, t.x, t.y)); }
                 else if (hover && B.phase !== 'over') { const p = R.at(B, hover.x, hover.y); if (p) for (const t of R.reach(B, p)) dot(t.x, t.y, p.color === ME ? 'rgba(50,120,40,.55)' : 'rgba(215,50,60,.75)', !!R.at(B, t.x, t.y)); }
                 const now = performance.now();
@@ -249,7 +252,7 @@
                 if (e.pointerType === 'touch') hover = c;
                 const p = R.at(B, c.x, c.y);
                 if (B.phase === 'deploy') {
-                    if (reserve) { if (R.deployReserve(B, ME, reserve, c)) sound('move'); reserve = null; } else if (sel) { if (R.deployMove(B, ME, sel, c)) sound('move'); sel = null; } else if (p && p.color === ME) sel = c;
+                    if (reserve) { if (R.deployReserve(B, ME, reserve, c)) sound('move'); else refuse(reserve, c); reserve = null; } else if (sel) { if (R.deployMove(B, ME, sel, c)) sound('move'); else refuse((R.at(B, sel.x, sel.y) || {}).cid, c, true); sel = null; } else if (p && p.color === ME) sel = c;
                     refresh();
                     return;
                 }
@@ -271,6 +274,11 @@
                 sel = p && p.color === ME && !(sel && sel.x === c.x && sel.y === c.y) ? c : null;
                 refresh();
             });
+            function refuse(cid, to, swap) {
+                if (!R.inHome(B, ME, to.x, to.y)) return;
+                const other = swap && R.at(B, to.x, to.y);
+                if (!R.mayStand(B, ME, cid, to.y) || (other && !R.mayStand(B, ME, other.cid, sel.y))) U.toast('Only frontline pieces may start in front of the back row.');
+            }
             function castNow(target, second) {
                 const r = R.cast(B, ME, spell, target, second);
                 clear();
