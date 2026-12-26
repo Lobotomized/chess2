@@ -14,6 +14,7 @@
     // Dragon, which start weak there and grow during the battle. `value` is what the computer and quick battles
     // reckon with, `grow` how many arrive each week. Only pieces marked `front` may start a battle in front of the back row,
     // the same ones the normal game lines up there. `needs` names the hero piece without which it cannot move.
+    // `only` names the one kind of hero that can lead it at all.
     const CREATURES = {
         pawn: { name: 'Pawn', plural: 'Pawns', factory: 'rpgPawnFactory', icon: 'Pawn', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 60 }, text: 'Steps forward, two squares on its first move, and captures diagonally. Becomes a Queen for the rest of the battle on the last row.' },
         knight: { name: 'Knight', plural: 'Knights', factory: 'knightFactory', icon: 'Knight', value: 2.5, pts: 2.5, grow: 3, cost: { gold: 250 }, text: 'Moves in an L and jumps over anything, walls included.' },
@@ -27,11 +28,11 @@
         ricar: { name: 'Crusader', plural: 'Crusaders', factory: 'ricarFactory', icon: 'Ricar', value: 3, pts: 2.5, grow: 3, cost: { gold: 330 }, text: 'Leaps exactly two squares in any direction. When it falls, a Ghost rises behind it.' },
         horse: { name: 'Unicorn', plural: 'Unicorns', factory: 'horseFactory', icon: 'Horse', value: 6, pts: 6, grow: 2, cost: { gold: 750, sulfur: 1 }, text: 'Moves like a queen, up to three squares.' },
 
-        ant: { name: 'Ant', plural: 'Ants', factory: 'antFactory', icon: 'Ant', value: 0.6, pts: 0.6, grow: 6, front: true, cost: { gold: 40 }, text: 'Marches and captures up to two squares straight ahead. Becomes a Queen Bug on the last row.' },
-        queenbug: { name: 'Queen Bug', plural: 'Queen Bugs', factory: 'queenbugFactory', icon: 'QueenBug', value: 2.5, pts: 2.5, grow: 3, front: true, cost: { gold: 230 }, text: 'Never moves. Instead she lays an Ant on a free square next to her. Those Ants last until the battle ends.' },
-        spider: { name: 'Spider', plural: 'Spiders', factory: 'spiderFactory', icon: 'Spider', value: 5, pts: 5, grow: 2, cost: { gold: 560 }, text: 'Moves like a king and a knight together. If one of your Shrooms falls it only steps like a king.' },
-        goliath: { name: 'Goliath Bug', plural: 'Goliath Bugs', factory: 'goliathbugFactory', icon: 'GoliathBug', value: 7.5, pts: 7.5, grow: 1, cost: { gold: 950 }, text: 'Moves like a rook and a king together. If one of your Shrooms falls it only steps like a king.' },
-        ladybug: { name: 'Ladybug', plural: 'Ladybugs', factory: 'ladybugFactory', icon: 'LadyBug', value: 7.5, pts: 7.5, grow: 1, cost: { gold: 1100, crystal: 1 }, text: 'Crawls one straight step, then fans out diagonally from there if the way is clear. If one of your Shrooms falls it only steps like a king.' },
+        ant: { name: 'Ant', plural: 'Ants', factory: 'antFactory', icon: 'Ant', value: 0.6, pts: 0.6, grow: 12, front: true, cost: { gold: 40 }, text: 'Marches and captures up to two squares straight ahead. Becomes a Queen Bug on the last row.' },
+        queenbug: { name: 'Queen Bug', plural: 'Queen Bugs', factory: 'queenbugFactory', icon: 'QueenBug', value: 2.5, pts: 2.5, grow: 3, front: true, cost: { gold: 250 }, text: 'Never moves. Instead she lays an Ant on a free square next to her. Those Ants last until the battle ends.' },
+        spider: { name: 'Spider', plural: 'Spiders', factory: 'spiderFactory', icon: 'Spider', value: 5, pts: 5, grow: 2, only: 'shrooms', cost: { gold: 600 }, text: 'Moves like a king and a knight together. If one of your Shrooms falls it only steps like a king.' },
+        goliath: { name: 'Goliath Bug', plural: 'Goliath Bugs', factory: 'goliathbugFactory', icon: 'GoliathBug', value: 7.5, pts: 7.5, grow: 1, only: 'shrooms', cost: { gold: 1100, mercury: 1 }, text: 'Moves like a rook and a king together. If one of your Shrooms falls it only steps like a king.' },
+        ladybug: { name: 'Ladybug', plural: 'Ladybugs', factory: 'ladybugFactory', icon: 'LadyBug', value: 7.5, pts: 7.5, grow: 1, only: 'shrooms', cost: { gold: 1100, crystal: 1 }, text: 'Crawls one straight step, then fans out diagonally from there if the way is clear. If one of your Shrooms falls it only steps like a king.' },
 
         swordsman: { name: 'Swordsman', plural: 'Swordsmen', factory: 'swordsMen', icon: 'Swordsmen', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 70 }, text: 'Steps and captures on the three squares in front of it.' },
         pikeman: { name: 'Pikeman', plural: 'Pikemen', factory: 'pikeman', icon: 'Pikeman', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 80 }, text: 'Walks forward or sideways without capturing. Strikes the three squares two rows ahead.' },
@@ -80,7 +81,8 @@
         classic: {
             name: 'Classic', townKind: 'Castle', terrain: 0, rare: 'gems', captain: 'king',
             tiers: ['pawn', 'knight', 'bishop', 'rook', 'queen'],
-            // homes are built along these paths; other races have a single one, in order of `tiers`
+            // homes are built along these paths, which may branch off one another; without
+            // `paths` they are built one after the other, in order of `tiers`
             paths: [['pawn', 'bishop', 'queen'], ['knight', 'rook']],
             dwellings: ['Pawn Cottages', 'Riding School', 'Chapel', 'Rook Tower', 'Throne Hall'],
             special: { name: 'Royal Stables', text: 'Heroes who visit gain 400 movement until the end of the week.', effect: 'stables' },
@@ -99,8 +101,10 @@
         medieval: {
             name: 'Medieval', townKind: 'Grove', terrain: 2, rare: 'sulfur', captain: 'hats',
             tiers: ['ghost', 'pig', 'clown', 'ricar', 'horse'],
+            paths: [['ghost', 'pig', 'horse'], ['ghost', 'clown', 'ricar']],
+            bestNeeds: ['mage1'],
             dwellings: ['Haunted Well', 'Pig Sty', 'Circus Tent', 'Crusader Tomb', 'Unicorn Glade'],
-            special: { name: 'Moon Pool', text: 'Heroes who start the day here have their mana filled to double the maximum.', effect: 'moonpool' },
+            special: { name: 'Moon Pool', text: 'Heroes who start the day here have their mana filled to double the maximum.', effect: 'moonpool', req: ['mage1'] },
             towns: ['Frosthollow', 'Lantern Wood', 'Pale Antler', 'Winterden'],
             heroes: [
                 { name: 'Bram', leader: 'hats', fav: 'lead', skill: 'tactics' },
@@ -117,7 +121,11 @@
             name: 'Bugs', townKind: 'Mound', terrain: 1, rare: 'crystal', captain: 'shrooms',
             tiers: ['ant', 'queenbug', 'spider', 'goliath', 'ladybug'],
             dwellings: ['Ant Tunnels', 'Egg Chamber', 'Web Hollow', 'Goliath Burrow', 'Spotted Nest'],
-            special: { name: 'Brood Pit', text: 'Adds 4 Ants to the weekly growth.', grow: { ant: 4 } },
+            paths: [['ant', 'queenbug', 'spider', 'goliath'], ['spider', 'ladybug']],
+            bestNeeds: [], // the best home needs nothing but the one before it
+            // homes that do not follow the usual price list
+            costs: { spider: { gold: 3000, wood: 5, ore: 5 }, goliath: { gold: 6000, mercury: 10 }, ladybug: { gold: 6000, crystal: 10 } },
+            special: { name: 'Brood Pit', text: 'Adds 6 Ants to the weekly growth.', grow: { ant: 6 }, cost: { gold: 1500, wood: 5, ore: 5 } },
             towns: ['Skitterdeep', 'Molt', 'Chitin Hollow', 'Underleaf'],
             heroes: [
                 { name: 'Zzik', leader: 'shrooms', fav: 'lead', skill: 'tactics' },
@@ -176,7 +184,7 @@
         tavern: { name: 'Tavern', text: 'Hire new heroes here.', cost: { gold: 500, wood: 5 }, req: [] },
         market: { name: 'Marketplace', text: 'Trade one resource for another. More markets give better rates.', cost: { gold: 500, wood: 5 }, req: [] },
         silo: { name: 'Storehouse', text: 'Produces 1 wood, 1 ore and 1 of the town\'s rare resource each day.', cost: { gold: 4000, ore: 5 }, req: ['market'] },
-        fort: { name: 'Palisade', text: 'Walls on the board when the town is attacked. Needed for the best dwellings.', cost: { gold: 3000, wood: 10, ore: 10 }, req: [] },
+        fort: { name: 'Palisade', text: 'Walls on the board when the town is attacked. Needed for the best dwelling in most towns.', cost: { gold: 3000, wood: 10, ore: 10 }, req: [] },
         citadel: { name: 'Ramparts', text: 'Longer walls and 50% more creature growth.', cost: { gold: 2500, ore: 5 }, req: ['fort'], replaces: 'fort' },
         castle: { name: 'Great Walls', text: 'The full wall and double creature growth.', cost: { gold: 5000, wood: 10, ore: 10 }, req: ['citadel'], replaces: 'citadel' },
         mage1: { name: 'Spell Tower 1', text: 'Visiting heroes learn level 1 spells and rest to refill mana.', cost: { gold: 2000, wood: 5, ore: 5 }, req: [] },

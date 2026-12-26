@@ -71,7 +71,7 @@
             <p><b>Towns.</b> One building per day. Creatures arrive every seventh day. Hire more heroes in the tavern.</p>
             <p><b>Battles.</b> Your hero is the piece, or the two pieces, with a crown. Beat the enemy hero or destroy the whole army to win. There is no check warning rule, only a red square when you are in danger. Neutral creatures have no leader and run when two thirds are lost.</p>
             <p><b>Heroes.</b> ${['king', 'hats', 'shrooms', 'twokings', 'twocrystals'].map(l => `<b>${D.LEADERS[l].name}:</b> ${D.LEADERS[l].text}`).join(' ')} Promoters and Cyborgs can also be led by just one of their two pieces, who then starts with better properties.</p>
-            <p><b>Army.</b> Each creature is one piece and takes Leadership points: the same as its value in the normal game, so a Pawn 1, a Queen 9. Hover any creature to see its points. Only frontline pieces start in front: ${Object.values(D.CREATURES).filter(c => c.front).map(c => c.plural).join(', ')}. Everyone else starts in the back row next to the hero, and those who do not fit wait in reserve. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
+            <p><b>Army.</b> Each creature is one piece and takes Leadership points: the same as its value in the normal game, so a Pawn 1, a Queen 9. Hover any creature to see its points. Only frontline pieces start in front: ${Object.values(D.CREATURES).filter(c => c.front).map(c => c.plural).join(', ')}. Everyone else starts in the back row next to the hero, and those who do not fit wait in reserve. Spiders, Goliath Bugs and Ladybugs only follow a hero with Shrooms. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
             <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 70 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Each level brings 4 Leadership, a point of one of the others, and a skill to pick. The Tactics skill lets frontline pieces start one row further ahead and, at higher ranks, free moves without captures before the battle starts.</p>
             <p class="dim">Keys: E ends the turn, N picks the next hero, T opens your town, H opens the hero, B opens the spells, arrow keys move the view.</p>`, [['ok', 'Close']], { cls: 'wide' });
     }
@@ -588,10 +588,10 @@
     const skillPick = (h, id) => { const n = C.skillRank(h, id); return `<button class="pick" data-close="${id}"><span class="glyph">${A.skillIcon(id)}</span><span><b>${D.SKILL_RANKS[n]} ${D.SKILLS[id].name}</b><span>${D.SKILLS[id].text[n]}</span></span></button>`; };
 
     const leadText = h => `${h.name} leads ${C.armyPoints(h.army)} of ${C.leadMax(h)} Leadership points.${C.leadRoom(h) < 0 ? ' That is too many, so the hero moves at half speed.' : ''}`;
-    const useless = cid => `<p class="bad">Needs ${D.CREATURES[cid].needs === 'PlagueDoctor' ? 'a hero with a Plague Doctor' : D.CREATURES[cid].needs === 'NorthernKing' ? 'a hero with a Northern King' : 'a Promoters hero'} to move.</p>`;
+    const useless = cid => D.CREATURES[cid].only ? '<p class="bad">Only a hero with Shrooms can lead them.</p>' : `<p class="bad">Needs ${D.CREATURES[cid].needs === 'PlagueDoctor' ? 'a hero with a Plague Doctor' : D.CREATURES[cid].needs === 'NorthernKing' ? 'a hero with a Northern King' : 'a Promoters hero'} to move.</p>`;
     async function dwelling(h, o) {
         const c = D.CREATURES[o.cid], max = C.affordable(me, o.cid, Math.min(o.stock, C.roomFor(h, o.cid)));
-        const n = await dialog(`<h2>${c.name} dwelling</h2><p class="dim">${leadText(h)}</p>${recruitRow(o.cid, o.stock, max, 'x', C.canUse(o.cid, h.leader) ? '' : useless(o.cid))}<div class="row end"><button class="btn alt" data-close="0">Leave</button></div>`, {}).done;
+        const n = await dialog(`<h2>${c.name} dwelling</h2><p class="dim">${leadText(h)}</p>${recruitRow(o.cid, o.stock, max, 'x', C.canUse(o.cid, h.leader) && C.mayLead(o.cid, h.leader) ? '' : useless(o.cid))}<div class="row end"><button class="btn alt" data-close="0">Leave</button></div>`, {}).done;
         const k = parseInt(n, 10);
         if (k > 0) { if (C.buyDwelling(G, h, o, k)) sound('gain'); else toast('There is no room in the army.'); }
         update();
@@ -618,6 +618,7 @@
         // may `n` of a creature join that side, with `out` leaving in exchange?
         const fits = (side, cid, n, out) => {
             const h = leads(side);
+            if (h && !C.mayLead(cid, h.leader)) { toast(`Only a hero with Shrooms can lead ${D.CREATURES[cid].plural}.`); return false; }
             if (!h || C.howMany(cid, C.leadRoom(h) + (out ? C.pointsOf(out.cid, out.n) : 0)) >= n) return true;
             toast(`${esc(h.name)} has ${Math.max(0, C.leadRoom(h))} Leadership points left. ${n > 1 ? 'They need' : 'It needs'} ${C.pointsOf(cid, n)}.`);
             return false;
@@ -760,7 +761,7 @@
     }
     function buildScreen(t) {
         const d = dialog('', { cls: 'wide' });
-        const groups = [['hall2', 'hall3', 'hall4', 'tavern', 'market', 'silo'], ['fort', 'citadel', 'castle', 'mage1', 'mage2', 'mage3'], [...C.homePaths(t).flat(), 'special']];
+        const groups = [['hall2', 'hall3', 'hall4', 'tavern', 'market', 'silo'], ['fort', 'citadel', 'castle', 'mage1', 'mage2', 'mage3'], [...C.homePaths(t), 'special']];
         function draw() {
             const names = r => r.map(x => C.buildingInfo(t, x).name).join(', ');
             const card = id => {
@@ -778,7 +779,7 @@
         const d = dialog('', { cls: 'wide' });
         const tiers = D.FACTIONS[t.faction].tiers;
         function draw() {
-            const rows = tiers.map((cid, i) => (C.hasBuilding(t, 'dwell' + (i + 1)) ? recruitRow(cid, t.stock[i], C.affordable(me, cid, t.stock[i]), i, `<p>+${C.weeklyGrowth(t, i)} every week</p>${v && !C.canUse(cid, v.leader) ? useless(cid) : ''}`) : '')).join('');
+            const rows = tiers.map((cid, i) => (C.hasBuilding(t, 'dwell' + (i + 1)) ? recruitRow(cid, t.stock[i], C.affordable(me, cid, t.stock[i]), i, `<p>+${C.weeklyGrowth(t, i)} every week</p>${v && !(C.canUse(cid, v.leader) && C.mayLead(cid, v.leader)) ? useless(cid) : ''}`) : '')).join('');
             d.el.innerHTML = `<div class="row apart"><h2>Recruit</h2>${U.costHtml(me.res)}</div><p class="dim">${v ? `${esc(leadText(v))} Anyone beyond that joins the garrison.` : 'They join the garrison.'} ${7 - C.dayOfWeek(G) + 1} days until new creatures arrive.</p>${rows}<div class="row end"><button class="btn alt" data-max>Hire the best I can afford</button><button class="btn" data-close="ok">Back</button></div>`;
         }
         const hire = (i, n) => { const k = v ? C.recruit(G, t, i, n, v) : 0; return k + (k < n ? C.recruit(G, t, i, n - k) : 0); };

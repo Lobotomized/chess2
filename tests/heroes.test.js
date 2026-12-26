@@ -127,10 +127,52 @@ describe('adventure rules', () => {
             'Riding School': [], 'Rook Tower': ['Riding School'], 'Royal Stables': ['Riding School'],
         });
         // the other races still build theirs one after the other
-        for (const faction of ['medieval', 'bugs', 'promoters', 'cyborgs']) {
+        for (const faction of ['promoters', 'cyborgs']) {
             const ids = C.homes({ faction });
             ids.forEach((id, i) => expect(C.buildingInfo({ faction }, id).req).toEqual(i === 0 ? [] : i === ids.length - 1 ? [ids[i - 1], 'fort', 'mage1'] : [ids[i - 1]]));
         }
+    });
+    test('Medieval builds its homes along two paths from the Haunted Well', () => {
+        const t = { faction: 'medieval', built: [] };
+        const req = Object.fromEntries(['dwell1', 'dwell2', 'dwell3', 'dwell4', 'dwell5', 'special'].map(id => [C.buildingInfo(t, id).name, C.buildingInfo(t, id).req.map(r => C.buildingInfo(t, r).name)]));
+        expect(req).toEqual({
+            'Haunted Well': [], 'Pig Sty': ['Haunted Well'], 'Unicorn Glade': ['Pig Sty', 'Spell Tower 1'],
+            'Circus Tent': ['Haunted Well'], 'Crusader Tomb': ['Circus Tent'], 'Moon Pool': ['Spell Tower 1'],
+        });
+    });
+    test('Bugs: Goliath Burrow and Spotted Nest both follow Web Hollow, at their own prices', () => {
+        const G = game({ faction: 'bugs' }), t = C.townsOf(G, 0)[0];
+        const info = id => { const b = C.buildingInfo(t, id); return [b.name, b.cost, b.req.map(r => C.buildingInfo(t, r).name)]; };
+        expect(['dwell3', 'dwell4', 'dwell5', 'special'].map(info)).toEqual([
+            ['Web Hollow', { gold: 3000, wood: 5, ore: 5 }, ['Egg Chamber']],
+            ['Goliath Burrow', { gold: 6000, mercury: 10 }, ['Web Hollow']],
+            ['Spotted Nest', { gold: 6000, crystal: 10 }, ['Web Hollow']],
+            ['Brood Pit', { gold: 1500, wood: 5, ore: 5 }, ['Egg Chamber']],
+        ]);
+        expect(C.weeklyGrowth(t, 0)).toBe(12);
+        t.built.push('special');
+        expect(C.weeklyGrowth(t, 0)).toBe(18);
+    });
+    test('only a hero with Shrooms can lead Spiders, Goliath Bugs and Ladybugs', () => {
+        const G = game({ faction: 'bugs' }), t = C.townsOf(G, 0)[0], h = first(G);
+        for (const k in G.players[0].res) G.players[0].res[k] = 1e6;
+        t.built.push('dwell2', 'dwell3', 'dwell4', 'dwell5'); t.stock = [2, 2, 2, 2, 2];
+        h.army = [{ cid: 'ant', n: 1 }]; h.lead = 100;
+        const king = { leader: 'king', lead: 100, worn: [], army: [] };
+        for (const cid of ['spider', 'goliath', 'ladybug']) { expect(C.roomFor(king, cid)).toBe(0); expect(C.roomFor(h, cid)).toBeGreaterThan(0); }
+        for (const cid of ['ant', 'queenbug']) expect(C.roomFor(king, cid)).toBeGreaterThan(0);
+        expect(C.recruit(G, t, 2, 1, h)).toBe(1);
+        h.leader = 'king'; h.army = [{ cid: 'ant', n: 1 }];
+        expect(C.recruit(G, t, 2, 1, h)).toBe(0);
+        // into the garrison they may go, but the hero cannot pick them up there
+        expect(C.recruit(G, t, 2, 1)).toBe(1);
+        expect(C.recruit(G, t, 0, 1)).toBe(1);
+        C.fillArmy(h, t.garrison);
+        expect(C.stacks(h.army)).toEqual([{ cid: 'ant', n: 2 }]);
+        expect(C.stacks(t.garrison)).toEqual([{ cid: 'spider', n: 1 }]);
+        // nor do they fight under that hero when the town is attacked
+        expect(C.defenderArmy(G, { town: t.id, def: h.id }).map(a => a.cid)).toEqual(['ant']);
+        expect(C.defenderArmy(G, { town: t.id }).map(a => a.cid)).toEqual(['spider']);
     });
     test('the tavern offers one hero of your race and one of an enemy race, renewed every week', () => {
         const G = game({ opponents: 2, allAi: true }), p = G.players[0], race = i => G.heroes_off[p.tavern[i]].faction;

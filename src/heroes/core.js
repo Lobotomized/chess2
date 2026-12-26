@@ -69,6 +69,8 @@
         const icons = D.LEADERS[leader].icons;
         return need === 'promoter' ? icons.includes('PlagueDoctor') || icons.includes('NorthernKing') : icons.includes(need);
     }
+    // Some creatures only follow one kind of hero and never join another's army.
+    const mayLead = (cid, leader) => !D.CREATURES[cid].only || D.CREATURES[cid].only === leader;
     function armyValue(army) { return stacks(army).reduce((s, a) => s + a.n * D.CREATURES[a.cid].value, 0); }
     // Back row seats for pieces that are not frontline, next to the hero pieces.
     const backSeats = leader => 8 - (leader ? D.LEADERS[leader].slots.length : 0);
@@ -159,7 +161,7 @@
     const leadMax = h => stat(h, 'lead');
     const leadRoom = h => round2(leadMax(h) - armyPoints(h.army));
     // How many more of a creature the hero can lead.
-    const roomFor = (h, cid) => Math.max(0, howMany(cid, leadRoom(h)));
+    const roomFor = (h, cid) => (mayLead(cid, h.leader) ? Math.max(0, howMany(cid, leadRoom(h))) : 0);
     function sightOf(h) { return 5 + [0, 1, 2, 4][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
     function savedPieces(h) { return skillRank(h, 'medic') + sumArt(h, 'saved'); }
     function deployRows(h) { return h && skillRank(h, 'tactics') >= 1 ? 3 : 2; }
@@ -319,27 +321,27 @@
     // Every creature of a race has a home, called dwell1, dwell2 and so on.
     const homeTier = id => (id.startsWith('dwell') ? +id.slice(5) - 1 : -1);
     const homes = town => D.FACTIONS[town.faction].tiers.map((c, i) => 'dwell' + (i + 1));
-    // The same homes, grouped by the path they are built along.
-    const homePaths = town => pathsOf(D.FACTIONS[town.faction]).map(p => p.map(c => 'dwell' + (D.FACTIONS[town.faction].tiers.indexOf(c) + 1)));
+    // The same homes, in the order of the paths they are built along.
+    const homePaths = town => [...new Set(pathsOf(D.FACTIONS[town.faction]).flat())].map(c => 'dwell' + (D.FACTIONS[town.faction].tiers.indexOf(c) + 1));
     const pathsOf = f => f.paths || [f.tiers];
     function homeInfo(f, i) {
         const last = f.tiers.length - 1, c = D.CREATURES[f.tiers[i]];
-        const path = pathsOf(f).find(p => p.includes(f.tiers[i])), before = path[path.indexOf(f.tiers[i]) - 1];
+        const path = pathsOf(f).find(p => p.indexOf(f.tiers[i]) > 0), before = path && path[path.indexOf(f.tiers[i]) - 1];
         // races with fewer creatures skip steps on the price list, but the best home always costs the most
-        const price = D.DWELLINGS[i === 0 ? 0 : Math.round(1 + (i - 1) * (D.DWELLINGS.length - 2) / (last - 1))];
+        const price = (f.costs && f.costs[f.tiers[i]]) || D.DWELLINGS[i === 0 ? 0 : Math.round(1 + (i - 1) * (D.DWELLINGS.length - 2) / (last - 1))];
         return {
             name: f.dwellings[i], text: `Home of the ${c.name}. ${c.grow} can be recruited each week.`, cost: price,
-            req: before ? ['dwell' + (f.tiers.indexOf(before) + 1), ...(i === last ? ['fort', 'mage1'] : [])] : [],
+            req: before ? ['dwell' + (f.tiers.indexOf(before) + 1), ...(i === last ? f.bestNeeds || ['fort', 'mage1'] : [])] : [],
         };
     }
     function buildingInfo(town, id) {
         const f = D.FACTIONS[town.faction], home = homeTier(id);
         const b = home < 0 ? D.BUILDINGS[id] : homeInfo(f, home);
-        const cost = {};
-        for (const k in b.cost) cost[k === 'rare' ? f.rare : k] = (cost[k === 'rare' ? f.rare : k] || 0) + b.cost[k];
+        const cost = {}, list = (id === 'special' && f.special.cost) || b.cost;
+        for (const k in list) cost[k === 'rare' ? f.rare : k] = (cost[k === 'rare' ? f.rare : k] || 0) + list[k];
         let name = b.name, text = b.text;
         if (id === 'special') { name = f.special.name; text = f.special.text; }
-        return { id, name, text, cost, req: b.req, replaces: b.replaces };
+        return { id, name, text, cost, req: (id === 'special' && f.special.req) || b.req, replaces: b.replaces };
     }
     // A building counts as present when any later upgrade of it is built.
     function hasBuilding(town, id) {
@@ -713,6 +715,8 @@
         const out = [], town = ctx.town && G.towns[ctx.town];
         const src = ctx.monster ? [G.objects[ctx.monster].army] : ctx.vault ? [G.objects[ctx.vault].army]
             : [ctx.def && G.heroes[ctx.def].army, town && townGuard(town)].filter(Boolean);
+        // a hero in the town takes over from its captain, and some of the garrison may not follow
+        if (ctx.def && town) src[1] = src[1].filter(a => a && mayLead(a.cid, G.heroes[ctx.def].leader));
         for (const army of src) for (const a of stacks(army)) {
             const same = out.find(s => s.cid === a.cid);
             if (same) same.n += a.n; else out.push({ cid: a.cid, n: a.n });
@@ -857,7 +861,7 @@
         const m = G.objects[ctx.monster];
         const ratio = attackerPower(G, ctx) / Math.max(0.5, defenderPower(G, ctx));
         const dip = skillRank(G.heroes[ctx.att], 'diplomacy');
-        if (ratio >= 1.5 && dip && m.temper < 0.2 * dip + 0.05) return 'join';
+        if (ratio >= 1.5 && dip && stacks(m.army).some(a => mayLead(a.cid, G.heroes[ctx.att].leader)) && m.temper < 0.2 * dip + 0.05) return 'join';
         return ratio >= 4 && m.temper < 0.75 ? 'flee' : 'fight';
     }
     function joinArmy(G, ctx) {
@@ -1003,6 +1007,7 @@
         const reserve = dayOfWeek(G) > 5 ? 0 : 1500;
         for (let i = homes(t).length - 1; i >= 0; i--) {
             const cid = D.FACTIONS[t.faction].tiers[i];
+            if (!heroesOf(G, p.id).some(h => mayLead(cid, h.leader))) continue; // nobody to lead them
             const purse = { res: { ...p.res, gold: p.res.gold - reserve } };
             const n = affordable(purse, cid, t.stock[i]);
             if (n > 0) recruit(G, t, i, n);
@@ -1423,7 +1428,7 @@
     const api = {
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
-        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
+        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
         xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
