@@ -71,7 +71,7 @@
             <p><b>Towns.</b> One building per day. Creatures arrive every seventh day. Hire more heroes in the tavern.</p>
             <p><b>Battles.</b> Your hero is the piece, or the two pieces, with a crown. Beat the enemy hero or destroy the whole army to win. There is no check warning rule, only a red square when you are in danger. Neutral creatures have no leader and run when two thirds are lost.</p>
             <p><b>Heroes.</b> ${['king', 'hats', 'shrooms', 'twokings', 'twocrystals'].map(l => `<b>${D.LEADERS[l].name}:</b> ${D.LEADERS[l].text}`).join(' ')} Promoters and Cyborgs can also be led by just one of their two pieces, who then starts with better properties.</p>
-            <p><b>Army.</b> Each creature is one piece and takes Leadership points: a Pawn 1, a Queen 9. Hover any creature to see its points. Only frontline pieces start in front: ${Object.values(D.CREATURES).filter(c => c.front).map(c => c.plural).join(', ')}. Everyone else starts in the back row next to the hero, and those who do not fit wait in reserve. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
+            <p><b>Army.</b> Each creature is one piece and takes Leadership points: the same as its value in the normal game, so a Pawn 1, a Queen 9. Hover any creature to see its points. Only frontline pieces start in front: ${Object.values(D.CREATURES).filter(c => c.front).map(c => c.plural).join(', ')}. Everyone else starts in the back row next to the hero, and those who do not fit wait in reserve. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
             <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 70 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Each level brings 4 Leadership, a point of one of the others, and a skill to pick. The Tactics skill lets frontline pieces start one row further ahead and, at higher ranks, free moves without captures before the battle starts.</p>
             <p class="dim">Keys: E ends the turn, N picks the next hero, T opens your town, H opens the hero, B opens the spells, arrow keys move the view.</p>`, [['ok', 'Close']], { cls: 'wide' });
     }
@@ -618,8 +618,8 @@
         // may `n` of a creature join that side, with `out` leaving in exchange?
         const fits = (side, cid, n, out) => {
             const h = leads(side);
-            if (!h || C.leadRoom(h) + (out ? out.n * D.CREATURES[out.cid].pts : 0) >= n * D.CREATURES[cid].pts) return true;
-            toast(`${esc(h.name)} has ${Math.max(0, C.leadRoom(h))} Leadership points left. ${n > 1 ? 'They need' : 'It needs'} ${n * D.CREATURES[cid].pts}.`);
+            if (!h || C.howMany(cid, C.leadRoom(h) + (out ? C.pointsOf(out.cid, out.n) : 0)) >= n) return true;
+            toast(`${esc(h.name)} has ${Math.max(0, C.leadRoom(h))} Leadership points left. ${n > 1 ? 'They need' : 'It needs'} ${C.pointsOf(cid, n)}.`);
             return false;
         };
         return {

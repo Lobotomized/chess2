@@ -9,42 +9,43 @@
 
     // One creature = one chess piece on the battle board. `factory` is the
     // piece factory in /pieces, `icon` the picture in /static/lg.
-    // `pts` is how much Leadership one of them takes, `grow` how many arrive each
-    // week. Only pieces marked `front` may start a battle in front of the back row,
+    // `pts` is how much Leadership one of them takes: exactly the `value` its factory
+    // gives it in the normal game. `value` is what the computer and quick battles
+    // reckon with, `grow` how many arrive each week. Only pieces marked `front` may start a battle in front of the back row,
     // the same ones the normal game lines up there. `needs` names the hero piece without which it cannot move.
     const CREATURES = {
         pawn: { name: 'Pawn', plural: 'Pawns', factory: 'rpgPawnFactory', icon: 'Pawn', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 60 }, text: 'Steps forward, two squares on its first move, and captures diagonally. Becomes a Queen for the rest of the battle on the last row.' },
-        knight: { name: 'Knight', plural: 'Knights', factory: 'knightFactory', icon: 'Knight', value: 2.5, pts: 3, grow: 3, cost: { gold: 250 }, text: 'Moves in an L and jumps over anything, walls included.' },
+        knight: { name: 'Knight', plural: 'Knights', factory: 'knightFactory', icon: 'Knight', value: 2.5, pts: 2.5, grow: 3, cost: { gold: 250 }, text: 'Moves in an L and jumps over anything, walls included.' },
         bishop: { name: 'Bishop', plural: 'Bishops', factory: 'bishopFactory', icon: 'Bishop', value: 3, pts: 3, grow: 3, cost: { gold: 320 }, text: 'Slides any distance diagonally.' },
         rook: { name: 'Rook', plural: 'Rooks', factory: 'rookFactory', icon: 'Rook', value: 5, pts: 5, grow: 2, cost: { gold: 600 }, text: 'Slides any distance in straight lines.' },
         queen: { name: 'Queen', plural: 'Queens', factory: 'queenFactory', icon: 'Queen', value: 9, pts: 9, grow: 1, cost: { gold: 1500, gems: 1 }, text: 'Slides any distance in every direction.' },
 
-        ghost: { name: 'Ghost', plural: 'Ghosts', factory: 'ghostFactory', icon: 'Ghost', value: 0.6, pts: 1, grow: 6, front: true, cost: { gold: 45 }, text: 'Floats and captures one or two squares ahead, straight through anything in the way.' },
-        pig: { name: 'Pig', plural: 'Pigs', factory: 'pigFactory', icon: 'Pig', value: 1.7, pts: 2, grow: 4, cost: { gold: 140 }, text: 'Charges straight ahead as far as it likes. It cannot turn around.' },
+        ghost: { name: 'Ghost', plural: 'Ghosts', factory: 'ghostFactory', icon: 'Ghost', value: 0.6, pts: 0.6, grow: 6, front: true, cost: { gold: 45 }, text: 'Floats and captures one or two squares ahead, straight through anything in the way.' },
+        pig: { name: 'Pig', plural: 'Pigs', factory: 'pigFactory', icon: 'Pig', value: 1.7, pts: 1.66, grow: 4, cost: { gold: 140 }, text: 'Charges straight ahead as far as it likes. It cannot turn around.' },
         clown: { name: 'Joker', plural: 'Jokers', factory: 'clownRpgFactory', icon: 'Clown', value: 2, pts: 2, grow: 4, cost: { gold: 200 }, text: 'Moves like a queen but cannot capture. It can swap places with any friendly piece, the Hats included, but not with a king.' },
-        ricar: { name: 'Crusader', plural: 'Crusaders', factory: 'ricarFactory', icon: 'Ricar', value: 3, pts: 3, grow: 3, cost: { gold: 330 }, text: 'Leaps exactly two squares in any direction. When it falls, a Ghost rises behind it.' },
+        ricar: { name: 'Crusader', plural: 'Crusaders', factory: 'ricarFactory', icon: 'Ricar', value: 3, pts: 2.5, grow: 3, cost: { gold: 330 }, text: 'Leaps exactly two squares in any direction. When it falls, a Ghost rises behind it.' },
         horse: { name: 'Unicorn', plural: 'Unicorns', factory: 'horseFactory', icon: 'Horse', value: 6, pts: 6, grow: 2, cost: { gold: 750, sulfur: 1 }, text: 'Moves like a queen, up to three squares.' },
 
-        ant: { name: 'Ant', plural: 'Ants', factory: 'antFactory', icon: 'Ant', value: 0.6, pts: 1, grow: 6, front: true, cost: { gold: 40 }, text: 'Marches and captures up to two squares straight ahead. Becomes a Queen Bug on the last row.' },
-        queenbug: { name: 'Queen Bug', plural: 'Queen Bugs', factory: 'queenbugFactory', icon: 'QueenBug', value: 2.5, pts: 3, grow: 3, front: true, cost: { gold: 230 }, text: 'Never moves. Instead she lays an Ant on a free square next to her. Those Ants last until the battle ends.' },
+        ant: { name: 'Ant', plural: 'Ants', factory: 'antFactory', icon: 'Ant', value: 0.6, pts: 0.6, grow: 6, front: true, cost: { gold: 40 }, text: 'Marches and captures up to two squares straight ahead. Becomes a Queen Bug on the last row.' },
+        queenbug: { name: 'Queen Bug', plural: 'Queen Bugs', factory: 'queenbugFactory', icon: 'QueenBug', value: 2.5, pts: 2.5, grow: 3, front: true, cost: { gold: 230 }, text: 'Never moves. Instead she lays an Ant on a free square next to her. Those Ants last until the battle ends.' },
         spider: { name: 'Spider', plural: 'Spiders', factory: 'spiderFactory', icon: 'Spider', value: 5, pts: 5, grow: 2, cost: { gold: 560 }, text: 'Moves like a king and a knight together. If one of your Shrooms falls it only steps like a king.' },
-        goliath: { name: 'Goliath Bug', plural: 'Goliath Bugs', factory: 'goliathbugFactory', icon: 'GoliathBug', value: 7.5, pts: 8, grow: 1, cost: { gold: 950 }, text: 'Moves like a rook and a king together. If one of your Shrooms falls it only steps like a king.' },
-        ladybug: { name: 'Ladybug', plural: 'Ladybugs', factory: 'ladybugFactory', icon: 'LadyBug', value: 7.5, pts: 8, grow: 1, cost: { gold: 1100, crystal: 1 }, text: 'Crawls one straight step, then fans out diagonally from there if the way is clear. If one of your Shrooms falls it only steps like a king.' },
+        goliath: { name: 'Goliath Bug', plural: 'Goliath Bugs', factory: 'goliathbugFactory', icon: 'GoliathBug', value: 7.5, pts: 7.5, grow: 1, cost: { gold: 950 }, text: 'Moves like a rook and a king together. If one of your Shrooms falls it only steps like a king.' },
+        ladybug: { name: 'Ladybug', plural: 'Ladybugs', factory: 'ladybugFactory', icon: 'LadyBug', value: 7.5, pts: 7.5, grow: 1, cost: { gold: 1100, crystal: 1 }, text: 'Crawls one straight step, then fans out diagonally from there if the way is clear. If one of your Shrooms falls it only steps like a king.' },
 
         swordsman: { name: 'Swordsman', plural: 'Swordsmen', factory: 'swordsMen', icon: 'Swordsmen', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 70 }, text: 'Steps and captures on the three squares in front of it.' },
         pikeman: { name: 'Pikeman', plural: 'Pikemen', factory: 'pikeman', icon: 'Pikeman', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 80 }, text: 'Walks forward or sideways without capturing. Strikes the three squares two rows ahead.' },
-        shield: { name: 'Shieldmaiden', plural: 'Shieldmaidens', factory: 'shield', icon: 'Shield', value: 2.5, pts: 3, grow: 3, cost: { gold: 260 }, text: 'Slides sideways any distance and steps one square forward or back.' },
-        fencer: { name: 'Fencer', plural: 'Fencers', factory: 'fencer', icon: 'Fencer', value: 2, pts: 2, grow: 3, needs: 'NorthernKing', cost: { gold: 300 }, text: 'Frozen until its Northern King advances. For every row the king has gained, it leaps one square further along the diagonals.' },
-        gargoyle: { name: 'Gargoyle', plural: 'Gargoyles', factory: 'gargoyleFactory', icon: 'Gargoyle', value: 3, pts: 3, grow: 2, needs: 'PlagueDoctor', cost: { gold: 420 }, text: 'Stone until its Plague Doctor advances. For every row the doctor has gained, it leaps one square further in straight lines.' },
-        sleeper: { name: 'Sleeping Dragon', plural: 'Sleeping Dragons', factory: 'sleepingDragon', icon: 'SleepingDragon', value: 4.5, pts: 4, grow: 2, needs: 'promoter', cost: { gold: 800, sulfur: 1 }, text: 'Asleep until your kings reach the middle of the board, both of them if there are two. Then it moves like a rook and a knight together.' },
+        shield: { name: 'Shieldmaiden', plural: 'Shieldmaidens', factory: 'shield', icon: 'Shield', value: 2.5, pts: 2.5, grow: 3, cost: { gold: 260 }, text: 'Slides sideways any distance and steps one square forward or back.' },
+        fencer: { name: 'Fencer', plural: 'Fencers', factory: 'fencer', icon: 'Fencer', value: 2, pts: 1, grow: 3, needs: 'NorthernKing', cost: { gold: 300 }, text: 'Frozen until its Northern King advances. For every row the king has gained, it leaps one square further along the diagonals.' },
+        gargoyle: { name: 'Gargoyle', plural: 'Gargoyles', factory: 'gargoyleFactory', icon: 'Gargoyle', value: 3, pts: 2.5, grow: 2, needs: 'PlagueDoctor', cost: { gold: 420 }, text: 'Stone until its Plague Doctor advances. For every row the doctor has gained, it leaps one square further in straight lines.' },
+        sleeper: { name: 'Sleeping Dragon', plural: 'Sleeping Dragons', factory: 'sleepingDragon', icon: 'SleepingDragon', value: 4.5, pts: 1, grow: 2, needs: 'promoter', cost: { gold: 800, sulfur: 1 }, text: 'Asleep until your kings reach the middle of the board, both of them if there are two. Then it moves like a rook and a knight together.' },
 
-        cyborg: { name: 'Cyborg', plural: 'Cyborgs', factory: 'cyborgFactory', icon: 'Cyborg', value: 1.2, pts: 1, grow: 6, front: true, cost: { gold: 90 }, text: 'Jumps two squares ahead and can swap with a friendly neighbour. Becomes a Juggernaut on the last row.' },
+        cyborg: { name: 'Cyborg', plural: 'Cyborgs', factory: 'cyborgFactory', icon: 'Cyborg', value: 1.2, pts: 1.2, grow: 6, front: true, cost: { gold: 90 }, text: 'Jumps two squares ahead and can swap with a friendly neighbour. Becomes a Juggernaut on the last row.' },
         bootvessel: { name: 'Bootvessel', plural: 'Bootvessels', factory: 'bootvesselFactory', icon: 'Bootvessel', value: 2, pts: 2, grow: 4, cost: { gold: 200 }, text: 'Slides diagonally but lands only on every second square. Can swap with a friendly neighbour.' },
-        executor: { name: 'Executor', plural: 'Executors', factory: 'executorFactory', icon: 'Executor', value: 3, pts: 3, grow: 4, cost: { gold: 340 }, text: 'Slides in straight lines but lands only on every second square. Can swap with a friendly neighbour.' },
-        juggernaut: { name: 'Juggernaut', plural: 'Juggernauts', factory: 'juggernautFactory', icon: 'Juggernaut', value: 9, pts: 9, grow: 1, cost: { gold: 1500, mercury: 1 }, text: 'Rolls up to three single steps in one move, turning as it goes.' },
+        executor: { name: 'Executor', plural: 'Executors', factory: 'executorFactory', icon: 'Executor', value: 3, pts: 2.5, grow: 4, cost: { gold: 340 }, text: 'Slides in straight lines but lands only on every second square. Can swap with a friendly neighbour.' },
+        juggernaut: { name: 'Juggernaut', plural: 'Juggernauts', factory: 'juggernautFactory', icon: 'Juggernaut', value: 9, pts: 10, grow: 1, cost: { gold: 1500, mercury: 1 }, text: 'Rolls up to three single steps in one move, turning as it goes.' },
 
         // no town breeds these; they roam the wilderness
-        scarycat: { name: 'Scary Cat', plural: 'Scary Cats', factory: 'scarycatFactory', icon: 'ScaryCat', value: 5, pts: 5, grow: 2, cost: { gold: 600 }, text: 'A stray that moves like a queen, up to two squares.' },
+        scarycat: { name: 'Scary Cat', plural: 'Scary Cats', factory: 'scarycatFactory', icon: 'ScaryCat', value: 5, pts: 6, grow: 2, cost: { gold: 600 }, text: 'A stray that moves like a queen, up to two squares.' },
     };
 
     // The pieces a hero is on the board. `slots` are the back-row columns they

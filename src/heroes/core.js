@@ -56,8 +56,12 @@
     // ---- Armies: arrays of {cid, n} or null, up to 7 slots ----
     const stacks = army => army.filter(Boolean);
     const armyCount = army => stacks(army).reduce((s, a) => s + a.n, 0);
-    // Leadership points: a Pawn takes 1, a Queen 9.
-    const armyPoints = army => stacks(army).reduce((s, a) => s + a.n * D.CREATURES[a.cid].pts, 0);
+    // Leadership points: a Pawn takes 1, a Queen 9, a Ghost 0.6. Sums are rounded
+    // to hundredths, so that fractions add up exactly.
+    const round2 = n => Math.round(n * 100) / 100;
+    const pointsOf = (cid, n) => round2(n * D.CREATURES[cid].pts);
+    const howMany = (cid, points) => Math.floor(round2(points) / D.CREATURES[cid].pts + 1e-9);
+    const armyPoints = army => round2(stacks(army).reduce((s, a) => s + pointsOf(a.cid, a.n), 0));
     // Promoters' pieces that need a certain king are dead weight without it.
     function canUse(cid, leader) {
         const need = D.CREATURES[cid].needs;
@@ -97,10 +101,10 @@
         const take = (front, limit, points) => {
             for (const a of order) {
                 if (isFront(a.cid) !== front) continue;
-                const n = Math.min(a.n, roomFor(h, a.cid), limit, Math.floor(points / D.CREATURES[a.cid].pts));
+                const n = Math.min(a.n, roomFor(h, a.cid), limit, howMany(a.cid, points));
                 if (n < 1 || !addToArmy(h.army, a.cid, n)) continue;
                 removeFromArmy(from, a.cid, n); // empties `a` as well
-                limit -= n; points -= n * D.CREATURES[a.cid].pts;
+                limit -= n; points -= pointsOf(a.cid, n);
             }
         };
         // some frontline first, then the back row, a full front row, and reserves last
@@ -153,9 +157,9 @@
         return leadRoom(h) < 0 ? Math.round(full / 2) : full; // an army nobody can lead drags its feet
     }
     const leadMax = h => stat(h, 'lead');
-    const leadRoom = h => leadMax(h) - armyPoints(h.army);
+    const leadRoom = h => round2(leadMax(h) - armyPoints(h.army));
     // How many more of a creature the hero can lead.
-    const roomFor = (h, cid) => Math.max(0, Math.floor(leadRoom(h) / D.CREATURES[cid].pts));
+    const roomFor = (h, cid) => Math.max(0, howMany(cid, leadRoom(h)));
     function sightOf(h) { return 5 + [0, 1, 2, 4][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
     function savedPieces(h) { return skillRank(h, 'medic') + sumArt(h, 'saved'); }
     function deployRows(h) { return h && skillRank(h, 'tactics') >= 1 ? 3 : 2; }
@@ -1415,7 +1419,7 @@
     const api = {
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
-        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, canUse, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
+        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
         xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,

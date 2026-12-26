@@ -79,6 +79,16 @@ describe('adventure rules', () => {
         h.army = [{ cid: 'queen', n: 20 }];
         expect(C.moveMax(h)).toBeLessThan(move);
     });
+    test('a piece takes as much Leadership as its value in the normal game', () => {
+        const factories = Object.assign({}, ...['classic', 'medieval', 'bugs', 'animals', 'machines', 'cats', 'misc', 'rpg'].map(f => require('../pieces/' + f)));
+        for (const c of Object.values(D.CREATURES)) expect([c.name, c.pts]).toEqual([c.name, factories[c.factory]('white', 4, 6).value]);
+        // fractions add up: ten Ghosts are exactly 6 points
+        const h = { army: [{ cid: 'ghost', n: 7 }], lead: 6, worn: [] };
+        expect(C.armyPoints(h.army)).toBe(4.2);
+        expect(C.roomFor(h, 'ghost')).toBe(3);
+        h.army[0].n = 10;
+        expect(C.leadRoom(h)).toBe(0);
+    });
     test('Leadership limits the army: a Queen takes 9 points and a Pawn 1', () => {
         const G = game(), h = first(G), t = C.townsOf(G, 0)[0], p = G.players[0];
         p.res.gold = 1e6; p.res.gems = 100;
