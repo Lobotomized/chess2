@@ -63,14 +63,26 @@ describe('adventure rules', () => {
         expect(C.hallIncome(t)).toBe(1000);
         expect(C.hasBuilding(t, 'hall1')).toBe(true); // upgraded, so still counts
     });
-    test('heroes have four properties, and a level adds Leadership and one other', () => {
+    test('heroes have four properties, and a level adds 1 to one of them, or 4 Leadership', () => {
         expect(Object.keys(D.STAT_NAMES)).toEqual(['pow', 'know', 'lead', 'log']);
-        const G = game(), h = first(G), lead = h.lead, rest = h.pow + h.know + h.log;
-        C.gainXp(G, h, 1000);
-        expect(h.level).toBe(2);
-        expect(h.lead).toBe(lead + D.STAT_STEP.lead);
-        expect(h.pow + h.know + h.log).toBe(rest + 1);
+        const keys = Object.keys(D.STAT_NAMES), seen = new Set();
+        for (let seed = 1; seed <= 40; seed++) {
+            const G = game({ seed }), h = first(G), was = keys.map(k => h[k]);
+            const [up] = C.gainXp(G, h, 1000);
+            expect(h.level).toBe(2);
+            expect(keys.map((k, i) => h[k] - was[i])).toEqual(keys.map(k => (k !== up.stat ? 0 : k === 'lead' ? 4 : 1)));
+            seen.add(up.stat);
+        }
+        expect(seen.size).toBe(4);
         for (const id of Object.keys(D.ARTIFACTS)) expect(D.artifactText(id)).toMatch(/\d/);
+    });
+    test('artifacts are worth 1, 3 or 7 steps of a property by tier', () => {
+        const step = { ...D.STAT_STEP, sight: 3 }, other = ['purse', 'bandage', 'hourglass'];
+        for (const [id, a] of Object.entries(D.ARTIFACTS)) {
+            if (other.includes(id)) continue;
+            const { name, slot, tier, ...gives } = a;
+            expect([name, Object.keys(gives).reduce((n, k) => n + gives[k] / step[k], 0)]).toEqual([name, { 1: 1, 2: 3, 3: 7 }[tier]]);
+        }
     });
     test('Logistics moves a hero further, and too large an army slows one down', () => {
         const G = game(), h = first(G), move = C.moveMax(h);
@@ -298,30 +310,39 @@ describe('adventure rules', () => {
 });
 
 describe('battle board', () => {
-    test('armies are deployed on their home rows, the rest waits in reserve', () => {
-        const B = R.create(side([{ cid: 'pawn', n: 20 }, { cid: 'queen', n: 1 }], { human: true }), side([{ cid: 'ant', n: 4 }]));
-        expect(R.mine(B, 'white')).toHaveLength(16);
-        expect(B.sides.white.reserves).toHaveLength(6);
-        expect(R.mine(B, 'white').every(p => p.y >= 6)).toBe(true);
-        const spots = B.state.pieces.map(p => p.x + ',' + p.y);
-        expect(new Set(spots).size).toBe(spots.length);
+    test('the whole army starts on the board, on two rows or three', () => {
+        const rows = (army, o) => {
+            const B = R.create(side(army, { human: true, ...o }), side([{ cid: 'ant', n: 4 }]));
+            const spots = B.state.pieces.map(p => p.x + ',' + p.y);
+            expect(new Set(spots).size).toBe(spots.length);
+            return [[7, 6, 5, 4].map(y => R.mine(B, 'white').filter(p => p.y === y).length), B.sides.white.waiting.length];
+        };
+        expect(rows([{ cid: 'pawn', n: 14 }, { cid: 'queen', n: 1 }])).toEqual([[8, 8, 0, 0], 0]);
+        expect(rows([{ cid: 'pawn', n: 20 }, { cid: 'queen', n: 1 }])).toEqual([[8, 8, 6, 0], 0]);
+        expect(rows([{ cid: 'knight', n: 12 }], { led: false })).toEqual([[8, 4, 0, 0], 0]);
+        expect(rows([{ cid: 'knight', n: 12 }, { cid: 'pawn', n: 6 }])).toEqual([[8, 5, 6, 0], 0]);
+        expect(rows([{ cid: 'knight', n: 12 }, { cid: 'pawn', n: 6 }], { hero: lord({ skills: { tactics: 3 } }) })).toEqual([[8, 5, 6, 0], 0]);
+        // only more than three rows leave anybody out, the weakest first
+        expect(rows([{ cid: 'pawn', n: 30 }, { cid: 'queen', n: 1 }])).toEqual([[8, 8, 8, 0], 8]);
     });
-    describe('only frontline pieces start in front of the back row', () => {
+    describe('only frontline pieces start in front of the others', () => {
         const front = p => p.cid !== 'hero' && !!D.CREATURES[p.cid].front;
         test('in every automatic setup, with a hero or without', () => {
             expect(Object.keys(D.CREATURES).filter(c => D.CREATURES[c].front).sort()).toEqual(['ant', 'cyborg', 'ghost', 'pawn', 'pikeman', 'queenbug', 'swordsman']);
             for (const f of Object.values(D.FACTIONS)) for (const n of [1, 3, 9]) {
                 const army = f.tiers.map(cid => ({ cid, n }));
                 const B = R.create(side(army, { human: true, leader: f.captain }), side(army, { led: false }));
-                for (const p of B.state.pieces) if (p.y !== (p.color === 'white' ? 7 : 0)) expect([p.cid, front(p)]).toEqual([p.cid, true]);
-                for (const c of ['white', 'black']) expect(R.mine(B, c).filter(p => p.cid !== 'hero').length + B.sides[c].reserves.length).toBe(n * f.tiers.length);
+                for (const p of B.state.pieces) {
+                    if (!front(p)) expect(R.homeRows(B, p.color, p.cid === 'hero' ? 1 : B.sides[p.color].backRows)).toContain(p.y);
+                }
+                for (const c of ['white', 'black']) expect(R.mine(B, c).filter(p => p.cid !== 'hero').length + B.sides[c].waiting.length).toBe(n * f.tiers.length);
             }
         });
         test('Ants stand in front of the Shrooms whenever there are any', () => {
             const before = (army, color) => {
                 const B = R.create(side(army, { human: color === 'white', leader: 'shrooms' }), side([{ cid: 'pawn', n: 3 }], { human: color !== 'white' }));
                 const total = army.reduce((n, a) => n + a.n, 0);
-                expect(R.mine(B, color).length - 2 + B.sides[color].reserves.length).toBe(total);
+                expect(R.mine(B, color).length - 2 + B.sides[color].waiting.length).toBe(total);
                 expect(new Set(B.state.pieces.map(p => p.x + ',' + p.y)).size).toBe(B.state.pieces.length);
                 return R.heroPieces(B, color).map(k => (R.at(B, k.x, color === 'white' ? 6 : 1) || {}).cid);
             };
@@ -333,33 +354,70 @@ describe('battle board', () => {
                 expect(before([{ cid: 'spider', n: 3 }], color)).toEqual([undefined, undefined]);
             }
         });
-        test('when the player arranges, swaps or calls up pieces, also with Tactics', () => {
-            const B = R.create(side([{ cid: 'pawn', n: 2 }, { cid: 'rook', n: 9 }], { human: true, hero: lord({ skills: { tactics: 1 } }) }), side([{ cid: 'pawn', n: 3 }]));
+        test('when the player arranges or swaps pieces, also with Tactics', () => {
+            const B = R.create(side([{ cid: 'pawn', n: 2 }, { cid: 'rook', n: 5 }], { human: true, hero: lord({ skills: { tactics: 1 } }) }), side([{ cid: 'pawn', n: 3 }]));
             const rook = R.mine(B, 'white').find(p => p.cid === 'rook'), pawn = R.mine(B, 'white').find(p => p.cid === 'pawn'), king = R.heroPieces(B, 'white')[0];
-            expect(B.sides.white.reserves).toEqual(['rook', 'rook']);
             for (const p of [rook, king]) for (const y of [5, 6]) expect(R.deployMove(B, 'white', p, { x: 0, y })).toBe(false);
             expect(R.deployMove(B, 'white', pawn, { x: rook.x, y: rook.y })).toBe(false); // would push the rook forward
-            expect(R.deployReserve(B, 'white', 'rook', { x: 0, y: 6 })).toBe(false);
             expect(R.deployMove(B, 'white', pawn, { x: 0, y: 5 })).toBe(true);
+            expect(R.deployMove(B, 'white', pawn, { x: 0, y: 4 })).toBe(false);
             R.start(B);
-            expect(R.reserveSquares(B, 'white', 'rook')).toEqual([]);
-            expect(R.reserveSquares(B, 'white', 'pawn').length).toBeGreaterThan(0);
-            expect(R.callReserve(B, 'white', 'rook', { x: 0, y: 6 })).toBeNull();
+            expect(R.homeSquares(B, 'white', 'rook').every(q => q.y === 7)).toBe(true);
+            expect(R.homeSquares(B, 'white', 'pawn').some(q => q.y === 6)).toBe(true);
         });
+        test('pieces that need a second row may stand there, but the hero stays behind them', () => {
+            const B = R.create(side([{ cid: 'pawn', n: 4 }, { cid: 'rook', n: 9 }], { human: true, leader: 'king' }), side([{ cid: 'pawn', n: 3 }]));
+            const rook = R.mine(B, 'white').find(p => p.cid === 'rook' && p.y === 7), king = R.heroPieces(B, 'white')[0];
+            expect(R.deployMove(B, 'white', rook, { x: 0, y: 5 })).toBe(false);
+            expect(R.deployMove(B, 'white', rook, { x: 0, y: 6 })).toBe(true);
+            expect(R.deployMove(B, 'white', king, { x: 0, y: 6 })).toBe(false);
+        });
+        test('a piece without room on the board can only swap places while arranging', () => {
+            const B = R.create(side([{ cid: 'pawn', n: 24 }, { cid: 'ghost', n: 1 }], { human: true }), side([{ cid: 'pawn', n: 3 }]));
+            expect([...B.sides.white.waiting].sort()).toEqual(['ghost', 'pawn']);
+            expect(R.deployWaiting(B, 'white', 'ghost', { x: 0, y: 4 })).toBe(false);
+            expect(R.deployWaiting(B, 'white', 'ghost', { x: 0, y: 5 })).toBe(true);
+            expect(B.sides.white.waiting).toEqual(['pawn', 'pawn']);
+            R.start(B);
+            expect(R.deployWaiting(B, 'white', 'pawn', { x: 0, y: 5 })).toBe(false);
+        });
+    });
+    test('the Checkmaker adds 28 Leadership, and such an army still sets up on three rows', () => {
+        const h = { leader: 'king', lead: 44, worn: ['checkmaker'], pack: [], army: [] };
+        expect([C.leadMax(h), D.artifactText('checkmaker')]).toEqual([72, '+28 Leadership']);
+        C.fillArmy(h, [{ cid: 'queen', n: 3 }, { cid: 'knight', n: 12 }, { cid: 'pawn', n: 40 }]);
+        const B = R.create(side(h.army, { human: true }), side(h.army));
+        for (const c of ['white', 'black']) {
+            expect(R.mine(B, c)).toHaveLength(Math.min(24, C.armyCount(h.army) + 1));
+            expect(R.mine(B, c).every(p => R.homeRows(B, c, 3).includes(p.y))).toBe(true);
+            expect(R.heroInDanger(B, c)).toBe(false);
+        }
+    });
+    test('no army starts with a hero in the line of fire, however full the rows are', () => {
+        for (const x of Object.values(D.FACTIONS)) for (const y of Object.values(D.FACTIONS)) for (const n of [2, 4, 6]) {
+            const army = f => f.tiers.map(cid => ({ cid, n }));
+            const B = R.create(side(army(x), { human: true, leader: x.captain }), side(army(y), { leader: y.captain }));
+            const spots = B.state.pieces.map(p => p.x + ',' + p.y);
+            expect(new Set(spots).size).toBe(spots.length);
+            expect([x.name, y.name, n, R.heroInDanger(B, 'white'), R.heroInDanger(B, 'black')]).toEqual([x.name, y.name, n, false, false]);
+        }
     });
     test('the human is always White, also as the defender', () => {
         const B = R.start(R.create(side([{ cid: 'pawn', n: 3 }]), side([{ cid: 'ant', n: 4 }], { human: true })));
         expect(B.sides.white.role).toBe('def');
         expect(B.state.turn).toBe('black');
     });
-    test('heroes are safe in the first round only, and capturing one wins', () => {
+    test('heroes are safe in the first two rounds only, and capturing one wins', () => {
         const B = R.create(side([{ cid: 'queen', n: 1 }, { cid: 'pawn', n: 1 }], { human: true }), side([{ cid: 'pawn', n: 2 }]));
         clearBoard(B);
         put(B, 'white', 'queen', 4, 4); put(B, 'white', 'pawn', 0, 6); put(B, 'black', 'pawn', 0, 1);
         R.start(B);
-        expect(R.move(B, { x: 4, y: 4 }, { x: 4, y: 0 })).toBeNull();
-        expect(R.move(B, { x: 0, y: 6 }, { x: 0, y: 5 })).toBeTruthy();
-        expect(R.move(B, { x: 0, y: 1 }, { x: 0, y: 2 })).toBeTruthy();
+        for (const round of [0, 1]) {
+            expect(R.move(B, { x: 4, y: 4 }, { x: 4, y: 0 })).toBeNull();
+            expect(R.move(B, { x: 0, y: 6 - round }, { x: 0, y: 5 - round })).toBeTruthy();
+            expect(R.heroInDanger(B, 'black')).toBe(round === 1); // warned while there is still time to react
+            expect(R.move(B, { x: 0, y: 1 + round }, { x: 0, y: 2 + round })).toBeTruthy();
+        }
         expect(R.heroInDanger(B, 'black')).toBe(true);
         expect(R.move(B, { x: 4, y: 4 }, { x: 4, y: 0 }).over).toBe(true);
         expect(B.result).toMatchObject({ winner: 'att', attLost: {}, defLost: { pawn: 2 } });
@@ -371,8 +429,8 @@ describe('battle board', () => {
             clearBoard(B);
             put(B, 'white', 'pawn', 7, 6); put(B, 'black', 'pawn', 0, 1);
             const own = (extra || []).map(([cid, x, y]) => put(B, 'white', cid, x, y));
-            R.start(B); B.ply = 1;
-            const m = R.move(B, { x: 7, y: 6 }, { x: 7, y: 5 }); // the first round is over, wards are gone
+            R.start(B); B.ply = 3;
+            const m = R.move(B, { x: 7, y: 6 }, { x: 7, y: 5 }); // the first two rounds are over, wards are gone
             expect(m).toBeTruthy();
             const take = i => { const k = R.heroPieces(B, 'white')[i]; const q = put(B, 'black', 'queen', k.x, k.y - 1); B.state.turn = 'black'; return R.move(B, { x: q.x, y: q.y }, { x: k.x, y: k.y }); };
             return { B, own, take };
@@ -398,15 +456,16 @@ describe('battle board', () => {
             take(0);
             expect(B.result.color).toBe('black');
         });
-        test('a bug called up after a Shroom fell is weak too, and frost does not undo it', () => {
+        test('a bug brought back after a Shroom fell is weak too, and frost does not undo it', () => {
             const { B, own, take } = board('shrooms', [['spider', 3, 5]]);
             B.sides.black.hero = lord(); B.state.turn = 'black';
             expect(R.cast(B, 'black', 'frost', { x: 3, y: 5 })).toBeTruthy();
             take(0);
             expect(own[0].moves).toEqual([]);
-            B.sides.white.reserves.push('goliath');
-            R.callReserve(B, 'white', 'goliath', { x: 4, y: 7 });
-            const g = R.at(B, 4, 7);
+            B.sides.white.fallen.push('goliath');
+            B.sides.white.hero.pow = 7;
+            const [spot] = R.cast(B, 'white', 'rally').hits;
+            const g = R.at(B, spot.x, spot.y);
             expect(g.moves).toBe(g.weakMoves);
             for (let i = 0; i < 4; i++) R.pass(B);
             expect(own[0].moves).toBe(own[0].weakMoves);

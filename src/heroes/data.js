@@ -241,26 +241,28 @@
     function fmt(n) { return String(Math.round(n * 10) / 10); }
     function turns(n) { return n === 1 ? '1 enemy turn' : `${n} turns`; }
 
+    // Artifacts that only raise properties are worth 1 step at tier 1, 3 at tier 2 and
+    // 7 at tier 3. A step is what STAT_STEP says, or 3 sight.
     // slot: weapon, shield, helm, armor, boots, neck, ring, misc
     const ARTIFACTS = {
-        splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, lead: 2 },
-        gambit: { name: 'Gambit Blade', slot: 'weapon', tier: 2, lead: 4 },
-        checkmaker: { name: 'The Checkmaker', slot: 'weapon', tier: 3, lead: 7, pow: 1 },
+        splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, lead: 4 },
+        gambit: { name: 'Gambit Blade', slot: 'weapon', tier: 2, lead: 12 },
+        checkmaker: { name: 'The Checkmaker', slot: 'weapon', tier: 3, lead: 28 },
         potlid: { name: 'Pot Lid', slot: 'shield', tier: 1, log: 1 },
         bulwark: { name: 'Rook Bulwark', slot: 'shield', tier: 2, log: 2, know: 1 },
-        jester: { name: 'Jester\'s Cap', slot: 'helm', tier: 1, know: 1, pow: 1 },
+        jester: { name: 'Jester\'s Cap', slot: 'helm', tier: 1, pow: 1 },
         mitre: { name: 'Crooked Mitre', slot: 'helm', tier: 2, know: 3 },
-        crown8: { name: 'Crown of the Eighth Rank', slot: 'helm', tier: 3, pow: 2, know: 2, lead: 4, log: 1 },
-        quilt: { name: 'Quilted Vest', slot: 'armor', tier: 1, lead: 2 },
-        ivory: { name: 'Ivory Plate', slot: 'armor', tier: 2, lead: 4 },
-        ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, lead: 6, know: 1 },
-        slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, log: 3 },
-        striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, log: 6 },
-        spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 2 },
+        crown8: { name: 'Crown of the Eighth Rank', slot: 'helm', tier: 3, pow: 2, know: 2, lead: 8, log: 1 },
+        quilt: { name: 'Quilted Vest', slot: 'armor', tier: 1, lead: 4 },
+        ivory: { name: 'Ivory Plate', slot: 'armor', tier: 2, lead: 12 },
+        ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, lead: 24, know: 1 },
+        slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, log: 1 },
+        striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, log: 3 },
+        spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 3 },
         purse: { name: 'Bottomless Purse', slot: 'misc', tier: 2, gold: 500 },
         hourglass: { name: 'Chess Clock', slot: 'misc', tier: 3, opening: 1, log: 3 },
         bandage: { name: 'Endless Bandage', slot: 'misc', tier: 2, saved: 1 },
-        beads: { name: 'Mana Beads', slot: 'neck', tier: 1, know: 2 },
+        beads: { name: 'Mana Beads', slot: 'neck', tier: 1, know: 1 },
         pendant: { name: 'Diagonal Pendant', slot: 'neck', tier: 2, pow: 3 },
         ringp: { name: 'Ring of Sparks', slot: 'ring', tier: 1, pow: 1 },
         ringk: { name: 'Ring of Notes', slot: 'ring', tier: 1, know: 1 },

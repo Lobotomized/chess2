@@ -72,17 +72,16 @@
     // Some creatures only follow one kind of hero and never join another's army.
     const mayLead = (cid, leader) => !D.CREATURES[cid].only || D.CREATURES[cid].only === leader;
     function armyValue(army) { return stacks(army).reduce((s, a) => s + a.n * D.CREATURES[a.cid].value, 0); }
-    // Back row seats for pieces that are not frontline, next to the hero pieces.
-    const backSeats = leader => 8 - (leader ? D.LEADERS[leader].slots.length : 0);
-    // Strength counts the pieces that can start on the board fully, and the
-    // reserves a little. `leader` is the kind of hero piece in charge.
+    // How many pieces besides the hero's own fit on the board: three rows of eight.
+    const boardRoom = leader => 24 - (leader ? D.LEADERS[leader].slots.length : 0);
+    // Strength counts the pieces that fit on the board, those behind the frontline
+    // first, as in battle. `leader` is the kind of hero piece in charge.
     function armyPower(army, leader) {
-        const back = [], front = [], seats = backSeats(leader);
-        for (const a of stacks(army)) for (let i = 0; i < a.n; i++) (D.CREATURES[a.cid].front ? front : back).push(D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1));
-        const sum = (list, room) => list.sort((p, q) => q - p).reduce((s, v, i) => s + (i < room ? v : v * 0.15), 0);
-        if (!back.length && !front.length) return 0;
-        // frontline pieces also fill the seats left over in the back
-        return sum(back, seats) + sum(front, 8 + Math.max(0, seats - back.length)) + (leader ? D.LEADERS[leader].worth : 0);
+        const worth = a => D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1);
+        const order = stacks(army).sort((a, b) => !!D.CREATURES[a.cid].front - !!D.CREATURES[b.cid].front || D.CREATURES[b.cid].value - D.CREATURES[a.cid].value);
+        let room = boardRoom(leader), power = 0;
+        for (const a of order) { const n = Math.min(a.n, room); room -= n; power += n * worth(a); }
+        return order.length ? power + (leader ? D.LEADERS[leader].worth : 0) : 0;
     }
     function canAdd(army, cid) { return army.some(a => a && a.cid === cid) || army.length < MAX_STACKS || army.some(a => !a); }
     function addToArmy(army, cid, n) {
@@ -109,10 +108,11 @@
                 limit -= n; points -= pointsOf(a.cid, n);
             }
         };
-        // some frontline first, then the back row, a full front row, and reserves last
+        // some frontline first, then the strongest, and what fits on the board before spare pieces
+        const room = () => boardRoom(h.leader) - armyCount(h.army);
         take(true, 8 - count(true), leadMax(h) / 4);
-        take(false, backSeats(h.leader) - count(false), Infinity);
-        take(true, 8 - count(true), Infinity);
+        take(false, room(), Infinity);
+        take(true, room(), Infinity);
         take(false, Infinity, Infinity);
         take(true, Infinity, Infinity);
     }
@@ -155,7 +155,7 @@
     function stat(h, key) { return h[key] + sumArt(h, key); }
     function manaMax(h) { return Math.floor(stat(h, 'know') * 10 * [1, 1.25, 1.5, 2][skillRank(h, 'intelligence')]); }
     function moveMax(h) {
-        const full = 1300 + 70 * stat(h, 'log') + (h.stables ? 400 : 0);
+        const full = 1300 + 75 * stat(h, 'log') + (h.stables ? 400 : 0);
         return leadRoom(h) < 0 ? Math.round(full / 2) : full; // an army nobody can lead drags its feet
     }
     const leadMax = h => stat(h, 'lead');
@@ -251,8 +251,8 @@
         const ups = [];
         while (h.xp >= xpForLevel(h.level + 1)) {
             h.level++;
-            const gained = pick(G, ['pow', 'know', 'log']);
-            h[gained]++; h.lead += D.STAT_STEP.lead;
+            const gained = pick(G, Object.keys(D.STAT_STEP)); // one step of one property
+            h[gained] += D.STAT_STEP[gained];
             ups.push({ hero: h.id, level: h.level, stat: gained, choices: skillChoices(G, h) });
             if (G.players[h.owner] && !G.players[h.owner].human) {
                 const c = ups.pop().choices;

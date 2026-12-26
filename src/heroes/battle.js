@@ -1,6 +1,6 @@
 // Chess Lords: one battle on the chess board. It uses the game's own rules
 // engine (lightBoardFE and playerMove, plus the piece factories in /pieces) and
-// adds what a Heroes-style battle needs: armies, reserves, deployment, castle
+// adds what a Heroes-style battle needs: armies, deployment, castle
 // walls, spells, wards and routing. No DOM in here.
 //
 // White is always at the bottom. The human player is always White.
@@ -19,6 +19,8 @@
     const toText = o => (engine ? engine.JSONfn : root.JSONfn || JSONfn).stringify(o);
 
     const SIZE = 8;
+    const SAFE_PLIES = 4;      // heroes cannot be captured before both sides moved twice
+    const MAX_ROWS = 3;        // home rows an army can fill
     const ROUT = 1 / 3;        // neutral creatures run once this little is left
     const QUIET_LIMIT = 60;    // moves without a capture before the battle is called off
     const FRONT = [4, 3, 5, 2, 6, 1, 7, 0];
@@ -79,7 +81,7 @@
         const setup = (s, role) => {
             return {
                 role, name: s.name, hero: s.hero || null, led: !!s.led, leader: s.led ? (s.hero && s.hero.leader) || s.leader || 'king' : null, human: !!s.human, army: s.army.filter(Boolean).map(a => ({ ...a })),
-                reserves: [], fallen: [], opening: C.openingMoves(s.hero), rows: C.deployRows(s.hero), castPly: -9,
+                waiting: [], fallen: [], opening: C.openingMoves(s.hero), rows: 2, backRows: 1, castPly: -9,
                 startValue: 0, march: false,
             };
         };
@@ -93,6 +95,7 @@
             else B.state.board.push({ x, y, light: false });
         }
         for (const color of ['white', 'black']) deploy(B, color);
+        untangle(B);
         return B;
     }
 
@@ -102,28 +105,74 @@
         for (const a of s.army) for (let i = 0; i < a.n; i++) list.push(a.cid);
         list.sort((a, b) => valueOf(b) - valueOf(a));
         const taken = s.led ? D.LEADERS[s.leader].slots : [], seats = FRONT.filter(x => !taken.includes(x));
-        const rows = homeRows(B, color, 2);
-        // the best pieces take the back row; frontline stands before them and fills gaps
-        const back = list.filter(c => !isFront(c)), front = list.filter(isFront);
+        // Everyone starts on the board, on up to three rows: the best pieces at the back,
+        // the frontline before them. More rows are used only when these are full.
+        const heavy = list.filter(c => !isFront(c)), front = list.filter(isFront), cells = [[], [], []];
         // Shrooms cannot step aside, so Ants shield them first
         const shielded = s.leader === 'shrooms' ? taken.filter(() => {
             const i = front.indexOf('ant');
             return i >= 0 && front.splice(i, 1);
         }) : [];
-        const inBack = back.splice(0, seats.length), inFront = front.splice(0, SIZE - shielded.length);
-        inBack.push(...front.splice(0, seats.length - inBack.length));
-        s.reserves = [...back, ...front].sort((a, b) => valueOf(b) - valueOf(a));
+        const open = [seats, FRONT.filter(x => !shielded.includes(x)), FRONT];
+        const fill = (row, group) => { while (group.length && cells[row].length < open[row].length) cells[row].push(group.shift()); };
+        s.backRows = 0;
+        while (s.backRows < MAX_ROWS && (heavy.length || !s.backRows)) fill(s.backRows++, heavy);
+        if (s.backRows < MAX_ROWS) {
+            // the weakest of the first line stand in the middle, before the hero
+            const line = front.splice(0, open[s.backRows].length).reverse();
+            fill(s.backRows, line);
+        }
+        for (const row of [s.backRows - 1, 0, 1, 2]) fill(row, front);
+        s.waiting = [...heavy, ...front].sort((a, b) => valueOf(b) - valueOf(a));
+        const used = cells.reduce((n, c, i) => (c.length ? i + 1 : n), shielded.length ? 2 : 1);
+        s.rows = Math.max(used, C.deployRows(s.hero));
         if (s.led) placeLeaders(B, color);
+        const rows = homeRows(B, color, MAX_ROWS);
         for (const x of shielded) B.state.pieces.push(makePiece(B, color, 'ant', x, rows[1]));
-        const open = FRONT.filter(x => !shielded.includes(x));
-        inFront.reverse().forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, open[i], rows[1])));
-        inBack.forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, seats[i], rows[0])));
-        s.startValue = list.reduce((t, c) => t + valueOf(c), 0);
+        cells.forEach((c, row) => c.forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, open[row][i], rows[row]))));
+        s.startValue = boardValue(B, color);
     }
 
-    // Only frontline pieces may start, or join, in front of the back row.
+    // Pieces that aim at a hero from where they start.
+    function aims(B) {
+        const out = [];
+        for (const color of ['white', 'black']) {
+            const ks = heroPieces(B, other(color));
+            for (const p of mine(B, color)) if (reach(B, p).some(s => ks.some(k => k.x === s.x && k.y === s.y))) out.push(p);
+        }
+        return out;
+    }
+    // Full rows bring the armies close. Nobody should start with a hero in the line
+    // of fire, so a piece that aims at one swaps places within its own army.
+    function untangle(B) {
+        let threats = aims(B);
+        for (let tries = 0; threats.length && tries < 12; tries++) {
+            let best = null;
+            for (const p of threats) {
+                if (p.cid === 'hero') continue;
+                const from = { x: p.x, y: p.y };
+                for (const y of homeRows(B, p.color)) for (let x = 0; x < SIZE; x++) {
+                    const q = at(B, x, y);
+                    // the Ants before the Shrooms stay where they are
+                    if (q === p || (q && (q.cid === 'hero' || q.cid === 'ant')) || !square(B, x, y) || !mayStand(B, p.color, p.cid, y) || (q && !mayStand(B, p.color, q.cid, from.y))) continue;
+                    p.x = x; p.y = y; if (q) { q.x = from.x; q.y = from.y; }
+                    const left = aims(B).length;
+                    p.x = from.x; p.y = from.y; if (q) { q.x = x; q.y = y; }
+                    if (left < (best ? best.left : threats.length)) best = { p, q, x, y, from, left };
+                    if (!left) break;
+                }
+                if (best && !best.left) break;
+            }
+            if (!best) return;
+            best.p.x = best.x; best.p.y = best.y;
+            if (best.q) { best.q.x = best.from.x; best.q.y = best.from.y; }
+            threats = aims(B);
+        }
+    }
+
+    // Only frontline pieces may start, or join, in front of the rows the others fill.
     const isFront = cid => cid !== 'hero' && !!D.CREATURES[cid].front;
-    const mayStand = (B, color, cid, y) => isFront(cid) || y === homeRows(B, color, 1)[0];
+    const mayStand = (B, color, cid, y) => isFront(cid) || (cid === 'hero' ? 1 : B.sides[color].backRows) > homeRows(B, color, MAX_ROWS).indexOf(y) && homeRows(B, color, MAX_ROWS).includes(y);
 
     // ---- Deployment (human side only) ----
     const inHome = (B, color, x, y) => homeRows(B, color).includes(y) && !!square(B, x, y);
@@ -135,24 +184,25 @@
         if (b) { b.x = from.x; b.y = from.y; }
         return true;
     }
-    // Puts a reserve on a square during deployment; whoever stood there steps back.
-    function deployReserve(B, color, cid, to) {
+    // An army of more than three rows leaves some pieces out of the battle. While
+    // arranging, one of those can take the place of a piece on the board.
+    function deployWaiting(B, color, cid, to) {
         const s = B.sides[color];
-        if (B.phase !== 'deploy' || !inHome(B, color, to.x, to.y) || !s.reserves.includes(cid) || !mayStand(B, color, cid, to.y)) return false;
+        if (B.phase !== 'deploy' || !inHome(B, color, to.x, to.y) || !s.waiting.includes(cid) || !mayStand(B, color, cid, to.y)) return false;
         const old = at(B, to.x, to.y);
-        if (old && old.cid === 'hero') return false;
-        if (!old && mine(B, color).length >= 2 * SIZE) return false;
-        if (old) { B.state.pieces.splice(B.state.pieces.indexOf(old), 1); s.reserves.push(old.cid); }
-        s.reserves.splice(s.reserves.indexOf(cid), 1);
-        s.reserves.sort((a, b) => valueOf(b) - valueOf(a));
+        if (!old || old.color !== color || old.cid === 'hero') return false;
+        B.state.pieces.splice(B.state.pieces.indexOf(old), 1);
+        s.waiting.splice(s.waiting.indexOf(cid), 1, old.cid);
+        s.waiting.sort((a, b) => valueOf(b) - valueOf(a));
         B.state.pieces.push(makePiece(B, color, cid, to.x, to.y));
         return true;
     }
 
     function start(B) {
         B.phase = 'fight';
-        // nobody can lose their hero in the very first round
-        for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, 2); }
+        for (const color of ['white', 'black']) B.sides[color].startValue = boardValue(B, color);
+        // nobody can lose their hero in the first two rounds
+        for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, SAFE_PLIES); }
         B.quiet = B.sides[B.attColor].opening;
         announceOpening(B);
         return B;
@@ -224,7 +274,9 @@
     }
     // Hero pieces the other side could capture next.
     function heroesInDanger(B, color) {
-        const ks = heroPieces(B, color).filter(k => !isWarded(B, k));
+        // a ward that runs out before the other side's next move is no help
+        const next = B.state.turn === color ? B.ply + 1 : B.ply;
+        const ks = heroPieces(B, color).filter(k => !isWarded(B, k) || B.wards[k.uid].until <= next);
         if (!ks.length) return [];
         const hits = mine(B, other(color)).flatMap(p => reach(B, p));
         return ks.filter(k => hits.some(s => s.x === k.x && s.y === k.y));
@@ -310,19 +362,9 @@
         say(B, `${B.sides[color].name} cannot move and waits.`);
         return endPly(B, color);
     }
-    // Uses the turn to bring a reserve onto an empty home square.
-    function callReserve(B, color, cid, to) {
-        const s = B.sides[color];
-        if (B.phase !== 'fight' || B.result || B.state.turn !== color || B.quiet || !s.reserves.includes(cid)) return null;
-        if (!reserveSquares(B, color, cid).some(q => q.x === to.x && q.y === to.y)) return null;
-        s.reserves.splice(s.reserves.indexOf(cid), 1);
-        const p = makePiece(B, color, cid, to.x, to.y);
-        B.state.pieces.push(p); catchUp(B, color, p);
-        say(B, `${s.name} calls up a ${D.CREATURES[cid].name}.`);
-        return { breach: endPly(B, color), to, over: !!B.result };
-    }
-    function reserveSquares(B, color, cid) {
-        return B.state.board.filter(s => homeRows(B, color, 2).includes(s.y) && mayStand(B, color, cid, s.y) && !at(B, s.x, s.y)).map(s => ({ x: s.x, y: s.y }));
+    // Empty squares on the home rows where a piece may join.
+    function homeSquares(B, color, cid) {
+        return B.state.board.filter(s => homeRows(B, color).includes(s.y) && mayStand(B, color, cid, s.y) && !at(B, s.x, s.y)).map(s => ({ x: s.x, y: s.y }));
     }
 
     // ---- The end of a battle ----
@@ -337,7 +379,7 @@
         }
         for (const color of ['white', 'black']) {
             const s = B.sides[color];
-            const left = boardValue(B, color) + s.reserves.reduce((t, c) => t + valueOf(c), 0);
+            const left = boardValue(B, color);
             if (left === 0) { finish(B, other(color), `${s.name}: the whole army is gone.`); return; }
             if (!s.led && left < s.startValue * ROUT) { finish(B, other(color), `${s.name} break and run.`); return; }
         }
@@ -361,7 +403,7 @@
     function quickFinish(B, rnd) {
         const power = c => {
             const s = B.sides[c];
-            return (boardValue(B, c) + (s.leader ? D.LEADERS[s.leader].worth : 0) + s.reserves.reduce((t, k) => t + valueOf(k) * 0.15, 0)) * C.heroFactor(s.hero);
+            return (boardValue(B, c) + (s.leader ? D.LEADERS[s.leader].worth : 0)) * C.heroFactor(s.hero);
         };
         const w = power('white') * (0.92 + rnd() * 0.16), b = power('black') * (1 + (B.attColor === 'white' ? 0.04 * B.walls.length : 0));
         const winner = w >= b ? 'white' : 'black';
@@ -386,7 +428,7 @@
     }
     function rallyPick(B, color) {
         const s = B.sides[color], limit = 1 + C.stat(s.hero, 'pow');
-        return s.fallen.filter(c => valueOf(c) <= limit && reserveSquares(B, color, c).length).sort((a, b) => valueOf(b) - valueOf(a))[0];
+        return s.fallen.filter(c => valueOf(c) <= limit && homeSquares(B, color, c).length).sort((a, b) => valueOf(b) - valueOf(a))[0];
     }
     const pieceValue = p => (p.cid ? valueOf(p.cid) : 1);
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
@@ -428,7 +470,7 @@
             area.forEach(q => kill(B, q));
             hits = B.state.board.filter(q => Math.abs(q.x - target.x) <= 1 && Math.abs(q.y - target.y) <= 1).map(q => ({ x: q.x, y: q.y }));
         } else if (id === 'rally') {
-            const cid = rallyPick(B, color), spot = reserveSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
+            const cid = rallyPick(B, color), spot = homeSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
             s.fallen.splice(s.fallen.indexOf(cid), 1);
             const back = makePiece(B, color, cid, spot.x, spot.y);
             B.state.pieces.push(back); catchUp(B, color, back);
@@ -489,18 +531,10 @@
         for (const m of all) { const r = move(B, m.from, m.to); if (r) return r; }
         return { passed: true, breach: pass(B), over: !!B.result };
     }
-    // A computer army that is running thin calls up its reserves now and then.
-    function aiReserve(B, color) {
-        const s = B.sides[color];
-        if (!s.reserves.length || B.quiet || B.ply % 3 || mine(B, color).length > 9 || heroInDanger(B, color)) return null;
-        const cid = s.reserves.find(c => reserveSquares(B, color, c).length);
-        return cid ? callReserve(B, color, cid, reserveSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0]) : null;
-    }
-
     const api = {
-        SIZE, create, start, deployMove, deployReserve, inHome, homeRows, movesOf, allMoves, reach, move, pass, callReserve, reserveSquares, mayStand,
+        SIZE, create, start, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, homeSquares, mayStand,
         heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, isFrozen, boardValue, retreat, surrender, quickFinish,
-        canCast, targets, cast, aiCast, aiRequest, aiPlay, aiReserve, rallyPick, other,
+        canCast, targets, cast, aiCast, aiRequest, aiPlay, rallyPick, other,
     };
     if (node) module.exports = api;
     else root.HeroesBattle = api;

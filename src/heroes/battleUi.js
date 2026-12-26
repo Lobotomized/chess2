@@ -22,7 +22,7 @@
         const level = LEVELS[G.difficulty][ctx.kind === 'monster' || ctx.kind === 'vault' ? 0 : 1];
         const box = $('#battle');
         const worker = new Worker(root.HEROES_WORKER_URL || '/src/webworker.js');
-        let sel = null, spell = null, blinkFrom = null, reserve = null, hover = null, busy = false, sq = 60, frame = 0, closed = false;
+        let sel = null, spell = null, blinkFrom = null, spare = null, hover = null, busy = false, sq = 60, frame = 0, closed = false;
         const pos = new Map(), fx = [];
         const meSide = B.sides[ME], foeSide = B.sides[FOE];
 
@@ -49,17 +49,17 @@
             function panels() {
                 const deploying = B.phase === 'deploy', h = meSide.hero, mine = B.state.turn === ME && B.phase === 'fight' && !busy;
                 const spells = h ? h.spells.filter(id => D.SPELLS[id].where === 'battle') : [];
-                const res = tally(meSide.reserves);
+                const res = tally(meSide.waiting);
                 $('#mySide').classList.toggle('turn', mine || deploying);
                 $('#foeSide').classList.toggle('turn', B.state.turn === FOE && B.phase === 'fight');
                 $('#mySide').innerHTML = who(meSide, 'white') + `<div id="bhint">${hint()}</div>` +
                     (deploying ? `<button class="btn big" data-b="start">Start battle</button>` : '') +
                     (!deploying && spells.length ? `<div class="spells">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(D.SPELLS[id].text(C.stat(h, 'pow')) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}</span><i class="num">${C.spellCost(h, id)}</i></button>`; }).join('')}</div>` : '') +
-                    (res.length ? `<div><span class="dim">Reserves${deploying ? '' : ' (calling one uses your turn)'}</span><div class="minis">${res.map(([c, n]) => `<button class="mini ${reserve === c ? 'on' : ''}" data-reserve="${c}" data-n="${n}">${U.creatureImg(c)}<em>${n}</em></button>`).join('')}</div></div>` : '') +
+                    (res.length ? `<div><span class="dim">No room on the board, so they sit this battle out${deploying ? '. Click one, then a piece, to swap them' : ''}</span><div class="minis">${res.map(([c, n]) => `<button class="mini ${spare === c ? 'on' : ''}" data-spare="${c}" data-n="${n}" ${deploying ? '' : 'disabled'}>${U.creatureImg(c)}<em>${n}</em></button>`).join('')}</div></div>` : '') +
                     fallen(meSide, 'white') +
                     `<div class="row push"><button class="btn small alt" data-b="quick">Quick finish</button>` +
                     `<button class="btn small alt" data-b="flee">Retreat</button>` + (foeSide.hero ? `<button class="btn small alt" data-b="pay">Surrender</button>` : '') + '</div>';
-                $('#foeSide').innerHTML = who(foeSide, 'black') + (foeSide.reserves.length ? `<span class="dim">${foeSide.reserves.length} in reserve</span>` : '') + fallen(foeSide, 'black') +
+                $('#foeSide').innerHTML = who(foeSide, 'black') + (foeSide.waiting.length ? `<span class="dim">${foeSide.waiting.length} more found no room on the board and will not fight.</span>` : '') + fallen(foeSide, 'black') +
                     `<div id="blog">${B.log.slice(-9).reverse().map(l => `<span>${esc(l.text)}</span>`).join('')}</div>`;
             }
             function hint() {
@@ -73,9 +73,8 @@
                         return `<b>${c ? c.name : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''}${c ? ` <span class="pts">${U.points(c.pts)}${c.front ? ', frontline' : ''}</span>` : ''}: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
                     }
                 }
-                if (B.phase === 'deploy') return reserve ? 'Click a green square to place the reserve.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in front of the back row.';
+                if (B.phase === 'deploy') return spare ? 'Click the piece that should stay out instead.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in the front rows.';
                 if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick an empty square.' : 'pick a target, or click the spell again to cancel.'}`;
-                if (reserve) return 'Pick a marked square to call it in. This uses your turn.';
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
                 return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
@@ -85,7 +84,7 @@
             const lastStand = () => meSide.leader === 'hats' || R.heroPieces(B, ME).length < 2;
 
             // What is being placed right now; any frontline piece will do when nothing is.
-            const picked = () => reserve || (sel && (R.at(B, sel.x, sel.y) || {}).cid) || 'pawn';
+            const picked = () => spare || (sel && (R.at(B, sel.x, sel.y) || {}).cid) || 'pawn';
 
             // ---- Drawing ----
             function size() {
@@ -129,7 +128,6 @@
                 }
                 // what can be done from here
                 if (spell) for (const t of R.targets(B, ME, spell, blinkFrom)) dot(t.x, t.y, 'rgba(60,140,230,.9)', !!R.at(B, t.x, t.y));
-                else if (reserve && B.phase === 'fight') for (const t of R.reserveSquares(B, ME, reserve)) dot(t.x, t.y, 'rgba(60,140,230,.9)');
                 else if (sel && B.phase === 'fight') { const p = R.at(B, sel.x, sel.y); if (p) for (const t of R.movesOf(B, p)) dot(t.x, t.y, 'rgba(50,120,40,.85)', !!R.at(B, t.x, t.y)); }
                 else if (hover && B.phase !== 'over') { const p = R.at(B, hover.x, hover.y); if (p) for (const t of R.reach(B, p)) dot(t.x, t.y, p.color === ME ? 'rgba(50,120,40,.55)' : 'rgba(215,50,60,.75)', !!R.at(B, t.x, t.y)); }
                 const now = performance.now();
@@ -176,7 +174,7 @@
 
             // ---- Playing ----
             const refresh = () => { panels(); draw(); };
-            const clear = () => { sel = spell = blinkFrom = reserve = null; };
+            const clear = () => { sel = spell = blinkFrom = spare = null; };
             async function shown(r) { // after any move
                 if (!r) return;
                 clear();
@@ -207,8 +205,6 @@
                     refresh();
                     const c = R.aiCast(B, FOE);
                     if (c) { sound('spell'); burst(c.hits, '#7fb8ff'); U.toast(esc(c.text)); refresh(); await wait(800); if (B.result) break; }
-                    const back = R.aiReserve(B, FOE);
-                    if (back) { await shown(back); continue; }
                     const t0 = performance.now();
                     const answer = R.allMoves(B, FOE).length ? await think() : null;
                     if (closed || B.result) return;
@@ -252,7 +248,7 @@
                 if (e.pointerType === 'touch') hover = c;
                 const p = R.at(B, c.x, c.y);
                 if (B.phase === 'deploy') {
-                    if (reserve) { if (R.deployReserve(B, ME, reserve, c)) sound('move'); else refuse(reserve, c); reserve = null; } else if (sel) { if (R.deployMove(B, ME, sel, c)) sound('move'); else refuse((R.at(B, sel.x, sel.y) || {}).cid, c, true); sel = null; } else if (p && p.color === ME) sel = c;
+                    if (spare) { if (R.deployWaiting(B, ME, spare, c)) sound('move'); else refuse(spare, c); spare = null; } else if (sel) { if (R.deployMove(B, ME, sel, c)) sound('move'); else refuse((R.at(B, sel.x, sel.y) || {}).cid, c, true); sel = null; } else if (p && p.color === ME) sel = c;
                     refresh();
                     return;
                 }
@@ -260,11 +256,6 @@
                 if (spell) {
                     if (spell === 'blink' && !blinkFrom) { if (R.targets(B, ME, spell).some(t => t.x === c.x && t.y === c.y)) blinkFrom = c; else clear(); refresh(); return; }
                     castNow(blinkFrom || c, blinkFrom ? c : undefined);
-                    return;
-                }
-                if (reserve) {
-                    const r = R.callReserve(B, ME, reserve, c);
-                    if (r) { busy = true; await shown(r); busy = false; run(); } else { clear(); refresh(); }
                     return;
                 }
                 if (sel) {
@@ -277,7 +268,7 @@
             function refuse(cid, to, swap) {
                 if (!R.inHome(B, ME, to.x, to.y)) return;
                 const other = swap && R.at(B, to.x, to.y);
-                if (!R.mayStand(B, ME, cid, to.y) || (other && !R.mayStand(B, ME, other.cid, sel.y))) U.toast('Only frontline pieces may start in front of the back row.');
+                if (!R.mayStand(B, ME, cid, to.y) || (other && !R.mayStand(B, ME, other.cid, sel.y))) U.toast('Only frontline pieces may start in the front rows.');
             }
             function castNow(target, second) {
                 const r = R.cast(B, ME, spell, target, second);
@@ -289,7 +280,7 @@
             box.onclick = async e => {
                 const b = e.target.closest('button');
                 if (!b || b.disabled || B.result) return;
-                if (b.dataset.reserve) { const r = b.dataset.reserve; const on = reserve === r; clear(); if (!on && (B.phase === 'deploy' || (B.state.turn === ME && !busy && !B.quiet))) reserve = r; refresh(); return; }
+                if (b.dataset.spare) { const r = b.dataset.spare, on = spare === r; clear(); if (!on && B.phase === 'deploy') spare = r; refresh(); return; }
                 if (b.dataset.spell) {
                     const s = b.dataset.spell, on = spell === s;
                     clear();
