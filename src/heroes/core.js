@@ -1302,8 +1302,9 @@
         const used = {};
         const bandFor = (value, terrainFaction) => {
             value *= diff.guards;
-            // a single kind of creature, a group of 3 to 12
-            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= 13; });
+            // a single kind of creature, a group of 3 to 12, or up to 20 for the greatest treasures
+            const most = value > 60 ? 20 : 13;
+            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= most; });
             const local = all.filter(k => terrainFaction && D.FACTIONS[terrainFaction].tiers.includes(k));
             // the kinds seen least so far come first, so guards stay varied
             const pool = local.length && rnd(G) < 0.5 ? local : all.length ? all : ['queen'];
@@ -1373,8 +1374,8 @@
             } else {
                 put(z, 4, far, { type: 'mine', res: 'gold', owner: null }, 34);
                 put(z, 4, far, { type: 'mine', res: pick(G, D.RARE), owner: null }, 18);
-                put(z, 4, far, { type: 'artifact', art: art(5) }, 56);
-                put(z, 4, far, { type: 'artifact', art: art(4) }, 44);
+                put(z, 4, far, { type: 'artifact', art: art(5) }, 100);
+                put(z, 4, far, { type: 'artifact', art: art(4) }, 75);
                 for (let i = 0; i < 3; i++) put(z, 4, far, { type: 'artifact', art: art(3) }, 32);
                 put(z, 4, far, { type: 'vault', army: bandFor(30, null), loot: { gold: 6000 }, art: art(3) });
                 put(z, 4, far, { ...home('scarycat'), big: true }, 20);
