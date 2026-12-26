@@ -10,8 +10,8 @@
     // One creature = one chess piece on the battle board. `factory` is the
     // piece factory in /pieces, `icon` the picture in /static/lg.
     // `pts` is how much Leadership one of them takes: exactly the `value` its factory
-    // gives it in the normal game, except the Sleeping Dragon, whose 1 there is
-    // only for while it sleeps. `value` is what the computer and quick battles
+    // gives it in the normal game, except the Fencer, Gargoyle and Sleeping
+    // Dragon, which start weak there and grow during the battle. `value` is what the computer and quick battles
     // reckon with, `grow` how many arrive each week. Only pieces marked `front` may start a battle in front of the back row,
     // the same ones the normal game lines up there. `needs` names the hero piece without which it cannot move.
     const CREATURES = {
@@ -36,8 +36,8 @@
         swordsman: { name: 'Swordsman', plural: 'Swordsmen', factory: 'swordsMen', icon: 'Swordsmen', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 70 }, text: 'Steps and captures on the three squares in front of it.' },
         pikeman: { name: 'Pikeman', plural: 'Pikemen', factory: 'pikeman', icon: 'Pikeman', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 80 }, text: 'Walks forward or sideways without capturing. Strikes the three squares two rows ahead.' },
         shield: { name: 'Shieldmaiden', plural: 'Shieldmaidens', factory: 'shield', icon: 'Shield', value: 2.5, pts: 2.5, grow: 3, cost: { gold: 260 }, text: 'Slides sideways any distance and steps one square forward or back.' },
-        fencer: { name: 'Fencer', plural: 'Fencers', factory: 'fencer', icon: 'Fencer', value: 2, pts: 1, grow: 3, needs: 'NorthernKing', cost: { gold: 300 }, text: 'Frozen until its Northern King advances. For every row the king has gained, it leaps one square further along the diagonals.' },
-        gargoyle: { name: 'Gargoyle', plural: 'Gargoyles', factory: 'gargoyleFactory', icon: 'Gargoyle', value: 3, pts: 2.5, grow: 2, needs: 'PlagueDoctor', cost: { gold: 420 }, text: 'Stone until its Plague Doctor advances. For every row the doctor has gained, it leaps one square further in straight lines.' },
+        fencer: { name: 'Fencer', plural: 'Fencers', factory: 'fencer', icon: 'Fencer', value: 2, pts: 4, grow: 3, needs: 'NorthernKing', cost: { gold: 300 }, text: 'Frozen until its Northern King advances. For every row the king has gained, it leaps one square further along the diagonals.' },
+        gargoyle: { name: 'Gargoyle', plural: 'Gargoyles', factory: 'gargoyleFactory', icon: 'Gargoyle', value: 3, pts: 4, grow: 2, needs: 'PlagueDoctor', cost: { gold: 420 }, text: 'Stone until its Plague Doctor advances. For every row the doctor has gained, it leaps one square further in straight lines.' },
         sleeper: { name: 'Sleeping Dragon', plural: 'Sleeping Dragons', factory: 'sleepingDragon', icon: 'SleepingDragon', value: 4.5, pts: 5, grow: 2, needs: 'promoter', cost: { gold: 800, sulfur: 1 }, text: 'Asleep until your kings reach the middle of the board, both of them if there are two. Then it moves like a rook and a knight together.' },
 
         cyborg: { name: 'Cyborg', plural: 'Cyborgs', factory: 'cyborgFactory', icon: 'Cyborg', value: 1.2, pts: 1.2, grow: 6, front: true, cost: { gold: 90 }, text: 'Jumps two squares ahead and can swap with a friendly neighbour. Becomes a Juggernaut on the last row.' },
