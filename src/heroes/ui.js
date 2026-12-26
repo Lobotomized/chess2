@@ -322,8 +322,7 @@
         g.fillStyle = color; g.strokeStyle = A.INK; g.lineWidth = T * .045;
         g.beginPath(); g.ellipse(cx, by - T * .12, T * .42, T * .16, 0, 0, 7); g.fill(); g.stroke();
         pennant(g, cx + T * .3, by - T * .18 - hop, T * 1.75, color);
-        A.drawPiece(g, 'Horse', 'white', cx - T * .16, by - T * .1 - hop, T * .74, T * .86);
-        A.drawPieces(g, A.portrait(h), h.owner === me.id ? 'white' : 'black', cx + T * .12, by - T * .18 - hop, T * .74, T * .92);
+        A.drawPieces(g, A.portrait(h), h.owner === me.id ? 'white' : 'black', cx, by - T * .12 - hop, T * .86, T * 1.02);
     }
     function paintPath(g, T) {
         path.forEach((s, i) => {
