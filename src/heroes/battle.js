@@ -22,30 +22,52 @@
     const ROUT = 1 / 3;        // neutral creatures run once this little is left
     const QUIET_LIMIT = 60;    // moves without a capture before the battle is called off
     const FRONT = [4, 3, 5, 2, 6, 1, 7, 0];
-    const BACK = [3, 5, 2, 6, 1, 7, 0];
     const WALLS = { 0: [], 1: [1, 2, 5, 6], 2: [0, 1, 2, 5, 6, 7], 3: [0, 1, 2, 4, 5, 6, 7] };
     const BREACH_ORDER = [4, 5, 2, 6, 1, 7, 0];
     const other = c => (c === 'white' ? 'black' : 'white');
     const neverTaken = function () { return true; };
 
     function makePiece(B, color, cid, x, y) {
-        const make = factory(cid === 'hero' ? 'simpleKingFactory' : D.CREATURES[cid].factory);
-        const p = make(color, x, y);
+        // Ladybugs only count Shrooms when a Bug hero leads them
+        const alone = cid === 'ladybug' && B.sides[color].leader !== 'shrooms';
+        const p = factory(alone ? 'strongladybugFactory' : D.CREATURES[cid].factory)(color, x, y);
         p.uid = B.nextUid++;
         p.cid = cid;
         return p;
+    }
+    // The one or two pieces a hero (or a town's captain) is on the board.
+    function placeLeaders(B, color) {
+        const s = B.sides[color], L = D.LEADERS[s.leader];
+        L.factories.forEach((f, i) => {
+            const p = factory(f)(color, L.slots[i], homeRows(B, color, 1)[0]);
+            p.uid = B.nextUid++;
+            p.cid = 'hero';
+            // Dragons wait for both kings. With only one, the missing one counts as arrived.
+            const middle = color === 'white' ? 4 : 3;
+            if (s.leader === 'doctor') p.northernKingDeathRank = middle;
+            if (s.leader === 'northking') p.plagueDoctorDeathRank = middle;
+            B.state.pieces.push(p);
+        });
+    }
+    // Pieces that join late are as strong or weak as those already there.
+    function catchUp(B, color, p) {
+        const s = B.sides[color], heroes = heroPieces(B, color);
+        if (s.leader === 'shrooms' && heroes.length < 2 && p && p.weakMoves) { p.isWeakened = true; p.moves = p.weakMoves; }
+        for (const k of heroes) if (/PlagueDoctor|NorthernKing/.test(k.icon)) k.afterPieceMove(B.state, { x: k.x, y: k.y }, { x: k.x, y: k.y });
+        keepFrozen(B);
     }
     const valueOf = cid => D.CREATURES[cid].value;
     const at = (B, x, y) => B.state.pieces.find(p => p.x === x && p.y === y);
     const square = (B, x, y) => B.state.board.find(s => s.x === x && s.y === y);
     const mine = (B, color) => B.state.pieces.filter(p => p.color === color);
-    const heroPiece = (B, color) => B.state.pieces.find(p => p.color === color && p.cid === 'hero');
+    const heroPieces = (B, color) => B.state.pieces.filter(p => p.color === color && p.cid === 'hero');
     const homeRows = (B, color, n) => {
         const k = n || B.sides[color].rows;
         return Array.from({ length: k }, (_, i) => (color === 'white' ? SIZE - 1 - i : i));
     };
 
-    // side: {name, army: [{cid, n}], hero: hero object or null, led: has a king, human}
+    // side: {name, army: [{cid, n}], hero: hero object or null, led: has hero
+    // pieces, leader: which ones when there is no hero, human}
     function create(att, def, opts) {
         opts = opts || {};
         const attColor = def.human ? 'black' : 'white';
@@ -55,10 +77,9 @@
             sinceCapture: 0, quiet: 0, result: null, log: [], terrain: opts.terrain || 0,
         };
         const setup = (s, role) => {
-            const foe = role === 'att' ? def : att;
             return {
-                role, name: s.name, hero: s.hero || null, led: !!s.led, human: !!s.human, army: s.army.filter(Boolean).map(a => ({ ...a })),
-                reserves: [], fallen: [], opening: C.openingMoves(s.hero, foe.hero), rows: C.deployRows(s.hero), castPly: -9,
+                role, name: s.name, hero: s.hero || null, led: !!s.led, leader: s.led ? (s.hero && s.hero.leader) || s.leader || 'king' : null, human: !!s.human, army: s.army.filter(Boolean).map(a => ({ ...a })),
+                reserves: [], fallen: [], opening: C.openingMoves(s.hero), rows: C.deployRows(s.hero), castPly: -9,
                 startValue: 0, march: false,
             };
         };
@@ -80,13 +101,14 @@
         const list = [];
         for (const a of s.army) for (let i = 0; i < a.n; i++) list.push(a.cid);
         list.sort((a, b) => valueOf(b) - valueOf(a));
-        const cap = s.led ? C.BOARD_CAP : C.BOARD_CAP + 1;
+        const taken = s.led ? D.LEADERS[s.leader].slots : [];
+        const cap = 2 * SIZE - taken.length;
         const fielded = list.slice(0, cap).reverse(); // cheapest first
         s.reserves = list.slice(cap);
         const rows = homeRows(B, color, 2);
-        const nFront = Math.min(8, Math.max(Math.min(3, fielded.length), Math.ceil(fielded.length / 2)));
-        const back = s.led ? BACK : FRONT;
-        if (s.led) B.state.pieces.push(makePiece(B, color, 'hero', 4, rows[0]));
+        const nFront = Math.min(8, Math.max(Math.min(3, fielded.length), Math.ceil(fielded.length / 2), fielded.length - SIZE + taken.length));
+        const back = FRONT.filter(x => !taken.includes(x));
+        if (s.led) placeLeaders(B, color);
         fielded.forEach((cid, i) => {
             const [x, y] = i < nFront ? [FRONT[i], rows[1]] : [back[fielded.length - 1 - i], rows[0]];
             B.state.pieces.push(makePiece(B, color, cid, x, y));
@@ -110,7 +132,7 @@
         if (B.phase !== 'deploy' || !inHome(B, color, to.x, to.y) || !s.reserves.includes(cid)) return false;
         const old = at(B, to.x, to.y);
         if (old && old.cid === 'hero') return false;
-        if (!old && mine(B, color).length > C.BOARD_CAP) return false;
+        if (!old && mine(B, color).length >= 2 * SIZE) return false;
         if (old) { B.state.pieces.splice(B.state.pieces.indexOf(old), 1); s.reserves.push(old.cid); }
         s.reserves.splice(s.reserves.indexOf(cid), 1);
         s.reserves.sort((a, b) => valueOf(b) - valueOf(a));
@@ -121,7 +143,7 @@
     function start(B) {
         B.phase = 'fight';
         // nobody can lose their hero in the very first round
-        for (const color of ['white', 'black']) { const k = heroPiece(B, color); if (k) ward(B, k, 2); }
+        for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, 2); }
         B.quiet = B.sides[B.attColor].opening;
         announceOpening(B);
         return B;
@@ -144,6 +166,13 @@
         if (f) { f.until = Math.max(f.until, until); return; }
         B.frozen[p.uid] = { until, moves: p.moves, cond: p.conditionalMoves };
         p.moves = []; p.conditionalMoves = undefined;
+    }
+    // Hero pieces hand out new moves during a battle; frozen pieces get them later.
+    function keepFrozen(B) {
+        for (const p of B.state.pieces) {
+            const f = B.frozen[p.uid];
+            if (f && (p.moves.length || p.isWeakened)) { f.moves = p.isWeakened ? p.weakMoves : p.moves; p.moves = []; }
+        }
     }
     function expire(B) {
         for (const uid in B.wards) {
@@ -175,7 +204,7 @@
         return reach(B, p).filter(s => {
             const t = at(B, s.x, s.y);
             if (!t) return true;
-            if (t.color === p.color) return !(p.cid === 'clown' && t.cid === 'hero');
+            if (t.color === p.color) return !(p.cid === 'clown' && t.icon.includes('King'));
             return !isWarded(B, t) && !B.quiet;
         });
     }
@@ -184,10 +213,15 @@
         for (const p of mine(B, color)) for (const m of movesOf(B, p)) out.push({ from: { x: p.x, y: p.y }, to: m, piece: p });
         return out;
     }
+    // Hero pieces the other side could capture next.
+    function heroesInDanger(B, color) {
+        const ks = heroPieces(B, color).filter(k => !isWarded(B, k));
+        if (!ks.length) return [];
+        const hits = mine(B, other(color)).flatMap(p => reach(B, p));
+        return ks.filter(k => hits.some(s => s.x === k.x && s.y === k.y));
+    }
     function heroInDanger(B, color) {
-        const k = heroPiece(B, color);
-        if (!k || isWarded(B, k)) return false;
-        return mine(B, other(color)).some(p => reach(B, p).some(s => s.x === k.x && s.y === k.y));
+        return heroesInDanger(B, color).length > 0;
     }
 
     // Plays a move. Returns null when it is not legal, else
@@ -215,7 +249,10 @@
             captured.push(g);
         }
         for (const q of spawned) if (q.uid === undefined) { q.uid = B.nextUid++; q.cid = null; } // summoned, gone after the battle
-        for (const g of captured) if (g.cid && g.cid !== 'hero') B.sides[g.color].fallen.push(g.cid);
+        for (const g of captured) {
+            if (g.cid === 'hero') { if (!B.state.won) say(B, heroLost(B, g.color)); } else if (g.cid) B.sides[g.color].fallen.push(g.cid);
+        }
+        keepFrozen(B);
         B.sinceCapture = captured.length ? 0 : B.sinceCapture + 1;
         const report = { from, to, captured, spawned };
         const side = B.sides[color];
@@ -231,6 +268,10 @@
         report.breach = endPly(B, color);
         report.over = !!B.result;
         return report;
+    }
+    function heroLost(B, color) {
+        const s = B.sides[color];
+        return `${s.name} loses ${s.leader === 'shrooms' ? 'a Shroom. The big bugs grow weaker.' : 'one of two hero pieces.'}`;
     }
     function endPly(B, color) {
         let breach = null;
@@ -266,7 +307,8 @@
         if (B.phase !== 'fight' || B.result || B.state.turn !== color || B.quiet || !s.reserves.includes(cid)) return null;
         if (!homeRows(B, color, 2).includes(to.y) || !square(B, to.x, to.y) || at(B, to.x, to.y)) return null;
         s.reserves.splice(s.reserves.indexOf(cid), 1);
-        B.state.pieces.push(makePiece(B, color, cid, to.x, to.y));
+        const p = makePiece(B, color, cid, to.x, to.y);
+        B.state.pieces.push(p); catchUp(B, color, p);
         say(B, `${s.name} calls up a ${D.CREATURES[cid].name}.`);
         return { breach: endPly(B, color), to, over: !!B.result };
     }
@@ -278,7 +320,12 @@
     function boardValue(B, color) { return mine(B, color).reduce((t, p) => t + (p.cid && p.cid !== 'hero' ? valueOf(p.cid) : 0), 0); }
     function settle(B) {
         if (B.result) return;
-        if (B.state.won) { finish(B, B.state.won, `${B.sides[other(B.state.won)].name} has fallen.`); return; }
+        if (B.state.won) {
+            const w = B.state.won, goal = w === 'white' ? 0 : SIZE - 1;
+            const arrived = heroPieces(B, w).some(p => p.y === goal && /PlagueDoctor|NorthernKing/.test(p.icon));
+            finish(B, w, arrived ? `${B.sides[w].name} reached the last row and wins.` : `${B.sides[other(w)].name} has fallen.`);
+            return;
+        }
         for (const color of ['white', 'black']) {
             const s = B.sides[color];
             const left = boardValue(B, color) + s.reserves.reduce((t, c) => t + valueOf(c), 0);
@@ -305,7 +352,7 @@
     function quickFinish(B, rnd) {
         const power = c => {
             const s = B.sides[c];
-            return (boardValue(B, c) + s.reserves.reduce((t, k) => t + valueOf(k) * 0.15, 0)) * C.heroFactor(s.hero);
+            return (boardValue(B, c) + (s.leader ? D.LEADERS[s.leader].worth : 0) + s.reserves.reduce((t, k) => t + valueOf(k) * 0.15, 0)) * C.heroFactor(s.hero);
         };
         const w = power('white') * (0.92 + rnd() * 0.16), b = power('black') * (1 + (B.attColor === 'white' ? 0.04 * B.walls.length : 0));
         const winner = w >= b ? 'white' : 'black';
@@ -374,7 +421,8 @@
         } else if (id === 'rally') {
             const cid = rallyPick(B, color), spot = reserveSquares(B, color).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
             s.fallen.splice(s.fallen.indexOf(cid), 1);
-            B.state.pieces.push(makePiece(B, color, cid, spot.x, spot.y));
+            const back = makePiece(B, color, cid, spot.x, spot.y);
+            B.state.pieces.push(back); catchUp(B, color, back);
             hits = [spot];
         }
         h.mana -= C.spellCost(h, id);
@@ -392,7 +440,8 @@
         const worth = t => pieceValue(at(B, t.x, t.y));
         const best = id => targets(B, color, id).sort((a, b) => worth(b) - worth(a))[0];
         const has = id => h.spells.includes(id) && !canCast(B, color, id);
-        if (has('ward') && heroInDanger(B, color)) { const k = heroPiece(B, color); return cast(B, color, 'ward', { x: k.x, y: k.y }); }
+        const k = has('ward') && heroesInDanger(B, color)[0];
+        if (k) { return cast(B, color, 'ward', { x: k.x, y: k.y }); }
         if (has('bolt')) { const t = best('bolt'); if (t && worth(t) >= Math.min(2.5, D.boltLimit(C.stat(h, 'pow')) * 0.7)) return cast(B, color, 'bolt', t); }
         if (has('rally')) return cast(B, color, 'rally');
         if (has('frost') && B.ply > 3) { const t = best('frost'); if (t && worth(t) >= 5) return cast(B, color, 'frost', t); }
@@ -441,7 +490,7 @@
 
     const api = {
         SIZE, create, start, deployMove, deployReserve, inHome, homeRows, movesOf, allMoves, reach, move, pass, callReserve, reserveSquares,
-        heroInDanger, heroPiece, at, square, mine, isWarded, isFrozen, boardValue, retreat, surrender, quickFinish,
+        heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, isFrozen, boardValue, retreat, surrender, quickFinish,
         canCast, targets, cast, aiCast, aiRequest, aiPlay, aiReserve, rallyPick, other,
     };
     if (node) module.exports = api;

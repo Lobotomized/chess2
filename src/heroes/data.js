@@ -9,120 +9,190 @@
 
     // One creature = one chess piece on the battle board. `factory` is the
     // piece factory in /pieces, `icon` the picture in /static/lg.
+    // `pts` is how much Leadership one of them takes, `grow` how many arrive each
+    // week. `needs` names the hero piece without which it cannot move.
     const CREATURES = {
-        pawn: { name: 'Pawn', plural: 'Pawns', factory: 'rpgPawnFactory', icon: 'Pawn', value: 1, cost: { gold: 60 }, text: 'Steps forward, two squares on its first move, and captures diagonally. Becomes a Queen for the rest of the battle on the last row.' },
-        pikeman: { name: 'Pikeman', plural: 'Pikemen', factory: 'pikeman', icon: 'Pikeman', value: 1, cost: { gold: 80 }, text: 'Walks forward or sideways without capturing. Strikes the three squares two rows ahead.' },
-        knight: { name: 'Knight', plural: 'Knights', factory: 'knightFactory', icon: 'Knight', value: 2.5, cost: { gold: 250 }, text: 'Moves in an L and jumps over anything, walls included.' },
-        bishop: { name: 'Bishop', plural: 'Bishops', factory: 'bishopFactory', icon: 'Bishop', value: 3, cost: { gold: 320 }, text: 'Slides any distance diagonally.' },
-        rook: { name: 'Rook', plural: 'Rooks', factory: 'rookFactory', icon: 'Rook', value: 5, cost: { gold: 600 }, text: 'Slides any distance in straight lines.' },
-        queen: { name: 'Queen', plural: 'Queens', factory: 'queenFactory', icon: 'Queen', value: 9, cost: { gold: 1500, gems: 1 }, text: 'Slides any distance in every direction.' },
+        pawn: { name: 'Pawn', plural: 'Pawns', factory: 'rpgPawnFactory', icon: 'Pawn', value: 1, pts: 1, grow: 6, cost: { gold: 60 }, text: 'Steps forward, two squares on its first move, and captures diagonally. Becomes a Queen for the rest of the battle on the last row.' },
+        knight: { name: 'Knight', plural: 'Knights', factory: 'knightFactory', icon: 'Knight', value: 2.5, pts: 3, grow: 3, cost: { gold: 250 }, text: 'Moves in an L and jumps over anything, walls included.' },
+        bishop: { name: 'Bishop', plural: 'Bishops', factory: 'bishopFactory', icon: 'Bishop', value: 3, pts: 3, grow: 3, cost: { gold: 320 }, text: 'Slides any distance diagonally.' },
+        rook: { name: 'Rook', plural: 'Rooks', factory: 'rookFactory', icon: 'Rook', value: 5, pts: 5, grow: 2, cost: { gold: 600 }, text: 'Slides any distance in straight lines.' },
+        queen: { name: 'Queen', plural: 'Queens', factory: 'queenFactory', icon: 'Queen', value: 9, pts: 9, grow: 1, cost: { gold: 1500, gems: 1 }, text: 'Slides any distance in every direction.' },
 
-        ant: { name: 'Ant', plural: 'Ants', factory: 'rpgAntFactory', icon: 'Ant', value: 0.6, cost: { gold: 40 }, text: 'Marches and captures up to two squares straight ahead. Becomes a Queen Bug on the last row.' },
-        queenbug: { name: 'Queen Bug', plural: 'Queen Bugs', factory: 'rpgQueenbugFactory', icon: 'QueenBug', value: 2.5, cost: { gold: 230 }, text: 'Never moves. Instead she lays an Ant on a free square next to her. Those Ants last until the battle ends.' },
-        brainbug: { name: 'Brain Bug', plural: 'Brain Bugs', factory: 'brainbugFactory', icon: 'BrainBug', value: 4, cost: { gold: 430 }, text: 'Steps like a king. When it captures, it leaves a Queen Bug on the square it came from.' },
-        spider: { name: 'Spider', plural: 'Spiders', factory: 'spiderFactory', icon: 'Spider', value: 5, cost: { gold: 580 }, text: 'Moves like a king and a knight together.' },
-        goliath: { name: 'Goliath Bug', plural: 'Goliath Bugs', factory: 'goliathbugFactory', icon: 'GoliathBug', value: 7.5, cost: { gold: 950 }, text: 'Moves like a rook and a king together.' },
-        ladybug: { name: 'Ladybug', plural: 'Ladybugs', factory: 'strongladybugFactory', icon: 'LadyBug', value: 7.5, cost: { gold: 1250, crystal: 1 }, text: 'Crawls one straight step, then fans out diagonally from there if the way is clear.' },
+        ghost: { name: 'Ghost', plural: 'Ghosts', factory: 'ghostFactory', icon: 'Ghost', value: 0.6, pts: 1, grow: 6, cost: { gold: 45 }, text: 'Floats and captures one or two squares ahead, straight through anything in the way.' },
+        pig: { name: 'Pig', plural: 'Pigs', factory: 'pigFactory', icon: 'Pig', value: 1.7, pts: 2, grow: 4, cost: { gold: 140 }, text: 'Charges straight ahead as far as it likes. It cannot turn around.' },
+        clown: { name: 'Joker', plural: 'Jokers', factory: 'clownRpgFactory', icon: 'Clown', value: 2, pts: 2, grow: 4, cost: { gold: 200 }, text: 'Moves like a queen but cannot capture. It can swap places with any friendly piece, the Hats included, but not with a king.' },
+        ricar: { name: 'Crusader', plural: 'Crusaders', factory: 'ricarFactory', icon: 'Ricar', value: 3, pts: 3, grow: 3, cost: { gold: 330 }, text: 'Leaps exactly two squares in any direction. When it falls, a Ghost rises behind it.' },
+        horse: { name: 'Unicorn', plural: 'Unicorns', factory: 'horseFactory', icon: 'Horse', value: 6, pts: 6, grow: 2, cost: { gold: 750, sulfur: 1 }, text: 'Moves like a queen, up to three squares.' },
 
-        ghost: { name: 'Ghost', plural: 'Ghosts', factory: 'ghostFactory', icon: 'Ghost', value: 0.6, cost: { gold: 45 }, text: 'Floats and captures one or two squares ahead, straight through anything in the way.' },
-        pig: { name: 'Pig', plural: 'Pigs', factory: 'pigFactory', icon: 'Pig', value: 1.7, cost: { gold: 140 }, text: 'Charges straight ahead as far as it likes. It cannot turn around.' },
-        clown: { name: 'Joker', plural: 'Jokers', factory: 'clownRpgFactory', icon: 'Clown', value: 2, cost: { gold: 200 }, text: 'Moves like a queen but cannot capture. It can swap places with any friendly piece except the hero.' },
-        ricar: { name: 'Crusader', plural: 'Crusaders', factory: 'ricarFactory', icon: 'Ricar', value: 3, cost: { gold: 330 }, text: 'Leaps exactly two squares in any direction. When it falls, a Ghost rises behind it.' },
-        horse: { name: 'Unicorn', plural: 'Unicorns', factory: 'horseFactory', icon: 'Horse', value: 6, cost: { gold: 720 }, text: 'Moves like a queen, up to three squares.' },
-        dragon: { name: 'Dragon', plural: 'Dragons', factory: 'dragonFactory', icon: 'Dragon', value: 8, cost: { gold: 1350, sulfur: 1 }, text: 'Moves like a rook and a knight together.' },
+        ant: { name: 'Ant', plural: 'Ants', factory: 'antFactory', icon: 'Ant', value: 0.6, pts: 1, grow: 6, cost: { gold: 40 }, text: 'Marches and captures up to two squares straight ahead. Becomes a Queen Bug on the last row.' },
+        queenbug: { name: 'Queen Bug', plural: 'Queen Bugs', factory: 'queenbugFactory', icon: 'QueenBug', value: 2.5, pts: 3, grow: 3, cost: { gold: 230 }, text: 'Never moves. Instead she lays an Ant on a free square next to her. Those Ants last until the battle ends.' },
+        spider: { name: 'Spider', plural: 'Spiders', factory: 'spiderFactory', icon: 'Spider', value: 5, pts: 5, grow: 2, cost: { gold: 560 }, text: 'Moves like a king and a knight together. If one of your Shrooms falls it only steps like a king.' },
+        goliath: { name: 'Goliath Bug', plural: 'Goliath Bugs', factory: 'goliathbugFactory', icon: 'GoliathBug', value: 7.5, pts: 8, grow: 1, cost: { gold: 950 }, text: 'Moves like a rook and a king together. If one of your Shrooms falls it only steps like a king.' },
+        ladybug: { name: 'Ladybug', plural: 'Ladybugs', factory: 'ladybugFactory', icon: 'LadyBug', value: 7.5, pts: 8, grow: 1, cost: { gold: 1100, crystal: 1 }, text: 'Crawls one straight step, then fans out diagonally from there if the way is clear. If one of your Shrooms falls it only steps like a king.' },
 
-        swordsman: { name: 'Swordsman', plural: 'Swordsmen', factory: 'swordsMen', icon: 'Swordsmen', value: 1, cost: { gold: 70 }, text: 'Steps and captures on the three squares in front of it.' },
-        cyborg: { name: 'Cyborg', plural: 'Cyborgs', factory: 'cyborgFactory', icon: 'Cyborg', value: 1.2, cost: { gold: 100 }, text: 'Jumps two squares ahead and can swap with a friendly neighbour. Becomes a Juggernaut on the last row.' },
-        bootvessel: { name: 'Bootvessel', plural: 'Bootvessels', factory: 'bootvesselFactory', icon: 'Bootvessel', value: 2, cost: { gold: 200 }, text: 'Slides diagonally but lands only on every second square. Can swap with a friendly neighbour.' },
-        shield: { name: 'Shieldmaiden', plural: 'Shieldmaidens', factory: 'shield', icon: 'Shield', value: 2.5, cost: { gold: 260 }, text: 'Slides sideways any distance and steps one square forward or back.' },
-        executor: { name: 'Executor', plural: 'Executors', factory: 'executorFactory', icon: 'Executor', value: 3, cost: { gold: 340 }, text: 'Slides in straight lines but lands only on every second square. Can swap with a friendly neighbour.' },
-        juggernaut: { name: 'Juggernaut', plural: 'Juggernauts', factory: 'juggernautFactory', icon: 'Juggernaut', value: 9, cost: { gold: 1500, mercury: 1 }, text: 'Rolls up to three single steps in one move, turning as it goes.' },
+        swordsman: { name: 'Swordsman', plural: 'Swordsmen', factory: 'swordsMen', icon: 'Swordsmen', value: 1, pts: 1, grow: 6, cost: { gold: 70 }, text: 'Steps and captures on the three squares in front of it.' },
+        pikeman: { name: 'Pikeman', plural: 'Pikemen', factory: 'pikeman', icon: 'Pikeman', value: 1, pts: 1, grow: 6, cost: { gold: 80 }, text: 'Walks forward or sideways without capturing. Strikes the three squares two rows ahead.' },
+        shield: { name: 'Shieldmaiden', plural: 'Shieldmaidens', factory: 'shield', icon: 'Shield', value: 2.5, pts: 3, grow: 3, cost: { gold: 260 }, text: 'Slides sideways any distance and steps one square forward or back.' },
+        fencer: { name: 'Fencer', plural: 'Fencers', factory: 'fencer', icon: 'Fencer', value: 2, pts: 2, grow: 3, needs: 'NorthernKing', cost: { gold: 300 }, text: 'Frozen until its Northern King advances. For every row the king has gained, it leaps one square further along the diagonals.' },
+        gargoyle: { name: 'Gargoyle', plural: 'Gargoyles', factory: 'gargoyleFactory', icon: 'Gargoyle', value: 3, pts: 3, grow: 2, needs: 'PlagueDoctor', cost: { gold: 420 }, text: 'Stone until its Plague Doctor advances. For every row the doctor has gained, it leaps one square further in straight lines.' },
+        sleeper: { name: 'Sleeping Dragon', plural: 'Sleeping Dragons', factory: 'sleepingDragon', icon: 'SleepingDragon', value: 4.5, pts: 4, grow: 2, needs: 'promoter', cost: { gold: 800, sulfur: 1 }, text: 'Asleep until your kings reach the middle of the board, both of them if there are two. Then it moves like a rook and a knight together.' },
 
-        scarycat: { name: 'Scary Cat', plural: 'Scary Cats', factory: 'scarycatFactory', icon: 'ScaryCat', value: 5, cost: { gold: 600 }, text: 'A stray that moves like a queen, up to two squares. No town breeds them.' },
+        cyborg: { name: 'Cyborg', plural: 'Cyborgs', factory: 'cyborgFactory', icon: 'Cyborg', value: 1.2, pts: 1, grow: 6, cost: { gold: 90 }, text: 'Jumps two squares ahead and can swap with a friendly neighbour. Becomes a Juggernaut on the last row.' },
+        bootvessel: { name: 'Bootvessel', plural: 'Bootvessels', factory: 'bootvesselFactory', icon: 'Bootvessel', value: 2, pts: 2, grow: 4, cost: { gold: 200 }, text: 'Slides diagonally but lands only on every second square. Can swap with a friendly neighbour.' },
+        executor: { name: 'Executor', plural: 'Executors', factory: 'executorFactory', icon: 'Executor', value: 3, pts: 3, grow: 4, cost: { gold: 340 }, text: 'Slides in straight lines but lands only on every second square. Can swap with a friendly neighbour.' },
+        juggernaut: { name: 'Juggernaut', plural: 'Juggernauts', factory: 'juggernautFactory', icon: 'Juggernaut', value: 9, pts: 9, grow: 1, cost: { gold: 1500, mercury: 1 }, text: 'Rolls up to three single steps in one move, turning as it goes.' },
+
+        // no town breeds these; they roam the wilderness
+        scarycat: { name: 'Scary Cat', plural: 'Scary Cats', factory: 'scarycatFactory', icon: 'ScaryCat', value: 5, pts: 5, grow: 2, cost: { gold: 600 }, text: 'A stray that moves like a queen, up to two squares.' },
     };
 
-    // terrain ids: 0 grass, 1 mire, 2 snow, 3 ash, 4 sand
+    // The pieces a hero is on the board. `slots` are the back-row columns they
+    // start on, `props` the four properties of a level 1 hero, and `worth` what
+    // they add to an army when a battle is settled without a board.
+    const LEADERS = {
+        king: { name: 'King', factories: ['simpleKingFactory'], icons: ['King'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 28, log: 3 }, text: 'One King. Capture him and the battle is over.' },
+        hats: { name: 'Two Hats', factories: ['hatFactory', 'hatFactory'], icons: ['Hat', 'Hat'], slots: [3, 4], worth: 8, props: { pow: 1, know: 1, lead: 18, log: 1 }, text: 'Two Hats that move like rooks and also step diagonally. Losing either one loses the battle.' },
+        shrooms: { name: 'Two Shrooms', factories: ['shroomFactory', 'shroomFactory'], icons: ['Shroom', 'Shroom'], slots: [0, 7], worth: 0, props: { pow: 3, know: 3, lead: 43, log: 5 }, text: 'Two Shrooms that cannot move. If one falls, your big bugs become weaker. If both fall, the battle is lost.' },
+        doctor: { name: 'Plague Doctor', factories: ['plagueDoctor'], icons: ['PlagueDoctor'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 33, log: 2 }, text: 'Moves like a king and brings Gargoyles to life by advancing. He wins at once if he reaches the last row.' },
+        northking: { name: 'Northern King', factories: ['northernKing'], icons: ['NorthernKing'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 34, log: 2 }, text: 'Moves like a king and brings Fencers to life by advancing. He wins at once if he reaches the last row.' },
+        twokings: { name: 'Doctor and King', factories: ['plagueDoctor', 'northernKing'], icons: ['PlagueDoctor', 'NorthernKing'], slots: [3, 4], worth: 3, props: { pow: 1, know: 1, lead: 30, log: 1 }, text: 'A Plague Doctor and a Northern King. Both must be captured to beat them, and either one wins at once on the last row.' },
+        crystal: { name: 'Crystal', factories: ['crystalFactory'], icons: ['Crystal'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 23, log: 2 }, text: 'Moves like a king and can swap with a friendly neighbour.' },
+        empowered: { name: 'Empowered Crystal', factories: ['empoweredCrystalFactory'], icons: ['CrystalEmpowered'], slots: [4], worth: 3, props: { pow: 2, know: 1, lead: 22, log: 1 }, text: 'Slides like a queen but lands only on every second square, and can swap with a friendly neighbour.' },
+        twocrystals: { name: 'Two Crystals', factories: ['crystalFactory', 'empoweredCrystalFactory'], icons: ['Crystal', 'CrystalEmpowered'], slots: [1, 6], worth: 5, props: { pow: 1, know: 1, lead: 18, log: 1 }, text: 'A Crystal and an Empowered Crystal. Both must be captured to beat them.' },
+    };
+
+    // terrain ids: 0 grass, 1 mire, 2 snow, 3 ash, 4 sand, 5 heath
     const TERRAINS = [
         { id: 'grass', name: 'Grass', cost: 100 },
         { id: 'mire', name: 'Mire', cost: 150 },
         { id: 'snow', name: 'Snow', cost: 150 },
         { id: 'ash', name: 'Ash', cost: 125 },
         { id: 'sand', name: 'Sand', cost: 130 },
+        { id: 'heath', name: 'Heath', cost: 125 },
     ];
 
+    // The five races of the normal game. `captain` is the hero piece that leads a
+    // town's garrison. A hero's `fav` property starts one step higher.
     const FACTIONS = {
-        crown: {
-            name: 'The Crown', townKind: 'Castle', terrain: 0, rare: 'gems',
-            tiers: ['pawn', 'pikeman', 'knight', 'bishop', 'rook', 'queen'],
-            dwellings: ['Pawn Cottages', 'Pike Yard', 'Riding School', 'Chapel', 'Rook Tower', 'Throne Hall'],
+        classic: {
+            name: 'Classic', townKind: 'Castle', terrain: 0, rare: 'gems', captain: 'king',
+            tiers: ['pawn', 'knight', 'bishop', 'rook', 'queen'],
+            dwellings: ['Pawn Cottages', 'Riding School', 'Chapel', 'Rook Tower', 'Throne Hall'],
             special: { name: 'Royal Stables', text: 'Heroes who visit gain 400 movement until the end of the week.', effect: 'stables' },
             towns: ['Ivory Gate', 'Castling Hill', 'Eight Ranks', 'Fianchetto'],
-            classes: { might: 'Marshal', magic: 'Chaplain' },
-            heroes: ['Aldous', 'Petra', 'Ruy', 'Caissa', 'Gideon', 'Maud'],
+            heroes: [
+                { name: 'Aldous', leader: 'king', fav: 'lead', skill: 'tactics' },
+                { name: 'Petra', leader: 'king', fav: 'know', skill: 'wisdom' },
+                { name: 'Ruy', leader: 'king', fav: 'log', skill: 'pathfinding' },
+                { name: 'Caissa', leader: 'king', fav: 'pow', skill: 'intelligence' },
+                { name: 'Gideon', leader: 'king', fav: 'lead', skill: 'medic' },
+                { name: 'Maud', leader: 'king', fav: 'log', skill: 'scouting' },
+                { name: 'Capablanco', leader: 'king', fav: 'pow', skill: 'learning' },
+                { name: 'Old Philidor', leader: 'king', fav: 'know', skill: 'estates' },
+            ],
         },
-        hive: {
-            name: 'The Hive', townKind: 'Mound', terrain: 1, rare: 'crystal',
-            tiers: ['ant', 'queenbug', 'brainbug', 'spider', 'goliath', 'ladybug'],
-            dwellings: ['Ant Tunnels', 'Egg Chamber', 'Thinking Pit', 'Web Hollow', 'Goliath Burrow', 'Spotted Nest'],
-            special: { name: 'Brood Pit', text: 'Adds 4 Ants to the weekly growth.', effect: 'brood' },
-            towns: ['Skitterdeep', 'Molt', 'Chitin Hollow', 'Underleaf'],
-            classes: { might: 'Broodguard', magic: 'Sporeseer' },
-            heroes: ['Zzik', 'Tamsin Threelegs', 'Orb', 'Kessith', 'Humm', 'Old Mandible'],
-        },
-        wilds: {
-            name: 'The Wilds', townKind: 'Grove', terrain: 2, rare: 'sulfur',
-            tiers: ['ghost', 'pig', 'clown', 'ricar', 'horse', 'dragon'],
-            dwellings: ['Haunted Well', 'Pig Sty', 'Circus Tent', 'Crusader Tomb', 'Unicorn Glade', 'Dragon Roost'],
+        medieval: {
+            name: 'Medieval', townKind: 'Grove', terrain: 2, rare: 'sulfur', captain: 'hats',
+            tiers: ['ghost', 'pig', 'clown', 'ricar', 'horse'],
+            dwellings: ['Haunted Well', 'Pig Sty', 'Circus Tent', 'Crusader Tomb', 'Unicorn Glade'],
             special: { name: 'Moon Pool', text: 'Heroes who start the day here have their mana filled to double the maximum.', effect: 'moonpool' },
             towns: ['Frosthollow', 'Lantern Wood', 'Pale Antler', 'Winterden'],
-            classes: { might: 'Beastcaller', magic: 'Hedge Witch' },
-            heroes: ['Bram', 'Isolde', 'Ferrow', 'Nettle', 'Oswin', 'Little Mab'],
+            heroes: [
+                { name: 'Bram', leader: 'hats', fav: 'lead', skill: 'tactics' },
+                { name: 'Isolde', leader: 'hats', fav: 'pow', skill: 'wisdom' },
+                { name: 'Ferrow', leader: 'hats', fav: 'log', skill: 'pathfinding' },
+                { name: 'Nettle', leader: 'hats', fav: 'know', skill: 'intelligence' },
+                { name: 'Oswin', leader: 'hats', fav: 'lead', skill: 'medic' },
+                { name: 'Little Mab', leader: 'hats', fav: 'pow', skill: 'learning' },
+                { name: 'Corvin', leader: 'hats', fav: 'log', skill: 'scouting' },
+                { name: 'Tilda', leader: 'hats', fav: 'know', skill: 'diplomacy' },
+            ],
         },
-        foundry: {
-            name: 'The Foundry', townKind: 'Works', terrain: 3, rare: 'mercury',
-            tiers: ['swordsman', 'cyborg', 'bootvessel', 'shield', 'executor', 'juggernaut'],
-            dwellings: ['Drill Yard', 'Brain Vats', 'Boot Works', 'Shield Hall', 'Executor Dock', 'Juggernaut Line'],
-            special: { name: 'Assembly Line', text: 'Adds 1 Executor to the weekly growth.', effect: 'assembly' },
+        bugs: {
+            name: 'Bugs', townKind: 'Mound', terrain: 1, rare: 'crystal', captain: 'shrooms',
+            tiers: ['ant', 'queenbug', 'spider', 'goliath', 'ladybug'],
+            dwellings: ['Ant Tunnels', 'Egg Chamber', 'Web Hollow', 'Goliath Burrow', 'Spotted Nest'],
+            special: { name: 'Brood Pit', text: 'Adds 4 Ants to the weekly growth.', grow: { ant: 4 } },
+            towns: ['Skitterdeep', 'Molt', 'Chitin Hollow', 'Underleaf'],
+            heroes: [
+                { name: 'Zzik', leader: 'shrooms', fav: 'lead', skill: 'tactics' },
+                { name: 'Tamsin Threelegs', leader: 'shrooms', fav: 'log', skill: 'pathfinding' },
+                { name: 'Orb', leader: 'shrooms', fav: 'pow', skill: 'wisdom' },
+                { name: 'Kessith', leader: 'shrooms', fav: 'know', skill: 'intelligence' },
+                { name: 'Humm', leader: 'shrooms', fav: 'lead', skill: 'medic' },
+                { name: 'Old Mandible', leader: 'shrooms', fav: 'pow', skill: 'estates' },
+                { name: 'Pip', leader: 'shrooms', fav: 'log', skill: 'scouting' },
+                { name: 'Morel', leader: 'shrooms', fav: 'know', skill: 'learning' },
+            ],
+        },
+        promoters: {
+            name: 'Promoters', townKind: 'Keep', terrain: 5, rare: 'sulfur', captain: 'twokings',
+            tiers: ['swordsman', 'pikeman', 'shield', 'fencer', 'gargoyle', 'sleeper'],
+            dwellings: ['Drill Yard', 'Pike Yard', 'Shield Hall', 'Fencing School', 'Gargoyle Perch', 'Dragon Cave'],
+            special: { name: 'Dragon Nursery', text: 'Adds 1 Sleeping Dragon to the weekly growth.', grow: { sleeper: 1 } },
+            towns: ['Northwatch', 'Stormhold', 'Blackvial', 'Sleeping Peak'],
+            heroes: [
+                { name: 'Hakon', leader: 'northking', fav: 'lead', skill: 'tactics' },
+                { name: 'Dr. Marrow', leader: 'doctor', fav: 'pow', skill: 'wisdom' },
+                { name: 'Sigrid and Dr. Pall', leader: 'twokings', fav: 'lead', skill: 'medic' },
+                { name: 'Dr. Vesper', leader: 'doctor', fav: 'know', skill: 'intelligence' },
+                { name: 'Eirik', leader: 'northking', fav: 'log', skill: 'pathfinding' },
+                { name: 'Yrsa and Dr. Crake', leader: 'twokings', fav: 'pow', skill: 'learning' },
+                { name: 'Torvald', leader: 'northking', fav: 'lead', skill: 'diplomacy' },
+                { name: 'Dr. Quill', leader: 'doctor', fav: 'log', skill: 'scouting' },
+            ],
+        },
+        cyborgs: {
+            name: 'Cyborgs', townKind: 'Works', terrain: 3, rare: 'mercury', captain: 'twocrystals',
+            tiers: ['cyborg', 'bootvessel', 'executor', 'juggernaut'],
+            dwellings: ['Brain Vats', 'Boot Works', 'Executor Dock', 'Juggernaut Line'],
+            special: { name: 'Assembly Line', text: 'Adds 2 Executors to the weekly growth.', grow: { executor: 2 } },
             towns: ['Cogsworth', 'Slagheap', 'Boilerton', 'Ninth Furnace'],
-            classes: { might: 'Foreman', magic: 'Voltaist' },
-            heroes: ['Rivet', 'Ada Coil', 'Brunt', 'Sprocket', 'Vex', 'Dr. Ohm'],
+            heroes: [
+                { name: 'Rivet', leader: 'crystal', fav: 'lead', skill: 'tactics' },
+                { name: 'Ada Coil', leader: 'empowered', fav: 'pow', skill: 'wisdom' },
+                { name: 'Brunt and Bolt', leader: 'twocrystals', fav: 'lead', skill: 'medic' },
+                { name: 'Sprocket', leader: 'crystal', fav: 'log', skill: 'pathfinding' },
+                { name: 'Vex', leader: 'empowered', fav: 'log', skill: 'scouting' },
+                { name: 'Dr. Ohm', leader: 'crystal', fav: 'know', skill: 'intelligence' },
+                { name: 'Flux and Gauss', leader: 'twocrystals', fav: 'pow', skill: 'learning' },
+                { name: 'Nine', leader: 'empowered', fav: 'know', skill: 'estates' },
+            ],
         },
     };
-    const GROWTH = [6, 4, 3, 2, 2, 1];
 
-    // Buildings shared by every town. dwell1..dwell6 and special are named by faction.
+    // Buildings shared by every town. special is named by faction; the homes of the
+    // creatures (dwell1, dwell2, ...) are worked out in core.js, one per creature.
     const BUILDINGS = {
-        hall1: { name: 'Village Hall', text: 'Earns 500 gold a day.', cost: {}, req: [] },
-        hall2: { name: 'Town Hall', text: 'Earns 1000 gold a day.', cost: { gold: 2500 }, req: ['hall1', 'tavern'], replaces: 'hall1' },
-        hall3: { name: 'City Hall', text: 'Earns 2000 gold a day.', cost: { gold: 5000 }, req: ['hall2', 'market', 'mage1'], replaces: 'hall2' },
-        hall4: { name: 'Capitol', text: 'Earns 4000 gold a day. You can only have one.', cost: { gold: 10000 }, req: ['hall3', 'castle'], replaces: 'hall3' },
+        hall1: { name: 'Elder House', text: 'Earns 500 gold a day.', cost: {}, req: [] },
+        hall2: { name: 'Council House', text: 'Earns 1000 gold a day.', cost: { gold: 2500 }, req: ['hall1', 'tavern'], replaces: 'hall1' },
+        hall3: { name: 'Merchant Court', text: 'Earns 2000 gold a day.', cost: { gold: 5000 }, req: ['hall2', 'market', 'mage1'], replaces: 'hall2' },
+        hall4: { name: 'High Seat', text: 'Earns 4000 gold a day. You can only have one.', cost: { gold: 10000 }, req: ['hall3', 'castle'], replaces: 'hall3' },
         tavern: { name: 'Tavern', text: 'Hire new heroes here.', cost: { gold: 500, wood: 5 }, req: [] },
         market: { name: 'Marketplace', text: 'Trade one resource for another. More markets give better rates.', cost: { gold: 500, wood: 5 }, req: [] },
-        silo: { name: 'Resource Silo', text: 'Produces 1 wood, 1 ore and 1 of the town\'s rare resource each day.', cost: { gold: 4000, ore: 5 }, req: ['market'] },
-        fort: { name: 'Fort', text: 'Walls on the board when the town is attacked. Needed for the best dwellings.', cost: { gold: 3000, wood: 10, ore: 10 }, req: [] },
-        citadel: { name: 'Citadel', text: 'Longer walls and 50% more creature growth.', cost: { gold: 2500, ore: 5 }, req: ['fort'], replaces: 'fort' },
-        castle: { name: 'Castle', text: 'Full walls and double creature growth.', cost: { gold: 5000, wood: 10, ore: 10 }, req: ['citadel'], replaces: 'citadel' },
-        mage1: { name: 'Mage Guild 1', text: 'Visiting heroes learn level 1 spells and rest to refill mana.', cost: { gold: 2000, wood: 5, ore: 5 }, req: [] },
-        mage2: { name: 'Mage Guild 2', text: 'Adds level 2 spells.', cost: { gold: 1000, wood: 5, ore: 5, mercury: 3, sulfur: 3, crystal: 3, gems: 3 }, req: ['mage1'], replaces: 'mage1' },
-        mage3: { name: 'Mage Guild 3', text: 'Adds level 3 spells.', cost: { gold: 1000, wood: 5, ore: 5, mercury: 5, sulfur: 5, crystal: 5, gems: 5 }, req: ['mage2'], replaces: 'mage2' },
+        silo: { name: 'Storehouse', text: 'Produces 1 wood, 1 ore and 1 of the town\'s rare resource each day.', cost: { gold: 4000, ore: 5 }, req: ['market'] },
+        fort: { name: 'Palisade', text: 'Walls on the board when the town is attacked. Needed for the best dwellings.', cost: { gold: 3000, wood: 10, ore: 10 }, req: [] },
+        citadel: { name: 'Ramparts', text: 'Longer walls and 50% more creature growth.', cost: { gold: 2500, ore: 5 }, req: ['fort'], replaces: 'fort' },
+        castle: { name: 'Great Walls', text: 'The full wall and double creature growth.', cost: { gold: 5000, wood: 10, ore: 10 }, req: ['citadel'], replaces: 'citadel' },
+        mage1: { name: 'Spell Tower 1', text: 'Visiting heroes learn level 1 spells and rest to refill mana.', cost: { gold: 2000, wood: 5, ore: 5 }, req: [] },
+        mage2: { name: 'Spell Tower 2', text: 'Adds level 2 spells.', cost: { gold: 1000, wood: 5, ore: 5, mercury: 3, sulfur: 3, crystal: 3, gems: 3 }, req: ['mage1'], replaces: 'mage1' },
+        mage3: { name: 'Spell Tower 3', text: 'Adds level 3 spells.', cost: { gold: 1000, wood: 5, ore: 5, mercury: 5, sulfur: 5, crystal: 5, gems: 5 }, req: ['mage2'], replaces: 'mage2' },
         special: { cost: { gold: 1500, wood: 5 }, req: ['dwell2'] },
-        dwell1: { cost: { gold: 300 }, req: [] },
-        dwell2: { cost: { gold: 1000, wood: 5 }, req: ['dwell1'] },
-        dwell3: { cost: { gold: 1500, ore: 5 }, req: ['dwell1'] },
-        dwell4: { cost: { gold: 2000, wood: 5, ore: 5 }, req: ['dwell2'] },
-        dwell5: { cost: { gold: 3000, wood: 5, ore: 10, rare: 3 }, req: ['dwell3', 'fort'] },
-        dwell6: { cost: { gold: 7000, wood: 10, ore: 10, rare: 8 }, req: ['dwell4', 'dwell5', 'mage1'] },
     };
+    // What a creature home costs, from the first to the best in a town.
+    const DWELLINGS = [
+        { gold: 300 }, { gold: 1000, wood: 5 }, { gold: 1500, ore: 5 }, { gold: 2000, wood: 5, ore: 5 },
+        { gold: 3000, wood: 5, ore: 10, rare: 3 }, { gold: 7000, wood: 10, ore: 10, rare: 8 },
+    ];
 
     const SKILLS = {
-        logistics: { name: 'Logistics', text: ['+10% movement', '+20% movement', '+30% movement'] },
         pathfinding: { name: 'Pathfinding', text: ['Rough ground costs a little less', 'Rough ground costs much less', 'Rough ground costs nothing extra'] },
         scouting: { name: 'Scouting', text: ['+1 sight', '+2 sight', '+4 sight'] },
         estates: { name: 'Estates', text: ['+125 gold a day', '+250 gold a day', '+500 gold a day'] },
         learning: { name: 'Learning', text: ['+10% experience', '+20% experience', '+30% experience'] },
         wisdom: { name: 'Wisdom', text: ['Can learn level 3 spells', 'Level 3 spells, all spells cost 1 less mana', 'Level 3 spells, all spells cost 2 less mana'] },
         intelligence: { name: 'Intelligence', text: ['+25% mana', '+50% mana', '+100% mana'] },
-        medic: { name: 'First Aid', text: ['Save 1 more fallen piece after a battle', 'Save 2 more fallen pieces', 'Save 3 more fallen pieces'] },
+        medic: { name: 'First Aid', text: ['Save your best fallen piece after a battle', 'Save your 2 best fallen pieces', 'Save your 3 best fallen pieces'] },
         tactics: { name: 'Tactics', text: ['Deploy on three rows', 'Three rows and 1 opening move', 'Three rows and 2 opening moves'] },
         diplomacy: { name: 'Diplomacy', text: ['Some neutral creatures join you', 'More neutral creatures join you', 'Many neutral creatures join you'] },
     };
@@ -138,7 +208,7 @@
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
         rally: { name: 'Second Wind', level: 3, mana: 14, where: 'battle', target: 'none', text: p => `Your best fallen piece worth up to ${fmt(1 + p)} returns to an empty square on your home rows.` },
         meteor: { name: 'Meteor', level: 3, mana: 16, where: 'battle', target: 'square', text: p => `Destroys every piece worth up to ${fmt(meteorLimit(p))} in a 3 by 3 area, yours included. Heroes are immune.` },
-        portal: { name: 'Town Portal', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
+        portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
     };
     function boltLimit(p) { return 1 + 0.5 * p; }
     function meteorLimit(p) { return 1 + 0.4 * p; }
@@ -149,41 +219,42 @@
 
     // slot: weapon, shield, helm, armor, boots, neck, ring, misc
     const ARTIFACTS = {
-        splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, att: 2 },
-        gambit: { name: 'Gambit Blade', slot: 'weapon', tier: 2, att: 4 },
-        checkmaker: { name: 'The Checkmaker', slot: 'weapon', tier: 3, att: 6, def: 1 },
-        potlid: { name: 'Pot Lid', slot: 'shield', tier: 1, def: 2 },
-        bulwark: { name: 'Rook Bulwark', slot: 'shield', tier: 2, def: 4 },
+        splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, lead: 2 },
+        gambit: { name: 'Gambit Blade', slot: 'weapon', tier: 2, lead: 4 },
+        checkmaker: { name: 'The Checkmaker', slot: 'weapon', tier: 3, lead: 7, pow: 1 },
+        potlid: { name: 'Pot Lid', slot: 'shield', tier: 1, log: 1 },
+        bulwark: { name: 'Rook Bulwark', slot: 'shield', tier: 2, log: 2, know: 1 },
         jester: { name: 'Jester\'s Cap', slot: 'helm', tier: 1, know: 1, pow: 1 },
         mitre: { name: 'Crooked Mitre', slot: 'helm', tier: 2, know: 3 },
-        crown8: { name: 'Crown of the Eighth Rank', slot: 'helm', tier: 3, att: 2, def: 2, pow: 2, know: 2 },
-        quilt: { name: 'Quilted Vest', slot: 'armor', tier: 1, def: 1, att: 1 },
-        ivory: { name: 'Ivory Plate', slot: 'armor', tier: 2, def: 3, att: 1 },
-        ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, def: 5, pow: 1 },
-        slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, move: 200 },
-        striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, move: 400 },
+        crown8: { name: 'Crown of the Eighth Rank', slot: 'helm', tier: 3, pow: 2, know: 2, lead: 4, log: 1 },
+        quilt: { name: 'Quilted Vest', slot: 'armor', tier: 1, lead: 2 },
+        ivory: { name: 'Ivory Plate', slot: 'armor', tier: 2, lead: 4 },
+        ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, lead: 6, know: 1 },
+        slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, log: 3 },
+        striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, log: 6 },
         spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 2 },
         purse: { name: 'Bottomless Purse', slot: 'misc', tier: 2, gold: 500 },
-        hourglass: { name: 'Chess Clock', slot: 'misc', tier: 3, opening: 1, move: 200 },
+        hourglass: { name: 'Chess Clock', slot: 'misc', tier: 3, opening: 1, log: 3 },
         bandage: { name: 'Endless Bandage', slot: 'misc', tier: 2, saved: 1 },
         beads: { name: 'Mana Beads', slot: 'neck', tier: 1, know: 2 },
         pendant: { name: 'Diagonal Pendant', slot: 'neck', tier: 2, pow: 3 },
         ringp: { name: 'Ring of Sparks', slot: 'ring', tier: 1, pow: 1 },
         ringk: { name: 'Ring of Notes', slot: 'ring', tier: 1, know: 1 },
-        ringa: { name: 'Ring of the Open File', slot: 'ring', tier: 2, att: 2, def: 2 },
+        ringa: { name: 'Ring of the Open File', slot: 'ring', tier: 2, pow: 1, know: 2 },
     };
     const SLOTS = { helm: 1, neck: 1, weapon: 1, shield: 1, armor: 1, ring: 2, boots: 1, misc: 3 };
-    const STAT_NAMES = { att: 'Attack', def: 'Defense', pow: 'Power', know: 'Knowledge' };
+    const STAT_NAMES = { pow: 'Power', know: 'Knowledge', lead: 'Leadership', log: 'Logistics' };
+    // How much one step of a property is: level-ups, training sites, favourites.
+    const STAT_STEP = { pow: 1, know: 1, lead: 4, log: 1 };
 
     function artifactText(id) {
         const a = ARTIFACTS[id];
         const out = [];
-        for (const k of ['att', 'def', 'pow', 'know']) if (a[k]) out.push(`+${a[k]} ${STAT_NAMES[k]}`);
-        if (a.move) out.push(`+${a.move} movement`);
+        for (const k of ['pow', 'know', 'lead', 'log']) if (a[k]) out.push(`+${a[k]} ${STAT_NAMES[k]}`);
         if (a.sight) out.push(`+${a.sight} sight`);
         if (a.gold) out.push(`+${a.gold} gold a day`);
         if (a.opening) out.push(`+${a.opening} opening move`);
-        if (a.saved) out.push(`saves ${a.saved} more fallen piece`);
+        if (a.saved) out.push(`saves ${a.saved} fallen ${a.saved > 1 ? 'pieces' : 'piece'}`);
         return out.join(', ');
     }
 
@@ -201,8 +272,8 @@
     };
 
     const api = {
-        RESOURCES, RARE, CREATURES, TERRAINS, FACTIONS, GROWTH, BUILDINGS, SKILLS, SKILL_RANKS, SPELLS,
-        ARTIFACTS, SLOTS, STAT_NAMES, PLAYER_COLORS, DIFFICULTY, artifactText,
+        RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
+        ARTIFACTS, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
         boltLimit, meteorLimit, wardTurns, frostTurns,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

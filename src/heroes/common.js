@@ -16,8 +16,11 @@
     }
     const spriteImg = (key, s, alt) => `<img src="${toUrl(key, s.c)}" alt="${esc(alt || '')}">`;
     const pieceImg = (icon, color, alt) => `<img src="${toUrl('p' + color + icon, A.piece(icon, color))}" alt="${esc(alt || '')}">`;
-    const creatureImg = (cid, color) => pieceImg(D.CREATURES[cid].icon, color || 'white', D.CREATURES[cid].name);
-    const heroImg = (h, color) => pieceImg(A.portrait(h), color || 'white', h.name);
+    // data-unit makes the hover note below appear
+    const creatureImg = (cid, color) => pieceImg(D.CREATURES[cid].icon, color || 'white', D.CREATURES[cid].name).replace('<img', `<img data-unit="${cid}"`);
+    const leaderImg = (leader, color, alt) => `<img src="${toUrl('l' + color + leader, A.leaderPic(leader, color))}" alt="${esc(alt || '')}">`;
+    const heroImg = (h, color) => leaderImg(h.leader, color || 'white', h.name);
+    const points = n => `${n} Leadership ${n === 1 ? 'point' : 'points'}`;
     const resImg = k => spriteImg('res-' + k, A.resource(k), k);
     const artImg = id => spriteImg('art-' + id, A.artifact(id), D.ARTIFACTS[id].name);
     const spellImg = id => spriteImg('spell-' + id, A.spell(id), '');
@@ -32,7 +35,7 @@
             const a = army[i];
             const data = o.side ? `data-side="${o.side}" data-i="${i}"` : '';
             out += a
-                ? `<button class="slot ${o.dark ? 'dark' : ''}" ${data} data-cid="${a.cid}" title="${esc(D.CREATURES[a.cid].name)}">${creatureImg(a.cid, o.dark ? 'black' : 'white')}<em class="num">${a.n}</em></button>`
+                ? `<button class="slot ${o.dark ? 'dark' : ''}" ${data} data-unit="${a.cid}" data-n="${a.n}">${creatureImg(a.cid, o.dark ? 'black' : 'white')}<em class="num">${a.n}</em></button>`
                 : o.side ? `<button class="slot empty live" ${data} aria-label="Empty slot"></button>` : '<span class="slot empty"></span>';
         }
         return `<div class="army">${out}</div>`;
@@ -77,8 +80,29 @@
     }
     function creatureCard(cid, n) {
         const c = D.CREATURES[cid];
-        return ask(n ? `${c.plural} (${n})` : c.name, `<div class="armyline"><div class="face" style="background:#6d8a4f">${creatureImg(cid)}</div><div><p>${esc(c.text)}</p><p class="dim">Worth ${c.value}. Costs ${costHtml(c.cost)}</p></div></div>`);
+        return ask(n ? `${c.plural} (${n})` : c.name, `<div class="armyline"><div class="face" style="background:#6d8a4f">${creatureImg(cid)}</div><div><p>${esc(c.text)}</p><p class="dim">${points(c.pts)} each. Costs ${costHtml(c.cost)}</p></div></div>`);
     }
+
+    // ---- Hovering a creature anywhere shows what it is and the Leadership it takes ----
+    function unitNote(cid, n) {
+        const c = D.CREATURES[cid];
+        return `<b>${esc(c.name)}</b><span class="pts">${points(c.pts)}${n > 1 ? ` each, ${c.pts * n} for all ${n}` : ''}</span><span>${esc(c.text)}</span>`;
+    }
+    const note = document.createElement('div');
+    note.id = 'unitNote'; note.hidden = true;
+    document.body.append(note);
+    let noted = null;
+    function hideNote() { noted = null; note.hidden = true; }
+    document.addEventListener('pointermove', e => {
+        const t = e.pointerType !== 'touch' && !e.buttons && e.target.closest && e.target.closest('[data-unit]');
+        if (!t) { if (noted) hideNote(); return; }
+        if (noted !== t) { const box = t.closest('[data-n]') || t; note.innerHTML = unitNote(t.dataset.unit, +box.dataset.n || 1); note.hidden = false; noted = t; }
+        const w = note.offsetWidth, h = note.offsetHeight;
+        note.style.left = Math.max(6, Math.min(innerWidth - w - 6, e.clientX + 16)) + 'px';
+        note.style.top = (e.clientY + 18 + h > innerHeight - 6 ? Math.max(6, e.clientY - h - 12) : e.clientY + 18) + 'px';
+    });
+    document.addEventListener('pointerdown', hideNote, true);
+    document.addEventListener('wheel', hideNote, { passive: true, capture: true });
 
     // ---- Sounds: a few short synthesised notes ----
     let audio = null, muted = false;
@@ -103,5 +127,5 @@
     }
     function toggleMute() { muted = !muted; try { localStorage.setItem('chesslords-muted', muted ? '1' : '0'); } catch (e) { /* storage blocked */ } return muted; }
 
-    root.HeroesCommon = { $, esc, wait, spriteImg, pieceImg, creatureImg, heroImg, resImg, artImg, spellImg, costHtml, slotsHtml, dialog, dialogOpen, ask, toast, creatureCard, sound, toggleMute, isMuted: () => muted };
+    root.HeroesCommon = { $, esc, wait, spriteImg, pieceImg, creatureImg, leaderImg, heroImg, points, resImg, artImg, spellImg, costHtml, slotsHtml, dialog, dialogOpen, ask, toast, creatureCard, sound, toggleMute, isMuted: () => muted };
 })(self);
