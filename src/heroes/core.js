@@ -331,7 +331,8 @@
         const price = (f.costs && f.costs[f.tiers[i]]) || D.DWELLINGS[i === 0 ? 0 : Math.round(1 + (i - 1) * (D.DWELLINGS.length - 2) / (last - 1))];
         return {
             name: f.dwellings[i], text: `Home of the ${c.name}. ${c.grow} can be recruited each week.`, cost: price,
-            req: before ? ['dwell' + (f.tiers.indexOf(before) + 1), ...(i === last ? f.bestNeeds || ['fort', 'mage1'] : [])] : [],
+            req: f.homeNeeds && f.homeNeeds[f.tiers[i]] ? f.homeNeeds[f.tiers[i]].map(r => (f.tiers.includes(r) ? 'dwell' + (f.tiers.indexOf(r) + 1) : r))
+                : before ? ['dwell' + (f.tiers.indexOf(before) + 1), ...(i === last ? f.bestNeeds || ['fort', 'mage1'] : [])] : [],
         };
     }
     function buildingInfo(town, id) {
@@ -365,6 +366,7 @@
         town.built.push(id);
         town.builtToday = true;
         if (homeTier(id) >= 0) town.stock[homeTier(id)] = weeklyGrowth(town, homeTier(id));
+        if (hasSpecial(town, 'shop') && !town.shop) stockShop(G, town);
         if (id.startsWith('mage')) { const h = heroAt(G, town.x, town.y); if (h) visitTown(G, h, town); }
         return true;
     }
@@ -382,6 +384,19 @@
     function mageLevel(town) { return hasBuilding(town, 'mage3') ? 3 : hasBuilding(town, 'mage2') ? 2 : hasBuilding(town, 'mage1') ? 1 : 0; }
     function wallLevel(town) { return hasBuilding(town, 'castle') ? 3 : hasBuilding(town, 'citadel') ? 2 : hasBuilding(town, 'fort') ? 1 : 0; }
     const hasSpecial = (town, effect) => D.FACTIONS[town.faction].special.effect === effect && hasBuilding(town, 'special');
+    // The Relic Shop offers one artifact of each tier; a sold one leaves an empty shelf.
+    function stockShop(G, town) {
+        town.shop = [1, 2, 3].map(tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier)));
+    }
+    const artifactPrice = id => D.ARTIFACT_PRICES[D.ARTIFACTS[id].tier];
+    function buyArtifact(G, town, h, i) {
+        const id = town.shop && town.shop[i];
+        if (!id || !hasSpecial(town, 'shop') || h.owner !== town.owner || h.x !== town.x || h.y !== town.y) return null;
+        if (!pay(G.players[town.owner], { gold: artifactPrice(id) })) return null;
+        town.shop[i] = null;
+        giveArtifact(h, id);
+        return id;
+    }
     // Recruits join hero `h`, as far as their Leadership goes, or the garrison.
     function recruit(G, town, tier, n, h) {
         const army = h ? h.army : town.garrison;
@@ -933,6 +948,7 @@
                 if (!hasBuilding(t, 'dwell' + (i + 1))) continue;
                 t.stock[i] += weeklyGrowth(t, i) + (D.FACTIONS[t.faction].tiers[i] === cid ? Math.max(1, Math.round(5 / D.CREATURES[cid].value)) : 0);
             }
+            if (hasSpecial(t, 'shop')) stockShop(G, t);
             if (t.owner === null) addToArmy(t.garrison, D.FACTIONS[t.faction].tiers[rint(G, 0, 2)], 2);
         }
         for (const o of Object.values(G.objects)) {
@@ -1012,7 +1028,16 @@
             const n = affordable(purse, cid, t.stock[i]);
             if (n > 0) recruit(G, t, i, n);
         }
-        if (visitor && visitor.owner === p.id) bestArmy(visitor, t.garrison);
+        if (visitor && visitor.owner === p.id) {
+            bestArmy(visitor, t.garrison);
+            // buys the best artifact it has gold to spare for, if the hero would wear it
+            for (let i = 2; t.shop && i >= 0; i--) {
+                const id = t.shop[i];
+                if (!id || p.res.gold < artifactPrice(id) + 2500) continue;
+                const { slot, tier } = D.ARTIFACTS[id];
+                if (wornCount(visitor, slot) < D.SLOTS[slot] || visitor.worn.some(a => D.ARTIFACTS[a].slot === slot && D.ARTIFACTS[a].tier < tier)) buyArtifact(G, t, visitor, i);
+            }
+        }
     }
     function aiHire(G, p) {
         const want = G.day < 3 ? 2 : 3;
@@ -1430,7 +1455,7 @@
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
         xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
-        gainXp, learnSkill, giveArtifact, toggleArtifact, hireHero, visitTown,
+        gainXp, learnSkill, giveArtifact, toggleArtifact, hasSpecial, stockShop, artifactPrice, buyArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,
         flood, pathFrom, findPath, planPath, stepCost, stepHero, openChest,

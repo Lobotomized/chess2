@@ -732,7 +732,7 @@
                 ${v ? armyLine(v.army, 'b', `<button class="face" data-t="hero" title="${esc(v.name)}">${U.heroImg(v)}</button>`) : ''}
                 <p class="dim">${v ? esc(leadText(v)) : 'No hero is visiting. New recruits wait in the garrison.'} The garrison's captain can lead ${C.captainLead(t)} points when the town is attacked${C.armyPoints(t.garrison) > C.captainLead(t) ? `. ${C.armyPoints(t.garrison)} are here, so only the best will fight` : ''}. Better walls raise this.</p>
                 <div class="row apart"><span class="row">${sw.button()}${v ? '<button class="btn small alt" data-t="all">Fill hero\'s army</button><button class="btn small alt" data-t="best">Give the best army</button>' : ''}</span>
-                <span class="row townacts"><button class="btn alt" data-t="build">Build</button><button class="btn alt" data-t="recruit">Recruit</button><button class="btn alt" data-t="tavern" ${C.hasBuilding(t, 'tavern') ? '' : 'disabled'}>Tavern</button><button class="btn alt" data-t="market" ${C.hasBuilding(t, 'market') ? '' : 'disabled'}>Market</button><button class="btn" data-close="ok">Leave</button></span></div></div>`;
+                <span class="row townacts"><button class="btn alt" data-t="build">Build</button><button class="btn alt" data-t="recruit">Recruit</button><button class="btn alt" data-t="tavern" ${C.hasBuilding(t, 'tavern') ? '' : 'disabled'}>Tavern</button><button class="btn alt" data-t="market" ${C.hasBuilding(t, 'market') ? '' : 'disabled'}>Market</button>${D.FACTIONS[t.faction].special.effect === 'shop' ? `<button class="btn alt" data-t="shop" ${C.hasSpecial(t, 'shop') ? '' : 'disabled'}>Relic Shop</button>` : ''}<button class="btn" data-close="ok">Leave</button></span></div></div>`;
             sw.mark(d.el);
         }
         const under = e => { const r = view.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return spots.slice().reverse().find(s => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h); };
@@ -744,6 +744,7 @@
             else if (id === 'tavern') await tavern(t);
             else if (id === 'market') await market();
             else if (id.startsWith('mage')) await guild(t);
+            else if (id === 'shop' || (id === 'special' && C.hasSpecial(t, 'shop'))) await relicShop(t, visitor());
             else { const i = C.buildingInfo(t, id); await ask(i.name, `<p>${esc(i.text)}</p>`); }
             draw(); update();
         }
@@ -801,6 +802,23 @@
         if (v === null || v === '') return;
         const h = C.hireHero(G, me.id, +v, t);
         if (h) { heroId = h.id; path = null; sound('win'); toast(`${esc(h.name)} joins you.`); }
+    }
+    function relicShop(t, v) {
+        const d = dialog('', {});
+        function draw() {
+            const days = 7 - C.dayOfWeek(G) + 1, shelf = (id, i) => {
+                if (!id) return '<p class="dim">This shelf is empty until next week.</p>';
+                const price = C.artifactPrice(id);
+                return `<button class="pick" data-relic="${i}" ${v && me.res.gold >= price ? '' : 'disabled'}>${U.artImg(id)}<span><b>${D.ARTIFACTS[id].name}</b><span>${D.artifactText(id)}</span>${U.costHtml({ gold: price }, me.res)}</span></button>`;
+            };
+            d.el.innerHTML = `<div class="row apart"><h2>Relic Shop</h2>${U.costHtml({ gold: me.res.gold })}</div><p class="dim">${v ? `Click an artifact to buy it for ${esc(v.name)}.` : 'Only a hero visiting the town can buy here.'} New artifacts arrive in ${days} ${days === 1 ? 'day' : 'days'}.</p>${(t.shop || [null, null, null]).map(shelf).join('')}<div class="row end"><button class="btn" data-close="ok">Back</button></div>`;
+        }
+        d.el.addEventListener('click', e => {
+            const b = e.target.closest('[data-relic]'), id = b && !b.disabled && C.buyArtifact(G, t, v, +b.dataset.relic);
+            if (id) { sound('gain'); toast(`${esc(v.name)} buys the ${D.ARTIFACTS[id].name}.`); draw(); }
+        });
+        draw();
+        return d.done;
     }
     function market() {
         const d = dialog('', {});

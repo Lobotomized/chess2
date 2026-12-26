@@ -34,12 +34,12 @@
         goliath: { name: 'Goliath Bug', plural: 'Goliath Bugs', factory: 'goliathbugFactory', icon: 'GoliathBug', value: 7.5, pts: 7.5, grow: 1, only: 'shrooms', cost: { gold: 1100, mercury: 1 }, text: 'Moves like a rook and a king together. If one of your Shrooms falls it only steps like a king.' },
         ladybug: { name: 'Ladybug', plural: 'Ladybugs', factory: 'ladybugFactory', icon: 'LadyBug', value: 7.5, pts: 7.5, grow: 1, only: 'shrooms', cost: { gold: 1100, crystal: 1 }, text: 'Crawls one straight step, then fans out diagonally from there if the way is clear. If one of your Shrooms falls it only steps like a king.' },
 
-        swordsman: { name: 'Swordsman', plural: 'Swordsmen', factory: 'swordsMen', icon: 'Swordsmen', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 70 }, text: 'Steps and captures on the three squares in front of it.' },
+        swordsman: { name: 'Swordsman', plural: 'Swordsmen', factory: 'swordsMen', icon: 'Swordsmen', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 80 }, text: 'Steps and captures on the three squares in front of it.' },
         pikeman: { name: 'Pikeman', plural: 'Pikemen', factory: 'pikeman', icon: 'Pikeman', value: 1, pts: 1, grow: 6, front: true, cost: { gold: 80 }, text: 'Walks forward or sideways without capturing. Strikes the three squares two rows ahead.' },
         shield: { name: 'Shieldmaiden', plural: 'Shieldmaidens', factory: 'shield', icon: 'Shield', value: 2.5, pts: 2.5, grow: 3, cost: { gold: 260 }, text: 'Slides sideways any distance and steps one square forward or back.' },
         fencer: { name: 'Fencer', plural: 'Fencers', factory: 'fencer', icon: 'Fencer', value: 2, pts: 4, grow: 3, needs: 'NorthernKing', cost: { gold: 300 }, text: 'Frozen until its Northern King advances. For every row the king has gained, it leaps one square further along the diagonals.' },
         gargoyle: { name: 'Gargoyle', plural: 'Gargoyles', factory: 'gargoyleFactory', icon: 'Gargoyle', value: 3, pts: 4, grow: 2, needs: 'PlagueDoctor', cost: { gold: 420 }, text: 'Stone until its Plague Doctor advances. For every row the doctor has gained, it leaps one square further in straight lines.' },
-        sleeper: { name: 'Sleeping Dragon', plural: 'Sleeping Dragons', factory: 'sleepingDragon', icon: 'SleepingDragon', value: 4.5, pts: 5, grow: 2, needs: 'promoter', cost: { gold: 800, sulfur: 1 }, text: 'Asleep until your kings reach the middle of the board, both of them if there are two. Then it moves like a rook and a knight together.' },
+        sleeper: { name: 'Sleeping Dragon', plural: 'Sleeping Dragons', factory: 'sleepingDragon', icon: 'SleepingDragon', value: 4.5, pts: 5, grow: 2, needs: 'promoter', cost: { gold: 1500 }, text: 'Asleep until your kings reach the middle of the board, both of them if there are two. Then it moves like a rook and a knight together.' },
 
         cyborg: { name: 'Cyborg', plural: 'Cyborgs', factory: 'cyborgFactory', icon: 'Cyborg', value: 1.2, pts: 1.2, grow: 6, front: true, cost: { gold: 90 }, text: 'Jumps two squares ahead and can swap with a friendly neighbour. Becomes a Juggernaut on the last row.' },
         bootvessel: { name: 'Bootvessel', plural: 'Bootvessels', factory: 'bootvesselFactory', icon: 'Bootvessel', value: 2, pts: 2, grow: 4, cost: { gold: 200 }, text: 'Slides diagonally but lands only on every second square. Can swap with a friendly neighbour.' },
@@ -142,7 +142,17 @@
             name: 'Promoters', townKind: 'Keep', terrain: 5, rare: 'sulfur', captain: 'twokings',
             tiers: ['swordsman', 'pikeman', 'shield', 'fencer', 'gargoyle', 'sleeper'],
             dwellings: ['Drill Yard', 'Pike Yard', 'Shield Hall', 'Fencing School', 'Gargoyle Perch', 'Dragon Cave'],
-            special: { name: 'Dragon Nursery', text: 'Adds 1 Sleeping Dragon to the weekly growth.', grow: { sleeper: 1 } },
+            // what these homes need, creatures standing for their homes
+            homeNeeds: { swordsman: [], pikeman: [], shield: ['swordsman', 'pikeman'], fencer: ['swordsman', 'fort'], gargoyle: ['pikeman', 'mage1'] },
+            costs: {
+                swordsman: { gold: 1000, ore: 5 }, pikeman: { gold: 1000, wood: 5 }, shield: { gold: 1500, wood: 5, ore: 5 },
+                fencer: { gold: 3000, crystal: 5 }, gargoyle: { gold: 3000, mercury: 5 },
+                sleeper: { gold: 7000, wood: 10, ore: 10 },
+            },
+            special: {
+                name: 'Relic Shop', text: 'Sells artifacts to visiting heroes, 3 different ones each week.', effect: 'shop', req: [],
+                cost: { gold: 5000, wood: 2, ore: 2, mercury: 2, sulfur: 2, crystal: 2, gems: 2 },
+            },
             towns: ['Northwatch', 'Stormhold', 'Blackvial', 'Sleeping Peak'],
             heroes: [
                 { name: 'Hakon', leader: 'northking', fav: 'lead', skill: 'tactics' },
@@ -256,6 +266,8 @@
         ringk: { name: 'Ring of Notes', slot: 'ring', tier: 1, know: 1 },
         ringa: { name: 'Ring of the Open File', slot: 'ring', tier: 2, pow: 1, know: 2 },
     };
+    // What the Relic Shop asks in gold for an artifact of each tier.
+    const ARTIFACT_PRICES = { 1: 2500, 2: 5000, 3: 10000 };
     const SLOTS = { helm: 1, neck: 1, weapon: 1, shield: 1, armor: 1, ring: 2, boots: 1, misc: 3 };
     const STAT_NAMES = { pow: 'Power', know: 'Knowledge', lead: 'Leadership', log: 'Logistics' };
     // How much one step of a property is: level-ups, training sites, favourites.
@@ -287,7 +299,7 @@
 
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
-        ARTIFACTS, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
+        ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
         boltLimit, meteorLimit, wardTurns, frostTurns,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

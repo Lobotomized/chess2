@@ -127,7 +127,7 @@ describe('adventure rules', () => {
             'Riding School': [], 'Rook Tower': ['Riding School'], 'Royal Stables': ['Riding School'],
         });
         // the other races still build theirs one after the other
-        for (const faction of ['promoters', 'cyborgs']) {
+        for (const faction of ['cyborgs']) {
             const ids = C.homes({ faction });
             ids.forEach((id, i) => expect(C.buildingInfo({ faction }, id).req).toEqual(i === 0 ? [] : i === ids.length - 1 ? [ids[i - 1], 'fort', 'mage1'] : [ids[i - 1]]));
         }
@@ -150,6 +150,39 @@ describe('adventure rules', () => {
         t.built.push('special');
         expect(C.weeklyGrowth(t, 3)).toBe(2);
         expect(C.weeklyGrowth(t, 2)).toBe(D.CREATURES.executor.grow);
+    });
+    test('Promoters: what their homes need and cost', () => {
+        const t = { faction: 'promoters', built: [] };
+        const info = id => { const b = C.buildingInfo(t, id); return [b.name, b.cost, b.req.map(r => C.buildingInfo(t, r).name)]; };
+        expect([...C.homes(t), 'special'].map(info)).toEqual([
+            ['Drill Yard', { gold: 1000, ore: 5 }, []],
+            ['Pike Yard', { gold: 1000, wood: 5 }, []],
+            ['Shield Hall', { gold: 1500, wood: 5, ore: 5 }, ['Drill Yard', 'Pike Yard']],
+            ['Fencing School', { gold: 3000, crystal: 5 }, ['Drill Yard', 'Palisade']],
+            ['Gargoyle Perch', { gold: 3000, mercury: 5 }, ['Pike Yard', 'Spell Tower 1']],
+            ['Dragon Cave', { gold: 7000, wood: 10, ore: 10 }, ['Gargoyle Perch', 'Palisade', 'Spell Tower 1']],
+            ['Relic Shop', { gold: 5000, wood: 2, ore: 2, mercury: 2, sulfur: 2, crystal: 2, gems: 2 }, []],
+        ]);
+        expect(['swordsman', 'pikeman', 'sleeper'].map(c => D.CREATURES[c].cost)).toEqual([{ gold: 80 }, { gold: 80 }, { gold: 1500 }]);
+    });
+    test('the Relic Shop sells three different artifacts to a visiting hero and restocks every week', () => {
+        const G = game({ faction: 'promoters' }), t = C.townsOf(G, 0)[0], h = first(G), p = G.players[0];
+        for (const k in p.res) p.res[k] = 100;
+        p.res.gold = 5000 + 2500;
+        expect(C.build(G, t, 'special')).toBe(true);
+        expect(p.res).toMatchObject({ gold: 2500, wood: 98, gems: 98 });
+        expect(t.shop.map(a => D.ARTIFACTS[a].tier)).toEqual([1, 2, 3]);
+        const [a] = t.shop;
+        h.worn = []; h.pack = []; h.x = t.x; h.y = t.y + 1;
+        expect(C.buyArtifact(G, t, h, 0)).toBe(null); // not in town
+        h.y = t.y;
+        expect(C.buyArtifact(G, t, h, 1)).toBe(null); // too expensive
+        expect(C.buyArtifact(G, t, h, 0)).toBe(a);
+        expect([h.worn, p.res.gold, t.shop[0]]).toEqual([[a], 0, null]);
+        expect(C.buyArtifact(G, t, h, 0)).toBe(null); // sold out
+        const day = G.day;
+        while (C.dayOfWeek(G) !== 1 || G.day === day) C.endTurn(G);
+        expect(t.shop.every(x => D.ARTIFACTS[x])).toBe(true);
     });
     test('Bugs: Goliath Burrow and Spotted Nest both follow Web Hollow, at their own prices', () => {
         const G = game({ faction: 'bugs' }), t = C.townsOf(G, 0)[0];
