@@ -76,13 +76,16 @@ describe('adventure rules', () => {
         expect(seen.size).toBe(4);
         for (const id of Object.keys(D.ARTIFACTS)) expect(D.artifactText(id)).toMatch(/\d/);
     });
-    test('artifacts are worth 1, 3 or 7 steps of a property by tier', () => {
+    test('artifacts are worth 1, 3, 7, 12 or 18 steps of a property by tier, and every kind has all five', () => {
         const step = { ...D.STAT_STEP, sight: 3, gold: 200 }, other = ['bandage', 'hourglass'];
         for (const [id, a] of Object.entries(D.ARTIFACTS)) {
             if (other.includes(id)) continue;
             const { name, slot, tier, ...gives } = a;
-            expect([name, Object.keys(gives).reduce((n, k) => n + gives[k] / step[k], 0)]).toEqual([name, { 1: 1, 2: 3, 3: 7 }[tier]]);
+            expect([name, Object.keys(gives).reduce((n, k) => n + gives[k] / step[k], 0)]).toEqual([name, [0, 1, 3, 7, 12, 18][tier]]);
         }
+        const pure = Object.values(D.ARTIFACTS).map(a => [a.tier, Object.keys(a).filter(k => step[k])]).filter(a => a[1].length === 1).map(a => a[1][0] + a[0]);
+        for (const k of Object.keys(step)) for (let tier = 1; tier <= 5; tier++) expect(pure).toContain(k + tier);
+        expect(D.ARTIFACTS.hourglass.tier).toBe(5);
     });
     test('gold artifacts pay every day, and the Chess Clock gives one opening move only', () => {
         const G = game(), h = first(G);
@@ -190,7 +193,9 @@ describe('adventure rules', () => {
         p.res.gold = 5000 + 2500;
         expect(C.build(G, t, 'special')).toBe(true);
         expect(p.res).toMatchObject({ gold: 2500, wood: 98, gems: 98 });
-        expect(t.shop.map(a => D.ARTIFACTS[a].tier)).toEqual([1, 2, 3]);
+        const tiers = t.shop.map(a => D.ARTIFACTS[a].tier);
+        expect(tiers.slice(0, 2)).toEqual([1, 2]);
+        expect(tiers[2]).toBeGreaterThanOrEqual(3);
         const [a] = t.shop;
         h.worn = []; h.pack = []; h.x = t.x; h.y = t.y + 1;
         expect(C.buyArtifact(G, t, h, 0)).toBe(null); // not in town
@@ -255,9 +260,11 @@ describe('adventure rules', () => {
         expect(t.stock[0]).toBeGreaterThanOrEqual(before + 6);
     });
     test('guards on the map stop multiplying before nobody can beat them', () => {
-        const G = game({ allAi: true });
+        const G = game({ allAi: true }), start = {};
+        for (const o of Object.values(G.objects)) if (o.type === 'monster') start[o.id] = C.armyValue(o.army);
         for (let i = 0; i < 7 * 30 * G.players.length; i++) C.endTurn(G);
-        for (const o of Object.values(G.objects)) if (o.type === 'monster') expect(C.armyValue(o.army)).toBeLessThan(50);
+        // only the guards of the best artifacts begin above that, and those never grow
+        for (const o of Object.values(G.objects)) if (o.type === 'monster') expect(C.armyValue(o.army)).toBeLessThan(Math.max(50, start[o.id] + 0.01));
     });
     test('walking spends movement and stops when it runs out', () => {
         const G = game(), h = first(G);

@@ -306,7 +306,7 @@
     const campfire = () => sprite('campfire', 56, 56, p => p.shadow(28, 49, 22, 4).path('M28 6 Q46 24 42 38 Q38 46 28 46 Q18 46 14 38 Q12 28 20 22 Q22 28 26 26 Q30 18 28 6 Z', '#f08a35').path('M28 24 Q38 34 34 42 Q28 46 23 42 Q20 34 28 24 Z', '#ffd96a', 1.6).line([[10, 50], [46, 42]], 7).line([[46, 50], [10, 42]], 7).line([[11, 49.6], [45, 42.4]], 3, '#8a5f3a').line([[45, 49.6], [11, 42.4]], 3, '#8a5f3a'));
 
     function artifact(id) {
-        const a = D.ARTIFACTS[id], c = ['', '#c9ccd3', '#f7c948', PINK][a.tier];
+        const a = D.ARTIFACTS[id], c = ['', '#c9ccd3', '#f7c948', PINK, '#9a7fd6', '#5fd0c0'][a.tier];
         return sprite('art-' + id, 48, 48, p => {
             p.shadow(24, 43, 16, 3.5);
             if (id === 'goldboard') {
@@ -314,6 +314,15 @@
                 for (let i = 0; i < 16; i++) p.rect(10 + (i % 4) * 7, 10 + Math.floor(i / 4) * 7, 7, 7, (i + Math.floor(i / 4)) % 2 ? '#a86a1c' : '#fff0b8', 1);
                 return;
             }
+            if (id === 'ransom' || id === 'treasury') { // a chest, open and overflowing at tier 5
+                if (a.tier === 5) for (const [x, y] of [[14, 15], [24, 11], [34, 15], [19, 19], [29, 19]]) p.oval(x, y, 5.5, 5.5, '#f7c948', 2);
+                else p.path('M7 22 Q8 9 24 9 Q40 9 41 22 Z', c);
+                p.rect(7, 21, 34, 20, a.tier === 5 ? c : '#8a5f3a').rect(20, 18, 8, 11, '#f7c948', 2);
+                return;
+            }
+            if (id === 'encyclopedia') { p.round(9, 6, 30, 36, 3, c).rect(13, 10, 22, 28, BONE, 2).line([[17, 17], [31, 17]], 2).line([[17, 23], [31, 23]], 2).line([[17, 29], [26, 29]], 2); return; }
+            if (id === 'lantern') { p.path('M17 11 Q24 1 31 11', null, 3).rect(14, 11, 20, 5, '#5a3b28', 2).round(15, 16, 18, 20, 3, '#fff0b8').path('M24 19 Q31 27 24 33 Q17 27 24 19 Z', '#f0703a', 2).rect(12, 36, 24, 6, '#5a3b28', 2); return; }
+            if (id === 'spyglass') { p.poly([[5, 34], [11, 42], [25, 31], [19, 23]], '#8a5f3a').poly([[19, 23], [25, 31], [41, 17], [33, 7]], c).line([[25, 18], [32, 26]], 2); return; }
             if (a.gold) { // a bag of coins, the better one bursting with them
                 if (a.tier > 1) p.oval(17, 11, 5, 5, '#f7c948', 2).oval(31, 11, 5, 5, '#f7c948', 2).oval(24, 8, 5, 5, '#f7c948', 2);
                 p.path('M17 16 Q4 27 9 38 Q13 43 24 43 Q35 43 39 38 Q44 27 31 16 Z', a.tier > 1 ? '#a4506a' : '#b98654').rect(15, 13, 18, 5, '#5a3b28', 2).oval(24, 30, 6.5, 6.5, '#f7c948', 2);
@@ -322,7 +331,7 @@
             switch (a.slot) {
                 case 'weapon': p.poly([[24, 3], [29, 10], [28, 30], [20, 30], [19, 10]], c).rect(13, 29, 22, 5, '#8a5f3a').rect(21, 33, 6, 9, '#5a3b28'); break;
                 case 'shield': p.path('M8 9 Q24 2 40 9 Q42 32 24 43 Q6 32 8 9 Z', c).line([[24, 6], [24, 41]], 2.4).line([[9, 21], [39, 21]], 2.4); break;
-                case 'helm': a.tier === 3 ? p.poly([[7, 38], [5, 14], [15, 24], [24, 8], [33, 24], [43, 14], [41, 38]], '#f7c948').oval(24, 31, 3.5, 3.5, PINK, 2) : p.path('M8 36 Q6 8 24 8 Q42 8 40 36 Z', c).rect(5, 33, 38, 7, '#8a5f3a').oval(24, 7, 3.5, 3.5, PINK, 2); break;
+                case 'helm': /crown/.test(id) ? p.poly([[7, 38], [5, 14], [15, 24], [24, 8], [33, 24], [43, 14], [41, 38]], '#f7c948').oval(24, 31, 3.5, 3.5, c, 2) : p.path('M8 36 Q6 8 24 8 Q42 8 40 36 Z', c).rect(5, 33, 38, 7, '#8a5f3a').oval(24, 7, 3.5, 3.5, PINK, 2); break;
                 case 'armor': p.path('M10 8 L18 5 Q24 11 30 5 L38 8 L43 19 L36 23 V42 H12 V23 L5 19 Z', c).line([[24, 12], [24, 41]], 2).line([[13, 30], [35, 30]], 2); break;
                 case 'boots': p.path('M9 7 H21 V28 Q33 28 33 38 V41 H9 Z', c).path('M24 7 H35 V24 Q45 26 44 36 V38 H34', c).line([[9, 14], [21, 14]], 2); break;
                 case 'neck': p.path('M8 7 Q10 30 24 32 Q38 30 40 7', null, 3).poly([[24, 27], [32, 35], [24, 44], [16, 35]], c); break;

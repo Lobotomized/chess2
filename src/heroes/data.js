@@ -241,8 +241,8 @@
     function fmt(n) { return String(Math.round(n * 10) / 10); }
     function turns(n) { return n === 1 ? '1 enemy turn' : `${n} turns`; }
 
-    // Artifacts that raise properties, sight or income are worth 1 step at tier 1, 3 at tier 2 and
-    // 7 at tier 3. A step is what STAT_STEP says, 3 sight or 200 gold a day.
+    // Artifacts that raise properties, sight or income are worth 1, 3, 7, 12 or
+    // 18 steps, by tier. Every kind has one in each tier. A step is what STAT_STEP says, 3 sight or 200 gold a day.
     // slot: weapon, shield, helm, armor, boots, neck, ring, misc
     const ARTIFACTS = {
         splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, lead: 4 },
@@ -262,16 +262,33 @@
         pouch: { name: 'Coin Pouch', slot: 'misc', tier: 1, gold: 200 },
         purse: { name: 'Bottomless Purse', slot: 'misc', tier: 2, gold: 600 },
         goldboard: { name: 'Golden Chessboard', slot: 'misc', tier: 3, gold: 1400 },
-        hourglass: { name: 'Chess Clock', slot: 'misc', tier: 3, opening: 1 },
+        hourglass: { name: 'Chess Clock', slot: 'misc', tier: 5, opening: 1 },
         bandage: { name: 'Endless Bandage', slot: 'misc', tier: 2, saved: 1 },
         beads: { name: 'Mana Beads', slot: 'neck', tier: 1, know: 1 },
         pendant: { name: 'Diagonal Pendant', slot: 'neck', tier: 2, pow: 3 },
         ringp: { name: 'Ring of Sparks', slot: 'ring', tier: 1, pow: 1 },
         ringk: { name: 'Ring of Notes', slot: 'ring', tier: 1, know: 1 },
         ringa: { name: 'Ring of the Open File', slot: 'ring', tier: 2, pow: 1, know: 2 },
+        mantle: { name: 'Warlord\'s Mantle', slot: 'armor', tier: 4, lead: 48 },
+        grandmaster: { name: 'The Grandmaster', slot: 'weapon', tier: 5, lead: 72 },
+        ember: { name: 'Bishop\'s Ember', slot: 'neck', tier: 3, pow: 7 },
+        stormhat: { name: 'Hat of a Hundred Storms', slot: 'helm', tier: 4, pow: 12 },
+        laststaff: { name: 'Staff of the Last Rank', slot: 'weapon', tier: 5, pow: 18 },
+        ringbooks: { name: 'Ring of Open Books', slot: 'ring', tier: 3, know: 7 },
+        encyclopedia: { name: 'Book of Every Opening', slot: 'misc', tier: 4, know: 12 },
+        endcrown: { name: 'Crown of All Endings', slot: 'helm', tier: 5, know: 18 },
+        spurs: { name: 'Knight\'s Spurs', slot: 'boots', tier: 3, log: 7 },
+        roadshield: { name: 'Shield of the Long Road', slot: 'shield', tier: 4, log: 12 },
+        farboots: { name: 'Boots of the Whole Rank', slot: 'boots', tier: 5, log: 18 },
+        lantern: { name: 'Watchman\'s Lantern', slot: 'misc', tier: 2, sight: 9 },
+        falconhelm: { name: 'Falcon Helm', slot: 'helm', tier: 3, sight: 21 },
+        queeneye: { name: 'The Queen\'s Eye', slot: 'neck', tier: 4, sight: 36 },
+        boardring: { name: 'Ring of the Whole Board', slot: 'ring', tier: 5, sight: 54 },
+        ransom: { name: 'King\'s Ransom', slot: 'misc', tier: 4, gold: 2400 },
+        treasury: { name: 'Endless Treasury', slot: 'misc', tier: 5, gold: 3600 },
     };
     // What the Relic Shop asks in gold for an artifact of each tier.
-    const ARTIFACT_PRICES = { 1: 2500, 2: 5000, 3: 10000 };
+    const ARTIFACT_PRICES = { 1: 2500, 2: 5000, 3: 10000, 4: 25000, 5: 45000 };
     const SLOTS = { helm: 1, neck: 1, weapon: 1, shield: 1, armor: 1, ring: 2, boots: 1, misc: 3 };
     const STAT_NAMES = { pow: 'Power', know: 'Knowledge', lead: 'Leadership', log: 'Logistics' };
     // How much one step of a property is: level-ups, training sites, favourites.

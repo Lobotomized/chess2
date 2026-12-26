@@ -384,9 +384,11 @@
     function mageLevel(town) { return hasBuilding(town, 'mage3') ? 3 : hasBuilding(town, 'mage2') ? 2 : hasBuilding(town, 'mage1') ? 1 : 0; }
     function wallLevel(town) { return hasBuilding(town, 'castle') ? 3 : hasBuilding(town, 'citadel') ? 2 : hasBuilding(town, 'fort') ? 1 : 0; }
     const hasSpecial = (town, effect) => D.FACTIONS[town.faction].special.effect === effect && hasBuilding(town, 'special');
-    // The Relic Shop offers one artifact of each tier; a sold one leaves an empty shelf.
+    // The Relic Shop offers a tier 1, a tier 2 and a better artifact, now and then even
+    // tier 4 or 5. A sold one leaves an empty shelf.
     function stockShop(G, town) {
-        town.shop = [1, 2, 3].map(tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier)));
+        const r = rnd(G);
+        town.shop = [1, 2, r < 0.75 ? 3 : r < 0.95 ? 4 : 5].map(tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier)));
     }
     const artifactPrice = id => D.ARTIFACT_PRICES[D.ARTIFACTS[id].tier];
     function buyArtifact(G, town, h, i) {
@@ -606,7 +608,7 @@
         if (o.type === 'artifact') {
             giveArtifact(h, o.art);
             const a = D.ARTIFACTS[o.art];
-            return { kind: 'message', title: a.name, text: `${h.name} finds an artifact: ${D.artifactText(o.art)}.`, art: o.art };
+            return { kind: 'message', title: a.name, text: `${h.name} finds a tier ${a.tier} artifact: ${D.artifactText(o.art)}.`, art: o.art };
         }
         return { kind: 'chest', gold: o.gold, xp: o.gold - 500 };
     }
@@ -1371,6 +1373,8 @@
             } else {
                 put(z, 4, far, { type: 'mine', res: 'gold', owner: null }, 34);
                 put(z, 4, far, { type: 'mine', res: pick(G, D.RARE), owner: null }, 18);
+                put(z, 4, far, { type: 'artifact', art: art(5) }, 56);
+                put(z, 4, far, { type: 'artifact', art: art(4) }, 44);
                 for (let i = 0; i < 3; i++) put(z, 4, far, { type: 'artifact', art: art(3) }, 32);
                 put(z, 4, far, { type: 'vault', army: bandFor(30, null), loot: { gold: 6000 }, art: art(3) });
                 put(z, 4, far, { ...home('scarycat'), big: true }, 20);

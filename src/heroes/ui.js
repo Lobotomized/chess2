@@ -376,7 +376,7 @@
             case 'resource': return [o.res[0].toUpperCase() + o.res.slice(1), 'Free for the taking.'];
             case 'campfire': return ['Campfire', 'Someone left gold and supplies behind.'];
             case 'chest': return ['Treasure chest', 'Gold, or experience for your hero.'];
-            case 'artifact': return [D.ARTIFACTS[o.art].name, D.artifactText(o.art) + '.'];
+            case 'artifact': return [D.ARTIFACTS[o.art].name, `Tier ${D.ARTIFACTS[o.art].tier}. ${D.artifactText(o.art)}.`];
             case 'dwelling': return [`${D.CREATURES[o.cid].name} dwelling`, `${o.stock} to recruit, ${U.points(D.CREATURES[o.cid].pts)} each. More arrive every week.`];
             case 'stat': return [C.STAT_SITES[o.stat], `+${D.STAT_STEP[o.stat]} ${D.STAT_NAMES[o.stat]}, once for each hero.${s && s.visited.includes(o.id) ? ' Already visited.' : ''}`];
             case 'stone': return ['Standing Stone', `1000 experience, once for each hero.${s && s.visited.includes(o.id) ? ' Already visited.' : ''}`];
@@ -658,7 +658,7 @@
         const d = dialog('', { cls: 'wide' });
         const sw = swapper(() => ({ a: a.army, b: b.army }), draw, s => (s === 'a' ? a : b));
         function draw() {
-            const bag = (h, to) => [...h.worn.map(x => [x, 1]), ...h.pack.map(x => [x, 0])].map(([x, w]) => `<button class="chip" data-give="${to}" data-art="${x}" data-worn="${w}" title="${D.artifactText(x)}. Click to hand over.">${U.artImg(x)}${D.ARTIFACTS[x].name}</button>`).join('') || '<span class="dim">No artifacts</span>';
+            const bag = (h, to) => [...h.worn.map(x => [x, 1]), ...h.pack.map(x => [x, 0])].map(([x, w]) => `<button class="chip" data-give="${to}" data-art="${x}" data-worn="${w}" title="Tier ${D.ARTIFACTS[x].tier}: ${D.artifactText(x)}. Click to hand over.">${U.artImg(x)}${D.ARTIFACTS[x].name}</button>`).join('') || '<span class="dim">No artifacts</span>';
             d.el.innerHTML = `<h2>${esc(a.name)} meets ${esc(b.name)}</h2>${armyLine(a.army, 'a', `<div class="face">${U.heroImg(a)}</div>`)}<p class="dim">${esc(leadText(a))}</p><div class="chips">${bag(a, 'b')}</div>
                 ${armyLine(b.army, 'b', `<div class="face">${U.heroImg(b)}</div>`)}<p class="dim">${esc(leadText(b))}</p><div class="chips">${bag(b, 'a')}</div>
                 <p class="dim">Click a creature, then a slot, to move it. Click an artifact to hand it over.</p><div class="row apart">${sw.button()}<button class="btn" data-close="ok">Done</button></div>`;
@@ -680,7 +680,7 @@
         const sw = swapper(() => ({ a: h.army }), draw, () => null);
         function draw() {
             const next = C.xpForLevel(h.level + 1);
-            const art = (id, worn) => `<button class="chip" data-art="${id}" data-worn="${worn ? 1 : 0}" title="${worn ? 'Click to take off' : 'Click to put on'}">${U.artImg(id)}<span>${D.ARTIFACTS[id].name}<br><span class="dim">${D.artifactText(id)}</span></span></button>`;
+            const art = (id, worn) => `<button class="chip" data-art="${id}" data-worn="${worn ? 1 : 0}" title="Tier ${D.ARTIFACTS[id].tier}. ${worn ? 'Click to take off' : 'Click to put on'}">${U.artImg(id)}<span>${D.ARTIFACTS[id].name}<br><span class="dim">${D.artifactText(id)}</span></span></button>`;
             d.el.innerHTML = `<div class="armyline"><div class="face">${U.heroImg(h)}</div><div><h2>${esc(h.name)}</h2><p class="dim">Level ${h.level} ${kindOf(h)}. ${h.xp} of ${next} experience. ${Math.round(h.move)} of ${C.moveMax(h)} movement. ${h.mana} of ${C.manaMax(h)} mana.</p></div></div>
                 <div class="stats">${Object.keys(D.STAT_NAMES).map(k => `<div><b class="num">${C.stat(h, k)}</b>${D.STAT_NAMES[k]}</div>`).join('')}</div>
                 <p>${esc(D.LEADERS[h.leader].text)}</p>
@@ -809,7 +809,7 @@
             const days = 7 - C.dayOfWeek(G) + 1, shelf = (id, i) => {
                 if (!id) return '<p class="dim">This shelf is empty until next week.</p>';
                 const price = C.artifactPrice(id);
-                return `<button class="pick" data-relic="${i}" ${v && me.res.gold >= price ? '' : 'disabled'}>${U.artImg(id)}<span><b>${D.ARTIFACTS[id].name}</b><span>${D.artifactText(id)}</span>${U.costHtml({ gold: price }, me.res)}</span></button>`;
+                return `<button class="pick" data-relic="${i}" ${v && me.res.gold >= price ? '' : 'disabled'}>${U.artImg(id)}<span><b>${D.ARTIFACTS[id].name}</b><span>Tier ${D.ARTIFACTS[id].tier}: ${D.artifactText(id)}</span>${U.costHtml({ gold: price }, me.res)}</span></button>`;
             };
             d.el.innerHTML = `<div class="row apart"><h2>Relic Shop</h2>${U.costHtml({ gold: me.res.gold })}</div><p class="dim">${v ? `Click an artifact to buy it for ${esc(v.name)}.` : 'Only a hero visiting the town can buy here.'} New artifacts arrive in ${days} ${days === 1 ? 'day' : 'days'}.</p>${(t.shop || [null, null, null]).map(shelf).join('')}<div class="row end"><button class="btn" data-close="ok">Back</button></div>`;
         }
