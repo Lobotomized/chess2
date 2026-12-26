@@ -101,27 +101,29 @@
         const list = [];
         for (const a of s.army) for (let i = 0; i < a.n; i++) list.push(a.cid);
         list.sort((a, b) => valueOf(b) - valueOf(a));
-        const taken = s.led ? D.LEADERS[s.leader].slots : [];
-        const cap = 2 * SIZE - taken.length;
-        const fielded = list.slice(0, cap).reverse(); // cheapest first
-        s.reserves = list.slice(cap);
+        const taken = s.led ? D.LEADERS[s.leader].slots : [], seats = FRONT.filter(x => !taken.includes(x));
         const rows = homeRows(B, color, 2);
-        const nFront = Math.min(8, Math.max(Math.min(3, fielded.length), Math.ceil(fielded.length / 2), fielded.length - SIZE + taken.length));
-        const back = FRONT.filter(x => !taken.includes(x));
+        // the best pieces take the back row; frontline stands before them and fills gaps
+        const back = list.filter(c => !isFront(c)), front = list.filter(isFront);
+        const inBack = back.splice(0, seats.length), inFront = front.splice(0, SIZE);
+        inBack.push(...front.splice(0, seats.length - inBack.length));
+        s.reserves = [...back, ...front].sort((a, b) => valueOf(b) - valueOf(a));
         if (s.led) placeLeaders(B, color);
-        fielded.forEach((cid, i) => {
-            const [x, y] = i < nFront ? [FRONT[i], rows[1]] : [back[fielded.length - 1 - i], rows[0]];
-            B.state.pieces.push(makePiece(B, color, cid, x, y));
-        });
+        inFront.reverse().forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, FRONT[i], rows[1])));
+        inBack.forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, seats[i], rows[0])));
         s.startValue = list.reduce((t, c) => t + valueOf(c), 0);
     }
+
+    // Only frontline pieces may start, or join, in front of the back row.
+    const isFront = cid => cid !== 'hero' && !!D.CREATURES[cid].front;
+    const mayStand = (B, color, cid, y) => isFront(cid) || y === homeRows(B, color, 1)[0];
 
     // ---- Deployment (human side only) ----
     const inHome = (B, color, x, y) => homeRows(B, color).includes(y) && !!square(B, x, y);
     function deployMove(B, color, from, to) {
         if (B.phase !== 'deploy' || !inHome(B, color, to.x, to.y)) return false;
         const a = at(B, from.x, from.y), b = at(B, to.x, to.y);
-        if (!a || a.color !== color) return false;
+        if (!a || a.color !== color || !mayStand(B, color, a.cid, to.y) || (b && !mayStand(B, color, b.cid, from.y))) return false;
         a.x = to.x; a.y = to.y;
         if (b) { b.x = from.x; b.y = from.y; }
         return true;
@@ -129,7 +131,7 @@
     // Puts a reserve on a square during deployment; whoever stood there steps back.
     function deployReserve(B, color, cid, to) {
         const s = B.sides[color];
-        if (B.phase !== 'deploy' || !inHome(B, color, to.x, to.y) || !s.reserves.includes(cid)) return false;
+        if (B.phase !== 'deploy' || !inHome(B, color, to.x, to.y) || !s.reserves.includes(cid) || !mayStand(B, color, cid, to.y)) return false;
         const old = at(B, to.x, to.y);
         if (old && old.cid === 'hero') return false;
         if (!old && mine(B, color).length >= 2 * SIZE) return false;
@@ -305,15 +307,15 @@
     function callReserve(B, color, cid, to) {
         const s = B.sides[color];
         if (B.phase !== 'fight' || B.result || B.state.turn !== color || B.quiet || !s.reserves.includes(cid)) return null;
-        if (!homeRows(B, color, 2).includes(to.y) || !square(B, to.x, to.y) || at(B, to.x, to.y)) return null;
+        if (!reserveSquares(B, color, cid).some(q => q.x === to.x && q.y === to.y)) return null;
         s.reserves.splice(s.reserves.indexOf(cid), 1);
         const p = makePiece(B, color, cid, to.x, to.y);
         B.state.pieces.push(p); catchUp(B, color, p);
         say(B, `${s.name} calls up a ${D.CREATURES[cid].name}.`);
         return { breach: endPly(B, color), to, over: !!B.result };
     }
-    function reserveSquares(B, color) {
-        return B.state.board.filter(s => homeRows(B, color, 2).includes(s.y) && !at(B, s.x, s.y)).map(s => ({ x: s.x, y: s.y }));
+    function reserveSquares(B, color, cid) {
+        return B.state.board.filter(s => homeRows(B, color, 2).includes(s.y) && mayStand(B, color, cid, s.y) && !at(B, s.x, s.y)).map(s => ({ x: s.x, y: s.y }));
     }
 
     // ---- The end of a battle ----
@@ -371,13 +373,13 @@
         if (B.quiet) return 'Not during extra moves';
         if (s.castPly === B.ply) return 'One spell per turn';
         if (h.mana < C.spellCost(h, id)) return 'Not enough mana';
-        if (id === 'rally' && (!rallyPick(B, color) || !reserveSquares(B, color).length)) return 'Nobody to bring back';
+        if (id === 'rally' && !rallyPick(B, color)) return 'Nobody to bring back';
         if (id === 'march' && s.march) return 'Already marching';
         return null;
     }
     function rallyPick(B, color) {
         const s = B.sides[color], limit = 1 + C.stat(s.hero, 'pow');
-        return s.fallen.filter(c => valueOf(c) <= limit).sort((a, b) => valueOf(b) - valueOf(a))[0];
+        return s.fallen.filter(c => valueOf(c) <= limit && reserveSquares(B, color, c).length).sort((a, b) => valueOf(b) - valueOf(a))[0];
     }
     const pieceValue = p => (p.cid ? valueOf(p.cid) : 1);
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
@@ -419,7 +421,7 @@
             area.forEach(q => kill(B, q));
             hits = B.state.board.filter(q => Math.abs(q.x - target.x) <= 1 && Math.abs(q.y - target.y) <= 1).map(q => ({ x: q.x, y: q.y }));
         } else if (id === 'rally') {
-            const cid = rallyPick(B, color), spot = reserveSquares(B, color).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
+            const cid = rallyPick(B, color), spot = reserveSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
             s.fallen.splice(s.fallen.indexOf(cid), 1);
             const back = makePiece(B, color, cid, spot.x, spot.y);
             B.state.pieces.push(back); catchUp(B, color, back);
@@ -484,12 +486,12 @@
     function aiReserve(B, color) {
         const s = B.sides[color];
         if (!s.reserves.length || B.quiet || B.ply % 3 || mine(B, color).length > 9 || heroInDanger(B, color)) return null;
-        const spots = reserveSquares(B, color);
-        return spots.length ? callReserve(B, color, s.reserves[0], spots.sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0]) : null;
+        const cid = s.reserves.find(c => reserveSquares(B, color, c).length);
+        return cid ? callReserve(B, color, cid, reserveSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0]) : null;
     }
 
     const api = {
-        SIZE, create, start, deployMove, deployReserve, inHome, homeRows, movesOf, allMoves, reach, move, pass, callReserve, reserveSquares,
+        SIZE, create, start, deployMove, deployReserve, inHome, homeRows, movesOf, allMoves, reach, move, pass, callReserve, reserveSquares, mayStand,
         heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, isFrozen, boardValue, retreat, surrender, quickFinish,
         canCast, targets, cast, aiCast, aiRequest, aiPlay, aiReserve, rallyPick, other,
     };

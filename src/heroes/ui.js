@@ -71,8 +71,8 @@
             <p><b>Towns.</b> One building per day. Creatures arrive every seventh day. Hire more heroes in the tavern.</p>
             <p><b>Battles.</b> Your hero is the piece, or the two pieces, with a crown. Beat the enemy hero or destroy the whole army to win. There is no check warning rule, only a red square when you are in danger. Neutral creatures have no leader and run when two thirds are lost.</p>
             <p><b>Heroes.</b> ${['king', 'hats', 'shrooms', 'twokings', 'twocrystals'].map(l => `<b>${D.LEADERS[l].name}:</b> ${D.LEADERS[l].text}`).join(' ')} Promoters and Cyborgs can also be led by just one of their two pieces, who then starts with better properties.</p>
-            <p><b>Army.</b> Each creature is one piece and takes Leadership points: a Pawn 1, a Queen 9. Hover any creature to see its points. Sixteen pieces fit on the board, hero included, and the rest wait in reserve. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
-            <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 70 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Each level brings 4 Leadership, a point of one of the others, and a skill to pick. The Tactics skill gives a wider starting area and, at higher ranks, free moves without captures before the battle starts.</p>
+            <p><b>Army.</b> Each creature is one piece and takes Leadership points: a Pawn 1, a Queen 9. Hover any creature to see its points. Only frontline pieces start in front: ${Object.values(D.CREATURES).filter(c => c.front).map(c => c.plural).join(', ')}. Everyone else starts in the back row next to the hero, and those who do not fit wait in reserve. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
+            <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 70 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Each level brings 4 Leadership, a point of one of the others, and a skill to pick. The Tactics skill lets frontline pieces start one row further ahead and, at higher ranks, free moves without captures before the battle starts.</p>
             <p class="dim">Keys: E ends the turn, N picks the next hero, T opens your town, H opens the hero, B opens the spells, arrow keys move the view.</p>`, [['ok', 'Close']], { cls: 'wide' });
     }
 
@@ -598,7 +598,7 @@
     }
     function recruitRow(cid, stock, max, key, note) {
         const c = D.CREATURES[cid];
-        return `<div class="recruit" data-rec="${key}"><button class="pic" data-card="${cid}" aria-label="About the ${c.name}">${U.creatureImg(cid)}</button><div data-unit="${cid}"><b>${c.name}</b> <span class="pts num">${U.points(c.pts)}</span> <span class="dim num">${stock} waiting</span><p>${U.costHtml(c.cost, me.res)}</p>${note}</div>
+        return `<div class="recruit" data-rec="${key}"><button class="pic" data-card="${cid}" aria-label="About the ${c.name}">${U.creatureImg(cid)}</button><div data-unit="${cid}"><b>${c.name}</b> <span class="pts num">${U.points(c.pts)}${c.front ? ', frontline' : ''}</span> <span class="dim num">${stock} waiting</span><p>${U.costHtml(c.cost, me.res)}</p>${note}</div>
             <div class="buy"><input type="range" min="0" max="${max}" value="${max}" ${max ? '' : 'disabled'} aria-label="How many" data-cost='${JSON.stringify(c.cost)}'><button class="btn small" ${max ? '' : 'disabled'} data-buy="${key}" ${key === 'x' ? `data-close="${max}"` : ''}>Hire <span class="n num">${max}</span></button></div></div>`;
     }
     document.addEventListener('input', e => {
