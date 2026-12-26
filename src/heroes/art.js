@@ -441,7 +441,11 @@
         return spots;
     }
     function specialArt(p, g, faction, x, y) {
-        if (faction === 'promoters') { p.oval(x + 34, y - 8, 40, 12, '#7d6b66').path(`M${x} ${y - 10} Q${x + 34} ${y + 8} ${x + 68} ${y - 10} Q${x + 34} ${y - 24} ${x} ${y - 10} Z`, '#c9a466', 2); for (const [q, c] of [[16, '#8fc08a'], [34, '#f6efe2'], [52, '#9fb4dc']]) p.oval(x + q, y - 19, 9, 12, c, 2).oval(x + q - 3, y - 22, 2, 2, INK, 0); }
+        if (faction === 'promoters') { // a market stall with three relics on the counter
+            p.rect(x + 2, y - 44, 5, 44, '#7a4f2c', 2).rect(x + 61, y - 44, 5, 44, '#7a4f2c', 2).rect(x - 2, y - 18, 72, 18, '#a8713f');
+            for (let i = 0; i < 4; i++) p.poly([[x - 6 + i * 20, y - 38], [x + 2 + i * 16, y - 56], [x + 18 + i * 16, y - 56], [x + 14 + i * 20, y - 38]], i % 2 ? '#f6efe2' : '#7f6bb0', 2);
+            p.oval(x + 14, y - 23, 6, 6, '#e8b93e', 2).poly([[x + 34, y - 33], [x + 41, y - 25], [x + 34, y - 18], [x + 27, y - 25]], '#5fb7c9', 2).rect(x + 49, y - 29, 10, 11, '#d8475c', 2);
+        }
         if (faction === 'classic') { p.rect(x, y - 30, 66, 30, '#a8713f').poly([[x - 6, y - 28], [x + 6, y - 50], [x + 60, y - 50], [x + 72, y - 28]], '#d8475c'); drawPiece(g, 'Horse', 'white', x + 18, y, 22, 28); drawPiece(g, 'Horse', 'white', x + 48, y, 22, 28); }
         if (faction === 'bugs') { p.oval(x + 34, y - 8, 38, 12, '#5a3b28').oval(x + 34, y - 10, 28, 7, '#8fbf5a', 2); for (const q of [14, 32, 52]) p.oval(x + q, y - 16, 8, 10, '#f6efe2', 2); }
         if (faction === 'medieval') { p.oval(x + 34, y - 8, 38, 13, '#b4c3ca').oval(x + 34, y - 9, 28, 8, '#4f7fc0', 2).path(`M${x + 40} ${y - 14} a7 7 0 1 0 4 9 a6 6 0 0 1 -4 -9`, '#fff3c9', 1.6); }
