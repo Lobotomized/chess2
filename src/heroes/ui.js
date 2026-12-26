@@ -19,7 +19,7 @@
 
     // ---- Saving ----
     function save() { try { localStorage.setItem(SAVE, JSON.stringify(G)); return true; } catch (e) { return false; } }
-    function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === 1 ? s : null; } catch (e) { return null; } }
+    function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === 1 ? C.upgradeSave(s) : null; } catch (e) { return null; } }
     function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
 
     // ==== Start menu ====
@@ -68,8 +68,8 @@
             <p><b>Map.</b> Click a hero, then a tile, to see the path. Green steps fit in today's movement. Click the same tile again to go. Drag to look around and scroll to zoom. Creatures attack anyone who steps next to them.</p>
             <p><b>Towns.</b> One building per day. Creatures arrive every seventh day. Hire more heroes in the tavern.</p>
             <p><b>Battles.</b> Your hero is the piece with the crown. Capture the enemy leader or destroy the whole army to win, and never let your own hero be captured. There is no check warning rule, only a red square when you are in danger. Neutral creatures have no leader and run when two thirds are lost.</p>
-            <p><b>Army.</b> Each creature is one piece. Fifteen fit on the board next to the hero, and the rest wait in reserve. Fallen pieces are gone for good, but every 3 Defense saves your best fallen piece after a battle you survive.</p>
-            <p><b>Hero.</b> Attack gives opening moves: one for every 4 points above the enemy's Defense. Power makes spells stronger. Knowledge gives 10 mana per point.</p>
+            <p><b>Army.</b> Each creature is one piece. Fifteen fit on the board next to the hero, and the rest wait in reserve. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
+            <p><b>Hero.</b> Each level brings a point of Power or Knowledge and a skill to pick. Power makes spells stronger. Knowledge gives 10 mana per point. The Tactics skill gives a wider starting area and, at higher ranks, free moves without captures before the battle starts.</p>
             <p class="dim">Keys: E ends the turn, N picks the next hero, T opens your town, H opens the hero, B opens the spells, arrow keys move the view.</p>`, [['ok', 'Close']], { cls: 'wide' });
     }
 
@@ -546,7 +546,7 @@
         const att = G.heroes[c.att], mine = att.owner === me.id, def = c.def && G.heroes[c.def];
         const power = [C.attackerPower(G, c), C.defenderPower(G, c)];
         const [word, cl] = threat(mine ? power[0] / Math.max(.1, power[1]) : power[1] / Math.max(.1, power[0]));
-        const info = (h, name, army, dark) => `<div><h3>${esc(name)}</h3><p class="dim">${h ? `Level ${h.level}. Attack ${C.stat(h, 'att')}, Defense ${C.stat(h, 'def')}` : c.town ? 'Led by a captain' : 'No leader'}</p>${U.slotsHtml(army, { dark })}</div>`;
+        const info = (h, name, army, dark) => `<div><h3>${esc(name)}</h3><p class="dim">${h ? `Level ${h.level}. Power ${C.stat(h, 'pow')}, Knowledge ${C.stat(h, 'know')}` : c.town ? 'Led by a captain' : 'No leader'}</p>${U.slotsHtml(army, { dark })}</div>`;
         sound('take');
         const v = await ask(mine ? 'Battle' : 'You are under attack', `<div class="versus">${info(att, att.name, att.army, !mine)}${info(def, C.defenderName(G, c), C.defenderArmy(G, c), mine)}</div>
             <p class="tagline"><span class="${cl}">${word}.</span>${c.walls ? ' The town walls stand between you.' : ''}</p>`,
@@ -563,7 +563,7 @@
         const my = mine ? att : def;
         await ask(won ? 'Victory' : draw ? 'No winner' : 'Defeat', `${result.text ? `<p>${esc(result.text)}</p>` : ''}
             <div class="versus"><div><h3>You lost</h3>${list(mineLost)}</div><div><h3>They lost</h3>${list(foeLost, true)}</div></div>
-            ${Object.keys(r.saved).length && (won || draw) ? `<p>Armour and first aid saved ${Object.entries(r.saved).map(([q, n]) => `${n} ${n > 1 ? D.CREATURES[q].plural : D.CREATURES[q].name}`).join(', ')}.</p>` : ''}
+            ${Object.keys(r.saved).length && (won || draw) ? `<p>Saved after the battle: ${Object.entries(r.saved).map(([q, n]) => `${n} ${n > 1 ? D.CREATURES[q].plural : D.CREATURES[q].name}`).join(', ')}.</p>` : ''}
             ${won && my ? `<p>${esc(my.name)} gains ${r.xp} experience.</p>` : ''}${won && r.loot ? `<p>Treasure: ${U.costHtml(r.loot)}</p>` : ''}
             ${won && r.arts.length ? `<div class="chips">${r.arts.map(a => `<span class="chip">${U.artImg(a)}${D.ARTIFACTS[a].name}</span>`).join('')}</div>` : ''}
             ${!won && !draw && my && (result.fled || result.surrendered || !(result.text || '').includes(my.name)) ? `<p>${esc(my.name)} ${result.fled || result.surrendered ? 'got away and can be hired again in a tavern.' : 'is lost.'}</p>` : ''}`, [['ok', 'Continue']], { fixed: true });
@@ -667,7 +667,7 @@
             const art = (id, worn) => `<button class="chip" data-art="${id}" data-worn="${worn ? 1 : 0}" title="${worn ? 'Click to take off' : 'Click to put on'}">${U.artImg(id)}<span>${D.ARTIFACTS[id].name}<br><span class="dim">${D.artifactText(id)}</span></span></button>`;
             d.el.innerHTML = `<div class="armyline"><div class="face">${U.heroImg(h)}</div><div><h2>${esc(h.name)}</h2><p class="dim">Level ${h.level} ${D.FACTIONS[h.faction].classes[h.kind]}. ${h.xp} of ${next} experience. ${Math.round(h.move)} of ${C.moveMax(h)} movement. ${h.mana} of ${C.manaMax(h)} mana.</p></div></div>
                 <div class="stats">${Object.keys(D.STAT_NAMES).map(k => `<div><b class="num">${C.stat(h, k)}</b>${D.STAT_NAMES[k]}</div>`).join('')}</div>
-                <p class="dim">Saves ${C.savedPieces(h)} fallen pieces after a battle. ${C.openingMoves(h, null)} opening moves against an enemy without Defense.</p>
+                <p class="dim">Fallen pieces saved after a battle: ${C.savedPieces(h)}. Opening moves: ${C.openingMoves(h)}.</p>
                 <h3>Army</h3>${U.slotsHtml(h.army, { side: 'a' })}<div class="row">${sw.button()}</div>
                 <h3>Skills</h3><div class="chips">${Object.keys(h.skills).map(s => `<span class="chip"><span style="font-size:20px;color:var(--gold)">${A.skillIcon(s)}</span><span>${D.SKILL_RANKS[h.skills[s] - 1]} ${D.SKILLS[s].name}<br><span class="dim">${D.SKILLS[s].text[h.skills[s] - 1]}</span></span></span>`).join('')}</div>
                 <h3>Artifacts</h3><div class="chips">${h.worn.map(a => art(a, true)).join('') || '<span class="dim">None worn</span>'}</div>
@@ -750,7 +750,7 @@
                 const state = { built: '<span class="dim">Built</span>', ok: '<span class="good">Click to build</span>', poor: '<span class="bad">Too expensive right now</span>', tomorrow: '<span class="dim">One building per day</span>', locked: `<span class="dim">${miss.length ? 'Needs ' + esc(names(miss)) : 'You already have one'}</span>` }[s];
                 return `<button class="build ${s}" data-build="${id}" ${s === 'ok' ? '' : 'aria-disabled="true"'}><b>${esc(i.name)}</b><span class="dim">${esc(i.text)}</span>${s === 'built' ? '' : U.costHtml(i.cost, me.res)}<span class="state">${state}</span></button>`;
             };
-            d.el.innerHTML = `<div class="row apart"><h2>Build in ${esc(t.name)}</h2>${U.costHtml(me.res)}</div>${t.builtToday ? '<p class="tagline">You have already built here today.</p>' : ''}${['Town', 'Defense and magic', 'Creatures'].map((h, k) => `<h3>${h}</h3><div class="builds">${groups[k].map(card).join('')}</div>`).join('')}<div class="row end"><button class="btn" data-close="ok">Back</button></div>`;
+            d.el.innerHTML = `<div class="row apart"><h2>Build in ${esc(t.name)}</h2>${U.costHtml(me.res)}</div>${t.builtToday ? '<p class="tagline">You have already built here today.</p>' : ''}${['Town', 'Walls and magic', 'Creatures'].map((h, k) => `<h3>${h}</h3><div class="builds">${groups[k].map(card).join('')}</div>`).join('')}<div class="row end"><button class="btn" data-close="ok">Back</button></div>`;
         }
         d.el.addEventListener('click', e => { const b = e.target.closest('[data-build]'); if (b && C.build(G, t, b.dataset.build)) { sound('build'); toast(`${esc(C.buildingInfo(t, b.dataset.build).name)} is finished.`); d.close(); } });
         draw();

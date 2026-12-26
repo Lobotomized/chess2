@@ -42,7 +42,7 @@
             const tally = list => Object.entries(list.reduce((o, c) => { o[c] = (o[c] || 0) + 1; return o; }, {}));
             function who(s, color) {
                 const h = s.hero;
-                const line = h ? `Attack ${C.stat(h, 'att')}, Defense ${C.stat(h, 'def')}<br>Power ${C.stat(h, 'pow')}, Mana ${h.mana}` : s.led ? 'A captain leads them.' : 'No hero. They run when two thirds are lost.';
+                const line = h ? `Level ${h.level}<br>Power ${C.stat(h, 'pow')}, Mana ${h.mana}` : s.led ? 'A captain leads them.' : 'No hero. They run when two thirds are lost.';
                 return `<div class="who"><div class="face">${face(s, color)}</div><div><h3>${esc(s.name)}</h3><span class="dim num">${line}</span></div></div>`;
             }
             const fallen = (s, color) => (s.fallen.length ? `<div class="fallen"><span class="dim">Fallen</span><div class="minis">${tally(s.fallen).map(([c, n]) => `<span class="mini gone ${color === 'black' ? 'dark' : ''}">${U.creatureImg(c, color)}${n > 1 ? `<em>${n}</em>` : ''}</span>`).join('')}</div></div>` : '');

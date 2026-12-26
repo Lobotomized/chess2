@@ -122,7 +122,7 @@
         learning: { name: 'Learning', text: ['+10% experience', '+20% experience', '+30% experience'] },
         wisdom: { name: 'Wisdom', text: ['Can learn level 3 spells', 'Level 3 spells, all spells cost 1 less mana', 'Level 3 spells, all spells cost 2 less mana'] },
         intelligence: { name: 'Intelligence', text: ['+25% mana', '+50% mana', '+100% mana'] },
-        medic: { name: 'First Aid', text: ['Save 1 more fallen piece after a battle', 'Save 2 more fallen pieces', 'Save 3 more fallen pieces'] },
+        medic: { name: 'First Aid', text: ['Save your best fallen piece after a battle', 'Save your 2 best fallen pieces', 'Save your 3 best fallen pieces'] },
         tactics: { name: 'Tactics', text: ['Deploy on three rows', 'Three rows and 1 opening move', 'Three rows and 2 opening moves'] },
         diplomacy: { name: 'Diplomacy', text: ['Some neutral creatures join you', 'More neutral creatures join you', 'Many neutral creatures join you'] },
     };
@@ -149,17 +149,17 @@
 
     // slot: weapon, shield, helm, armor, boots, neck, ring, misc
     const ARTIFACTS = {
-        splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, att: 2 },
-        gambit: { name: 'Gambit Blade', slot: 'weapon', tier: 2, att: 4 },
-        checkmaker: { name: 'The Checkmaker', slot: 'weapon', tier: 3, att: 6, def: 1 },
-        potlid: { name: 'Pot Lid', slot: 'shield', tier: 1, def: 2 },
-        bulwark: { name: 'Rook Bulwark', slot: 'shield', tier: 2, def: 4 },
+        splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, pow: 1 },
+        gambit: { name: 'Gambit Blade', slot: 'weapon', tier: 2, pow: 2 },
+        checkmaker: { name: 'The Checkmaker', slot: 'weapon', tier: 3, pow: 4 },
+        potlid: { name: 'Pot Lid', slot: 'shield', tier: 1, know: 1 },
+        bulwark: { name: 'Rook Bulwark', slot: 'shield', tier: 2, know: 2 },
         jester: { name: 'Jester\'s Cap', slot: 'helm', tier: 1, know: 1, pow: 1 },
         mitre: { name: 'Crooked Mitre', slot: 'helm', tier: 2, know: 3 },
-        crown8: { name: 'Crown of the Eighth Rank', slot: 'helm', tier: 3, att: 2, def: 2, pow: 2, know: 2 },
-        quilt: { name: 'Quilted Vest', slot: 'armor', tier: 1, def: 1, att: 1 },
-        ivory: { name: 'Ivory Plate', slot: 'armor', tier: 2, def: 3, att: 1 },
-        ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, def: 5, pow: 1 },
+        crown8: { name: 'Crown of the Eighth Rank', slot: 'helm', tier: 3, pow: 3, know: 3 },
+        quilt: { name: 'Quilted Vest', slot: 'armor', tier: 1, move: 100 },
+        ivory: { name: 'Ivory Plate', slot: 'armor', tier: 2, move: 200 },
+        ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, pow: 2, know: 2 },
         slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, move: 200 },
         striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, move: 400 },
         spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 2 },
@@ -170,20 +170,20 @@
         pendant: { name: 'Diagonal Pendant', slot: 'neck', tier: 2, pow: 3 },
         ringp: { name: 'Ring of Sparks', slot: 'ring', tier: 1, pow: 1 },
         ringk: { name: 'Ring of Notes', slot: 'ring', tier: 1, know: 1 },
-        ringa: { name: 'Ring of the Open File', slot: 'ring', tier: 2, att: 2, def: 2 },
+        ringa: { name: 'Ring of the Open File', slot: 'ring', tier: 2, pow: 1, know: 2 },
     };
     const SLOTS = { helm: 1, neck: 1, weapon: 1, shield: 1, armor: 1, ring: 2, boots: 1, misc: 3 };
-    const STAT_NAMES = { att: 'Attack', def: 'Defense', pow: 'Power', know: 'Knowledge' };
+    const STAT_NAMES = { pow: 'Power', know: 'Knowledge' };
 
     function artifactText(id) {
         const a = ARTIFACTS[id];
         const out = [];
-        for (const k of ['att', 'def', 'pow', 'know']) if (a[k]) out.push(`+${a[k]} ${STAT_NAMES[k]}`);
+        for (const k of ['pow', 'know']) if (a[k]) out.push(`+${a[k]} ${STAT_NAMES[k]}`);
         if (a.move) out.push(`+${a.move} movement`);
         if (a.sight) out.push(`+${a.sight} sight`);
         if (a.gold) out.push(`+${a.gold} gold a day`);
         if (a.opening) out.push(`+${a.opening} opening move`);
-        if (a.saved) out.push(`saves ${a.saved} more fallen piece`);
+        if (a.saved) out.push(`saves ${a.saved} fallen ${a.saved > 1 ? 'pieces' : 'piece'}`);
         return out.join(', ');
     }
 

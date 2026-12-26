@@ -106,21 +106,19 @@
         return Math.round((1500 - heavy) * (1 + 0.1 * skillRank(h, 'logistics')) + sumArt(h, 'move') + (h.stables ? 400 : 0));
     }
     function sightOf(h) { return 5 + [0, 1, 2, 4][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
-    function savedPieces(h) { return Math.floor(stat(h, 'def') / 3) + skillRank(h, 'medic') + sumArt(h, 'saved'); }
+    function savedPieces(h) { return skillRank(h, 'medic') + sumArt(h, 'saved'); }
     function deployRows(h) { return h && skillRank(h, 'tactics') >= 1 ? 3 : 2; }
     // Opening moves: free quiet moves before the battle starts.
-    function openingMoves(h, enemy) {
+    function openingMoves(h) {
         if (!h) return 0;
-        const edge = stat(h, 'att') - (enemy ? stat(enemy, 'def') : 0);
-        return Math.min(3, Math.max(0, Math.floor(edge / 4)) + Math.max(0, skillRank(h, 'tactics') - 1) + sumArt(h, 'opening'));
+        return Math.min(3, Math.max(0, skillRank(h, 'tactics') - 1) + sumArt(h, 'opening'));
     }
     function spellCost(h, id) { return Math.max(1, D.SPELLS[id].mana - Math.max(0, skillRank(h, 'wisdom') - 1)); }
     function canLearn(h, id) { return D.SPELLS[id].level < 3 || skillRank(h, 'wisdom') >= 1; }
     // What a hero adds to an army when a battle is resolved without a board.
     function heroFactor(h) {
         if (!h) return 1;
-        const magic = h.spells.length && h.mana >= 5 ? stat(h, 'pow') * 0.02 : 0;
-        return 1 + 0.03 * stat(h, 'att') + 0.03 * stat(h, 'def') + magic;
+        return h.spells.length && h.mana >= 5 ? 1 + stat(h, 'pow') * 0.02 : 1;
     }
     function heroPower(h) { return armyPower(h.army) * heroFactor(h); }
 
@@ -128,7 +126,7 @@
         const might = kind === 'might';
         const h = {
             id: 'h' + G.nextId++, name, faction, kind, owner: null, x: -1, y: -1,
-            level: 1, xp: 0, att: might ? 2 : 0, def: might ? 2 : 1, pow: might ? 1 : 2, know: might ? 1 : 3,
+            level: 1, xp: 0, pow: might ? 1 : 2, know: might ? 1 : 3,
             skills: {}, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
         const start = might ? ['logistics', 'tactics', 'medic', 'pathfinding'] : ['wisdom', 'intelligence', 'scouting', 'learning'];
@@ -194,9 +192,7 @@
         const ups = [];
         while (h.xp >= xpForLevel(h.level + 1)) {
             h.level++;
-            const w = h.kind === 'might' ? { att: 35, def: 35, pow: 15, know: 15 } : { att: 15, def: 15, pow: 35, know: 35 };
-            let r = rnd(G) * 100, gained = 'att';
-            for (const k in w) { if (r < w[k]) { gained = k; break; } r -= w[k]; }
+            const gained = rnd(G) < 0.5 ? 'pow' : 'know';
             h[gained]++;
             ups.push({ hero: h.id, level: h.level, stat: gained, choices: skillChoices(G, h) });
             if (G.players[h.owner] && !G.players[h.owner].human) {
@@ -236,6 +232,14 @@
             h.pack.push(old);
         }
         h.worn.push(id);
+    }
+
+    // Games saved while heroes still had Attack and Defense: drop both, and let
+    // the two training sites teach Power and Knowledge instead.
+    function upgradeSave(G) {
+        for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) { delete h.att; delete h.def; }
+        for (const o of Object.values(G.objects)) if (o.type === 'stat') o.stat = { att: 'pow', def: 'know' }[o.stat] || o.stat;
+        return G;
     }
 
     // ---- Resources ----
@@ -535,7 +539,7 @@
         wood: { name: 'Sawmill', n: 2 }, ore: { name: 'Ore Pit', n: 2 }, mercury: { name: 'Mercury Still', n: 1 },
         sulfur: { name: 'Sulfur Vent', n: 1 }, crystal: { name: 'Crystal Cavern', n: 1 }, gems: { name: 'Gem Pond', n: 1 }, gold: { name: 'Gold Mine', n: 1000 },
     };
-    const STAT_SITES = { att: 'Fencing Dummy', def: 'Shield Wall', pow: 'Crackling Obelisk', know: 'Chess Library' };
+    const STAT_SITES = { pow: 'Crackling Obelisk', know: 'Chess Library' };
 
     // Walking onto a building on the map.
     function visit(G, h, o) {
@@ -1263,7 +1267,7 @@
                 put(z, 4, far, { type: 'dwelling', cid: 'scarycat', tier: 4, stock: 2, owner: null }, 20);
             }
             const sites = shuffle(G, [
-                { type: 'stat', stat: 'att' }, { type: 'stat', stat: 'def' }, { type: 'stat', stat: 'pow' }, { type: 'stat', stat: 'know' },
+                { type: 'stat', stat: 'pow' }, { type: 'stat', stat: 'know' },
                 { type: 'stone' }, { type: 'windmill', week: 0 }, { type: 'waterwheel', week: 0 }, { type: 'well' }, { type: 'stables' }, { type: 'tower' },
                 { type: 'shrine', spell: pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level < 3)) },
                 { type: 'hut', skill: pick(G, Object.keys(D.SKILLS)) },
@@ -1341,7 +1345,7 @@
         MAX_STACKS, BOARD_CAP, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         stacks, armyCount, armyValue, armyPower, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
+        xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, upgradeSave, deployRows, openingMoves, spellCost, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,

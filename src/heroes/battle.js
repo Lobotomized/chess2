@@ -55,10 +55,9 @@
             sinceCapture: 0, quiet: 0, result: null, log: [], terrain: opts.terrain || 0,
         };
         const setup = (s, role) => {
-            const foe = role === 'att' ? def : att;
             return {
                 role, name: s.name, hero: s.hero || null, led: !!s.led, human: !!s.human, army: s.army.filter(Boolean).map(a => ({ ...a })),
-                reserves: [], fallen: [], opening: C.openingMoves(s.hero, foe.hero), rows: C.deployRows(s.hero), castPly: -9,
+                reserves: [], fallen: [], opening: C.openingMoves(s.hero), rows: C.deployRows(s.hero), castPly: -9,
                 startValue: 0, march: false,
             };
         };

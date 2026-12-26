@@ -9,7 +9,7 @@ const { createContext } = require('../tools/ai/harness');
 const game = (o) => C.newGame({ seed: 7, faction: 'crown', opponents: 1, difficulty: 'normal', ...o });
 const first = G => C.heroesOf(G, 0)[0];
 const side = (army, o) => ({ name: 'Side', army, led: true, hero: null, ...o });
-const lord = o => ({ name: 'Lord', att: 0, def: 0, pow: 2, know: 5, mana: 50, skills: {}, worn: [], pack: [], spells: Object.keys(D.SPELLS), ...o });
+const lord = o => ({ name: 'Lord', pow: 2, know: 5, mana: 50, skills: {}, worn: [], pack: [], spells: Object.keys(D.SPELLS), ...o });
 const clearBoard = B => { B.state.pieces = B.state.pieces.filter(p => p.cid === 'hero'); };
 const put = (B, color, cid, x, y) => {
     const p = pieces[D.CREATURES[cid].factory](color, x, y);
@@ -62,6 +62,20 @@ describe('adventure rules', () => {
         expect(C.build(G, t, 'market')).toBe(false);
         expect(C.hallIncome(t)).toBe(1000);
         expect(C.hasBuilding(t, 'hall1')).toBe(true); // upgraded, so still counts
+    });
+    test('heroes have Power and Knowledge only, and old saves are converted', () => {
+        expect(Object.keys(D.STAT_NAMES)).toEqual(['pow', 'know']);
+        const G = game(), h = first(G), sum = h.pow + h.know, site = Object.values(G.objects).filter(o => o.type === 'stat');
+        expect(site.every(o => o.stat === 'pow' || o.stat === 'know')).toBe(true);
+        C.gainXp(G, h, 1000);
+        expect(h.level).toBe(2);
+        expect(h.pow + h.know).toBe(sum + 1);
+        for (const id of Object.keys(D.ARTIFACTS)) expect(D.artifactText(id)).toMatch(/\d/);
+        const old = JSON.parse(JSON.stringify(G)), q = old.heroes[h.id];
+        q.att = 5; q.def = 4; old.objects[site[0].id].stat = 'def';
+        C.upgradeSave(old);
+        expect(q).not.toHaveProperty('att'); expect(q).not.toHaveProperty('def');
+        expect(old.objects[site[0].id].stat).toBe('know');
     });
     test('a week brings new creatures', () => {
         const G = game({ allAi: true }), t = C.townsOf(G, 0)[0], before = t.stock[0];
@@ -199,7 +213,7 @@ describe('battle board', () => {
         expect(rook.moves).toBe(free);
     });
     test('opening moves cannot capture and do not pass the turn', () => {
-        const B = R.start(R.create(side([{ cid: 'knight', n: 2 }], { human: true, hero: lord({ att: 8 }) }), side([{ cid: 'pawn', n: 5 }])));
+        const B = R.start(R.create(side([{ cid: 'knight', n: 2 }], { human: true, hero: lord({ skills: { tactics: 3 } }) }), side([{ cid: 'pawn', n: 5 }])));
         expect(B.quiet).toBe(2);
         for (let i = 0; i < 2; i++) { const m = R.allMoves(B, 'white')[0]; R.move(B, m.from, m.to); expect(B.state.turn).toBe('white'); }
         const m = R.allMoves(B, 'white')[0]; R.move(B, m.from, m.to);
