@@ -203,6 +203,22 @@ describe('battle board', () => {
                 for (const c of ['white', 'black']) expect(R.mine(B, c).filter(p => p.cid !== 'hero').length + B.sides[c].reserves.length).toBe(n * f.tiers.length);
             }
         });
+        test('Ants stand in front of the Shrooms whenever there are any', () => {
+            const before = (army, color) => {
+                const B = R.create(side(army, { human: color === 'white', leader: 'shrooms' }), side([{ cid: 'pawn', n: 3 }], { human: color !== 'white' }));
+                const total = army.reduce((n, a) => n + a.n, 0);
+                expect(R.mine(B, color).length - 2 + B.sides[color].reserves.length).toBe(total);
+                expect(new Set(B.state.pieces.map(p => p.x + ',' + p.y)).size).toBe(B.state.pieces.length);
+                return R.heroPieces(B, color).map(k => (R.at(B, k.x, color === 'white' ? 6 : 1) || {}).cid);
+            };
+            for (const color of ['white', 'black']) {
+                expect(before([{ cid: 'ant', n: 2 }, { cid: 'spider', n: 3 }], color)).toEqual(['ant', 'ant']);
+                expect(before([{ cid: 'queenbug', n: 20 }, { cid: 'ant', n: 2 }], color)).toEqual(['ant', 'ant']);
+                expect(before([{ cid: 'ant', n: 20 }], color)).toEqual(['ant', 'ant']);
+                expect(before([{ cid: 'ant', n: 1 }], color)).toEqual(['ant', undefined]);
+                expect(before([{ cid: 'spider', n: 3 }], color)).toEqual([undefined, undefined]);
+            }
+        });
         test('when the player arranges, swaps or calls up pieces, also with Tactics', () => {
             const B = R.create(side([{ cid: 'pawn', n: 2 }, { cid: 'rook', n: 9 }], { human: true, hero: lord({ skills: { tactics: 1 } }) }), side([{ cid: 'pawn', n: 3 }]));
             const rook = R.mine(B, 'white').find(p => p.cid === 'rook'), pawn = R.mine(B, 'white').find(p => p.cid === 'pawn'), king = R.heroPieces(B, 'white')[0];

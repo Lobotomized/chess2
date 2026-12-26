@@ -105,11 +105,18 @@
         const rows = homeRows(B, color, 2);
         // the best pieces take the back row; frontline stands before them and fills gaps
         const back = list.filter(c => !isFront(c)), front = list.filter(isFront);
-        const inBack = back.splice(0, seats.length), inFront = front.splice(0, SIZE);
+        // Shrooms cannot step aside, so Ants shield them first
+        const shielded = s.leader === 'shrooms' ? taken.filter(() => {
+            const i = front.indexOf('ant');
+            return i >= 0 && front.splice(i, 1);
+        }) : [];
+        const inBack = back.splice(0, seats.length), inFront = front.splice(0, SIZE - shielded.length);
         inBack.push(...front.splice(0, seats.length - inBack.length));
         s.reserves = [...back, ...front].sort((a, b) => valueOf(b) - valueOf(a));
         if (s.led) placeLeaders(B, color);
-        inFront.reverse().forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, FRONT[i], rows[1])));
+        for (const x of shielded) B.state.pieces.push(makePiece(B, color, 'ant', x, rows[1]));
+        const open = FRONT.filter(x => !shielded.includes(x));
+        inFront.reverse().forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, open[i], rows[1])));
         inBack.forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, seats[i], rows[0])));
         s.startValue = list.reduce((t, c) => t + valueOf(c), 0);
     }
