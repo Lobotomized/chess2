@@ -1,6 +1,6 @@
 // Chess Lords: one battle on the chess board. It uses the game's own rules
 // engine (lightBoardFE and playerMove, plus the piece factories in /pieces) and
-// adds what a Heroes-style battle needs: armies, reserves, deployment, castle
+// adds what a Heroes-style battle needs: armies, deployment, castle
 // walls, spells, wards and routing. No DOM in here.
 //
 // White is always at the bottom. The human player is always White.
@@ -19,12 +19,16 @@
     const toText = o => (engine ? engine.JSONfn : root.JSONfn || JSONfn).stringify(o);
 
     const SIZE = 8;
+    const SAFE_PLIES = 4;      // heroes cannot be captured before both sides moved twice
+    const MAX_ROWS = 3;        // home rows an army can fill
     const ROUT = 1 / 3;        // neutral creatures run once this little is left
     const QUIET_LIMIT = 60;    // moves without a capture before the battle is called off
     const FRONT = [4, 3, 5, 2, 6, 1, 7, 0];
     const WALLS = { 0: [], 1: [1, 2, 5, 6], 2: [0, 1, 2, 5, 6, 7], 3: [0, 1, 2, 4, 5, 6, 7] };
     const BREACH_ORDER = [4, 5, 2, 6, 1, 7, 0];
     const other = c => (c === 'white' ? 'black' : 'white');
+    const LINES = [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, 1], [-1, 1], [1, -1]];
+    const HASTE_MOVES = LINES.map(([x, y]) => ({ type: 'blockable', repeat: true, x, y, impotent: true, haste: true }));
     const neverTaken = function () { return true; };
 
     function makePiece(B, color, cid, x, y) {
@@ -54,7 +58,7 @@
         const s = B.sides[color], heroes = heroPieces(B, color);
         if (s.leader === 'shrooms' && heroes.length < 2 && p && p.weakMoves) { p.isWeakened = true; p.moves = p.weakMoves; }
         for (const k of heroes) if (/PlagueDoctor|NorthernKing/.test(k.icon)) k.afterPieceMove(B.state, { x: k.x, y: k.y }, { x: k.x, y: k.y });
-        keepFrozen(B);
+        keepHasted(B);
     }
     const valueOf = cid => D.CREATURES[cid].value;
     const at = (B, x, y) => B.state.pieces.find(p => p.x === x && p.y === y);
@@ -73,13 +77,13 @@
         const attColor = def.human ? 'black' : 'white';
         const B = {
             state: { board: [], pieces: [], turn: attColor, white: 'player1', black: 'player2' },
-            sides: {}, attColor, phase: 'deploy', ply: 0, nextUid: 1, wards: {}, frozen: {}, walls: [], breaches: 0, attMoves: 0,
+            sides: {}, attColor, phase: 'deploy', ply: 0, nextUid: 1, wards: {}, hasted: {}, resting: {}, walls: [], breaches: 0, attMoves: 0,
             sinceCapture: 0, quiet: 0, result: null, log: [], terrain: opts.terrain || 0,
         };
         const setup = (s, role) => {
             return {
                 role, name: s.name, hero: s.hero || null, led: !!s.led, leader: s.led ? (s.hero && s.hero.leader) || s.leader || 'king' : null, human: !!s.human, army: s.army.filter(Boolean).map(a => ({ ...a })),
-                reserves: [], fallen: [], opening: C.openingMoves(s.hero), rows: C.deployRows(s.hero), castPly: -9,
+                waiting: [], fallen: [], opening: C.openingMoves(s.hero), rows: 2, backRows: 1, castPly: -9,
                 startValue: 0, march: false,
             };
         };
@@ -93,6 +97,7 @@
             else B.state.board.push({ x, y, light: false });
         }
         for (const color of ['white', 'black']) deploy(B, color);
+        untangle(B);
         return B;
     }
 
@@ -102,28 +107,74 @@
         for (const a of s.army) for (let i = 0; i < a.n; i++) list.push(a.cid);
         list.sort((a, b) => valueOf(b) - valueOf(a));
         const taken = s.led ? D.LEADERS[s.leader].slots : [], seats = FRONT.filter(x => !taken.includes(x));
-        const rows = homeRows(B, color, 2);
-        // the best pieces take the back row; frontline stands before them and fills gaps
-        const back = list.filter(c => !isFront(c)), front = list.filter(isFront);
+        // Everyone starts on the board, on up to three rows: the best pieces at the back,
+        // the frontline before them. More rows are used only when these are full.
+        const heavy = list.filter(c => !isFront(c)), front = list.filter(isFront), cells = [[], [], []];
         // Shrooms cannot step aside, so Ants shield them first
         const shielded = s.leader === 'shrooms' ? taken.filter(() => {
             const i = front.indexOf('ant');
             return i >= 0 && front.splice(i, 1);
         }) : [];
-        const inBack = back.splice(0, seats.length), inFront = front.splice(0, SIZE - shielded.length);
-        inBack.push(...front.splice(0, seats.length - inBack.length));
-        s.reserves = [...back, ...front].sort((a, b) => valueOf(b) - valueOf(a));
+        const open = [seats, FRONT.filter(x => !shielded.includes(x)), FRONT];
+        const fill = (row, group) => { while (group.length && cells[row].length < open[row].length) cells[row].push(group.shift()); };
+        s.backRows = 0;
+        while (s.backRows < MAX_ROWS && (heavy.length || !s.backRows)) fill(s.backRows++, heavy);
+        if (s.backRows < MAX_ROWS) {
+            // the weakest of the first line stand in the middle, before the hero
+            const line = front.splice(0, open[s.backRows].length).reverse();
+            fill(s.backRows, line);
+        }
+        for (const row of [s.backRows - 1, 0, 1, 2]) fill(row, front);
+        s.waiting = [...heavy, ...front].sort((a, b) => valueOf(b) - valueOf(a));
+        const used = cells.reduce((n, c, i) => (c.length ? i + 1 : n), shielded.length ? 2 : 1);
+        s.rows = Math.max(used, C.deployRows(s.hero));
         if (s.led) placeLeaders(B, color);
+        const rows = homeRows(B, color, MAX_ROWS);
         for (const x of shielded) B.state.pieces.push(makePiece(B, color, 'ant', x, rows[1]));
-        const open = FRONT.filter(x => !shielded.includes(x));
-        inFront.reverse().forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, open[i], rows[1])));
-        inBack.forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, seats[i], rows[0])));
-        s.startValue = list.reduce((t, c) => t + valueOf(c), 0);
+        cells.forEach((c, row) => c.forEach((cid, i) => B.state.pieces.push(makePiece(B, color, cid, open[row][i], rows[row]))));
+        s.startValue = boardValue(B, color);
     }
 
-    // Only frontline pieces may start, or join, in front of the back row.
+    // Pieces that aim at a hero from where they start.
+    function aims(B) {
+        const out = [];
+        for (const color of ['white', 'black']) {
+            const ks = heroPieces(B, other(color));
+            for (const p of mine(B, color)) if (reach(B, p).some(s => ks.some(k => k.x === s.x && k.y === s.y))) out.push(p);
+        }
+        return out;
+    }
+    // Full rows bring the armies close. Nobody should start with a hero in the line
+    // of fire, so a piece that aims at one swaps places within its own army.
+    function untangle(B) {
+        let threats = aims(B);
+        for (let tries = 0; threats.length && tries < 12; tries++) {
+            let best = null;
+            for (const p of threats) {
+                if (p.cid === 'hero') continue;
+                const from = { x: p.x, y: p.y };
+                for (const y of homeRows(B, p.color)) for (let x = 0; x < SIZE; x++) {
+                    const q = at(B, x, y);
+                    // the Ants before the Shrooms stay where they are
+                    if (q === p || (q && (q.cid === 'hero' || q.cid === 'ant')) || !square(B, x, y) || !mayStand(B, p.color, p.cid, y) || (q && !mayStand(B, p.color, q.cid, from.y))) continue;
+                    p.x = x; p.y = y; if (q) { q.x = from.x; q.y = from.y; }
+                    const left = aims(B).length;
+                    p.x = from.x; p.y = from.y; if (q) { q.x = x; q.y = y; }
+                    if (left < (best ? best.left : threats.length)) best = { p, q, x, y, from, left };
+                    if (!left) break;
+                }
+                if (best && !best.left) break;
+            }
+            if (!best) return;
+            best.p.x = best.x; best.p.y = best.y;
+            if (best.q) { best.q.x = best.from.x; best.q.y = best.from.y; }
+            threats = aims(B);
+        }
+    }
+
+    // Only frontline pieces may start, or join, in front of the rows the others fill.
     const isFront = cid => cid !== 'hero' && !!D.CREATURES[cid].front;
-    const mayStand = (B, color, cid, y) => isFront(cid) || y === homeRows(B, color, 1)[0];
+    const mayStand = (B, color, cid, y) => isFront(cid) || (cid === 'hero' ? 1 : B.sides[color].backRows) > homeRows(B, color, MAX_ROWS).indexOf(y) && homeRows(B, color, MAX_ROWS).includes(y);
 
     // ---- Deployment (human side only) ----
     const inHome = (B, color, x, y) => homeRows(B, color).includes(y) && !!square(B, x, y);
@@ -135,24 +186,25 @@
         if (b) { b.x = from.x; b.y = from.y; }
         return true;
     }
-    // Puts a reserve on a square during deployment; whoever stood there steps back.
-    function deployReserve(B, color, cid, to) {
+    // An army of more than three rows leaves some pieces out of the battle. While
+    // arranging, one of those can take the place of a piece on the board.
+    function deployWaiting(B, color, cid, to) {
         const s = B.sides[color];
-        if (B.phase !== 'deploy' || !inHome(B, color, to.x, to.y) || !s.reserves.includes(cid) || !mayStand(B, color, cid, to.y)) return false;
+        if (B.phase !== 'deploy' || !inHome(B, color, to.x, to.y) || !s.waiting.includes(cid) || !mayStand(B, color, cid, to.y)) return false;
         const old = at(B, to.x, to.y);
-        if (old && old.cid === 'hero') return false;
-        if (!old && mine(B, color).length >= 2 * SIZE) return false;
-        if (old) { B.state.pieces.splice(B.state.pieces.indexOf(old), 1); s.reserves.push(old.cid); }
-        s.reserves.splice(s.reserves.indexOf(cid), 1);
-        s.reserves.sort((a, b) => valueOf(b) - valueOf(a));
+        if (!old || old.color !== color || old.cid === 'hero') return false;
+        B.state.pieces.splice(B.state.pieces.indexOf(old), 1);
+        s.waiting.splice(s.waiting.indexOf(cid), 1, old.cid);
+        s.waiting.sort((a, b) => valueOf(b) - valueOf(a));
         B.state.pieces.push(makePiece(B, color, cid, to.x, to.y));
         return true;
     }
 
     function start(B) {
         B.phase = 'fight';
-        // nobody can lose their hero in the very first round
-        for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, 2); }
+        for (const color of ['white', 'black']) B.sides[color].startValue = boardValue(B, color);
+        // nobody can lose their hero in the first two rounds
+        for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, SAFE_PLIES); }
         B.quiet = B.sides[B.attColor].opening;
         announceOpening(B);
         return B;
@@ -163,25 +215,21 @@
     }
     const say = (B, text) => { B.log.push({ ply: B.ply, text }); };
 
-    // ---- Wards and frost: both last until a given ply ----
+    // ---- Wards and haste: both last until a given ply ----
     function ward(B, p, until) {
         const w = B.wards[p.uid];
         if (w) { w.until = Math.max(w.until, until); return; }
         B.wards[p.uid] = { until, orig: p.afterThisPieceTaken };
         p.afterThisPieceTaken = neverTaken;
     }
-    function freeze(B, p, until) {
-        const f = B.frozen[p.uid];
-        if (f) { f.until = Math.max(f.until, until); return; }
-        B.frozen[p.uid] = { until, moves: p.moves, cond: p.conditionalMoves };
-        p.moves = []; p.conditionalMoves = undefined;
+    function haste(B, p, until) {
+        B.hasted[p.uid] = { until };
+        keepHasted(B);
     }
-    // Hero pieces hand out new moves during a battle; frozen pieces get them later.
-    function keepFrozen(B) {
-        for (const p of B.state.pieces) {
-            const f = B.frozen[p.uid];
-            if (f && (p.moves.length || p.isWeakened)) { f.moves = p.isWeakened ? p.weakMoves : p.moves; p.moves = []; }
-        }
+    // Pieces change their moves during a battle (weaker bugs, promotions); a hasted
+    // one keeps its extra moves on top of the new ones.
+    function keepHasted(B) {
+        for (const p of B.state.pieces) if (B.hasted[p.uid] && !p.moves.some(m => m.haste)) p.moves = p.moves.concat(HASTE_MOVES);
     }
     function expire(B) {
         for (const uid in B.wards) {
@@ -190,15 +238,18 @@
             if (p) { if (B.wards[uid].orig) p.afterThisPieceTaken = B.wards[uid].orig; else delete p.afterThisPieceTaken; }
             delete B.wards[uid];
         }
-        for (const uid in B.frozen) {
-            if (B.frozen[uid].until > B.ply) continue;
+        for (const uid in B.hasted) {
+            if (B.hasted[uid].until > B.ply) continue;
             const p = B.state.pieces.find(q => q.uid === +uid);
-            if (p) { p.moves = B.frozen[uid].moves; if (B.frozen[uid].cond) p.conditionalMoves = B.frozen[uid].cond; }
-            delete B.frozen[uid];
+            if (p) p.moves = p.moves.filter(m => !m.haste);
+            delete B.hasted[uid];
         }
     }
     const isWarded = (B, p) => !!B.wards[p.uid];
-    const isFrozen = (B, p) => !!B.frozen[p.uid];
+    // How many more of its own turns a piece is hasted, 0 when it is not
+    const hasteLeft = (B, p) => (B.hasted[p.uid] ? Math.ceil((B.hasted[p.uid].until - B.ply) / 2) : 0);
+    // Pieces a spell has just placed act from their side's next turn on
+    const isResting = (B, p) => B.resting[p.uid] === B.ply;
 
     // ---- Moves ----
     // Squares the engine lights for a piece, before our own restrictions.
@@ -209,7 +260,7 @@
         return out;
     }
     function movesOf(B, p) {
-        if (B.phase !== 'fight' || p.color !== B.state.turn) return [];
+        if (B.phase !== 'fight' || p.color !== B.state.turn || isResting(B, p)) return [];
         return reach(B, p).filter(s => {
             const t = at(B, s.x, s.y);
             if (!t) return true;
@@ -224,7 +275,9 @@
     }
     // Hero pieces the other side could capture next.
     function heroesInDanger(B, color) {
-        const ks = heroPieces(B, color).filter(k => !isWarded(B, k));
+        // a ward that runs out before the other side's next move is no help
+        const next = B.state.turn === color ? B.ply + 1 : B.ply;
+        const ks = heroPieces(B, color).filter(k => !isWarded(B, k) || B.wards[k.uid].until <= next);
         if (!ks.length) return [];
         const hits = mine(B, other(color)).flatMap(p => reach(B, p));
         return ks.filter(k => hits.some(s => s.x === k.x && s.y === k.y));
@@ -261,7 +314,7 @@
         for (const g of captured) {
             if (g.cid === 'hero') { if (!B.state.won) say(B, heroLost(B, g.color)); } else if (g.cid) B.sides[g.color].fallen.push(g.cid);
         }
-        keepFrozen(B);
+        keepHasted(B);
         B.sinceCapture = captured.length ? 0 : B.sinceCapture + 1;
         const report = { from, to, captured, spawned };
         const side = B.sides[color];
@@ -310,19 +363,9 @@
         say(B, `${B.sides[color].name} cannot move and waits.`);
         return endPly(B, color);
     }
-    // Uses the turn to bring a reserve onto an empty home square.
-    function callReserve(B, color, cid, to) {
-        const s = B.sides[color];
-        if (B.phase !== 'fight' || B.result || B.state.turn !== color || B.quiet || !s.reserves.includes(cid)) return null;
-        if (!reserveSquares(B, color, cid).some(q => q.x === to.x && q.y === to.y)) return null;
-        s.reserves.splice(s.reserves.indexOf(cid), 1);
-        const p = makePiece(B, color, cid, to.x, to.y);
-        B.state.pieces.push(p); catchUp(B, color, p);
-        say(B, `${s.name} calls up a ${D.CREATURES[cid].name}.`);
-        return { breach: endPly(B, color), to, over: !!B.result };
-    }
-    function reserveSquares(B, color, cid) {
-        return B.state.board.filter(s => homeRows(B, color, 2).includes(s.y) && mayStand(B, color, cid, s.y) && !at(B, s.x, s.y)).map(s => ({ x: s.x, y: s.y }));
+    // Empty squares on the home rows where a piece may join.
+    function homeSquares(B, color, cid) {
+        return B.state.board.filter(s => homeRows(B, color).includes(s.y) && mayStand(B, color, cid, s.y) && !at(B, s.x, s.y)).map(s => ({ x: s.x, y: s.y }));
     }
 
     // ---- The end of a battle ----
@@ -337,7 +380,7 @@
         }
         for (const color of ['white', 'black']) {
             const s = B.sides[color];
-            const left = boardValue(B, color) + s.reserves.reduce((t, c) => t + valueOf(c), 0);
+            const left = boardValue(B, color);
             if (left === 0) { finish(B, other(color), `${s.name}: the whole army is gone.`); return; }
             if (!s.led && left < s.startValue * ROUT) { finish(B, other(color), `${s.name} break and run.`); return; }
         }
@@ -361,7 +404,7 @@
     function quickFinish(B, rnd) {
         const power = c => {
             const s = B.sides[c];
-            return (boardValue(B, c) + (s.leader ? D.LEADERS[s.leader].worth : 0) + s.reserves.reduce((t, k) => t + valueOf(k) * 0.15, 0)) * C.heroFactor(s.hero);
+            return (boardValue(B, c) + (s.leader ? D.LEADERS[s.leader].worth : 0)) * C.heroFactor(s.hero);
         };
         const w = power('white') * (0.92 + rnd() * 0.16), b = power('black') * (1 + (B.attColor === 'white' ? 0.04 * B.walls.length : 0));
         const winner = w >= b ? 'white' : 'black';
@@ -382,24 +425,43 @@
         if (h.mana < C.spellCost(h, id)) return 'Not enough mana';
         if (id === 'rally' && !rallyPick(B, color)) return 'Nobody to bring back';
         if (id === 'march' && s.march) return 'Already marching';
+        if (id === 'ants' && !antSquares(B, color).length) return 'No empty squares';
         return null;
     }
     function rallyPick(B, color) {
         const s = B.sides[color], limit = 1 + C.stat(s.hero, 'pow');
-        return s.fallen.filter(c => valueOf(c) <= limit && reserveSquares(B, color, c).length).sort((a, b) => valueOf(b) - valueOf(a))[0];
+        return s.fallen.filter(c => valueOf(c) <= limit && homeSquares(B, color, c).length).sort((a, b) => valueOf(b) - valueOf(a))[0];
     }
-    const pieceValue = p => (p.cid ? valueOf(p.cid) : 1);
+    // Summoned and promoted pieces count as what they are on the board.
+    const pieceValue = p => {
+        const c = p.cid && p.cid !== 'hero' ? D.CREATURES[p.cid] : null;
+        return c && p.icon.includes(c.icon) ? c.pts : p.value;
+    };
+    const lastRow = color => (color === 'white' ? 0 : SIZE - 1);
+    // An Ant on its last row would be stuck there.
+    const antSquares = (B, color) => B.state.board.filter(s => s.y !== lastRow(color) && !at(B, s.x, s.y));
+    // Up to `range` squares along a queen's lines, over anything. Blink alone cannot
+    // promote a piece, nor carry a king who wins by arriving into the enemy half.
+    function blinkSquares(B, p, range) {
+        const runner = p.cid === 'hero' && /PlagueDoctor|NorthernKing/.test(p.icon), promotes = /(Pawn|Ant|Cyborg)\.png$/.test(p.icon);
+        const out = [];
+        for (const [dx, dy] of LINES) for (let i = 1; i <= Math.min(range, SIZE); i++) {
+            const x = p.x + dx * i, y = p.y + dy * i;
+            if (!square(B, x, y) || at(B, x, y) || (promotes && y === lastRow(p.color)) || (runner && (p.color === 'white' ? y < 4 : y > 3))) continue;
+            out.push({ x, y });
+        }
+        return out;
+    }
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
     function targets(B, color, id, first) {
         const h = B.sides[color].hero, pow = C.stat(h, 'pow');
         const spots = ps => ps.map(p => ({ x: p.x, y: p.y }));
         if (id === 'bolt') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= D.boltLimit(pow)));
-        if (id === 'frost') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !isFrozen(B, p)));
-        if (id === 'ward') return spots(mine(B, color).filter(p => !isWarded(B, p)));
+        if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p)));
         if (id === 'meteor') return B.state.board.map(s => ({ x: s.x, y: s.y }));
         if (id === 'blink') {
-            if (!first) return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isFrozen(B, p)));
-            return B.state.board.filter(s => (color === 'white' ? s.y >= 4 : s.y <= 3) && !at(B, s.x, s.y)).map(s => ({ x: s.x, y: s.y }));
+            const range = D.blinkRange(pow), p = first && at(B, first.x, first.y);
+            return first ? (p ? blinkSquares(B, p, range) : []) : spots(mine(B, color).filter(q => blinkSquares(B, q, range).length));
         }
         return [];
     }
@@ -409,7 +471,7 @@
         B.sinceCapture = 0;
     }
     // Returns {text, hits: [{x, y}]} or null.
-    function cast(B, color, id, target, second) {
+    function cast(B, color, id, target, second, rnd) {
         if (canCast(B, color, id)) return null;
         const s = B.sides[color], h = s.hero, pow = C.stat(h, 'pow'), spell = D.SPELLS[id];
         const aim = target && targets(B, color, id).some(t => t.x === target.x && t.y === target.y);
@@ -417,18 +479,30 @@
         const p = target && at(B, target.x, target.y);
         let hits = target ? [{ x: target.x, y: target.y }] : [];
         if (id === 'bolt') kill(B, p);
-        else if (id === 'ward') ward(B, p, B.ply + 2 * D.wardTurns(pow));
-        else if (id === 'frost') freeze(B, p, B.ply + 2 * D.frostTurns(pow));
+        else if (id === 'haste') haste(B, p, B.ply + 2 * D.hasteTurns(pow) - 1);
+        else if (id === 'ants') {
+            const free = antSquares(B, color);
+            for (let n = D.antCount(pow); n > 0 && free.length; n--) {
+                const [spot] = free.splice(Math.floor((rnd || Math.random)() * free.length), 1);
+                const ant = factory('antFactory')(color, spot.x, spot.y);
+                ant.uid = B.nextUid++; ant.cid = null; // summoned, gone after the battle
+                B.resting[ant.uid] = B.ply;
+                B.state.pieces.push(ant);
+                hits.push({ x: spot.x, y: spot.y });
+            }
+        }
         else if (id === 'march') s.march = true;
         else if (id === 'blink') {
             if (!second || !targets(B, color, id, target).some(t => t.x === second.x && t.y === second.y)) return null;
             p.x = second.x; p.y = second.y; hits.push(second);
+            B.resting[p.uid] = B.ply;
+            catchUp(B, color); // kings who advance wake their army
         } else if (id === 'meteor') {
             const area = B.state.pieces.filter(q => Math.abs(q.x - target.x) <= 1 && Math.abs(q.y - target.y) <= 1 && q.cid !== 'hero' && pieceValue(q) <= D.meteorLimit(pow));
             area.forEach(q => kill(B, q));
             hits = B.state.board.filter(q => Math.abs(q.x - target.x) <= 1 && Math.abs(q.y - target.y) <= 1).map(q => ({ x: q.x, y: q.y }));
         } else if (id === 'rally') {
-            const cid = rallyPick(B, color), spot = reserveSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
+            const cid = rallyPick(B, color), spot = homeSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
             s.fallen.splice(s.fallen.indexOf(cid), 1);
             const back = makePiece(B, color, cid, spot.x, spot.y);
             B.state.pieces.push(back); catchUp(B, color, back);
@@ -441,20 +515,35 @@
         settle(B);
         return { text, hits };
     }
-    // Simple spell sense for computer heroes: shoot the best target, freeze a
-    // strong piece, protect a hero in danger.
+    // Simple spell sense for computer heroes: get a hero out of danger, bring back
+    // the fallen, shoot or summon, and speed up a piece that is about to promote.
     function aiCast(B, color) {
         const s = B.sides[color], h = s.hero;
         if (!h) return null;
-        const worth = t => pieceValue(at(B, t.x, t.y));
-        const best = id => targets(B, color, id).sort((a, b) => worth(b) - worth(a))[0];
+        const pow = C.stat(h, 'pow'), worth = t => pieceValue(at(B, t.x, t.y));
         const has = id => h.spells.includes(id) && !canCast(B, color, id);
-        const k = has('ward') && heroesInDanger(B, color)[0];
-        if (k) { return cast(B, color, 'ward', { x: k.x, y: k.y }); }
-        if (has('bolt')) { const t = best('bolt'); if (t && worth(t) >= Math.min(2.5, D.boltLimit(C.stat(h, 'pow')) * 0.7)) return cast(B, color, 'bolt', t); }
+        if (has('blink')) for (const k of heroesInDanger(B, color)) {
+            const from = { x: k.x, y: k.y }, before = heroesInDanger(B, color).length;
+            const safe = targets(B, color, 'blink', from).filter(t => {
+                k.x = t.x; k.y = t.y;
+                const better = heroesInDanger(B, color).length < before;
+                k.x = from.x; k.y = from.y;
+                return better;
+            }).sort((a, b) => Math.abs(a.y - from.y) - Math.abs(b.y - from.y));
+            if (safe.length) return cast(B, color, 'blink', from, safe[0]);
+        }
         if (has('rally')) return cast(B, color, 'rally');
-        if (has('frost') && B.ply > 3) { const t = best('frost'); if (t && worth(t) >= 5) return cast(B, color, 'frost', t); }
-        return null;
+        if (has('haste')) {
+            const goal = lastRow(color), t = mine(B, color).find(p => /(Pawn|Cyborg)\.png$/.test(p.icon) && !hasteLeft(B, p) && LINES.some(([dx, dy]) => {
+                for (let x = p.x + dx, y = p.y + dy; square(B, x, y) && !at(B, x, y); x += dx, y += dy) if (y === goal) return true;
+                return false;
+            }));
+            if (t) return cast(B, color, 'haste', { x: t.x, y: t.y });
+        }
+        const shot = has('bolt') && targets(B, color, 'bolt').sort((a, b) => worth(b) - worth(a))[0];
+        const ants = has('ants') ? D.antCount(pow) * 0.6 : 0;
+        if (shot && worth(shot) >= ants && worth(shot) >= D.boltLimit(pow) * 0.5) return cast(B, color, 'bolt', shot);
+        return ants ? cast(B, color, 'ants') : null;
     }
 
     // ---- The computer's moves come from the game's own AI worker ----
@@ -463,6 +552,7 @@
     function aiRequest(B, color, level) {
         const pieces = B.state.pieces.map(p => {
             const w = B.wards[p.uid];
+            if (isResting(B, p)) return Object.assign({}, p, { moves: [], conditionalMoves: undefined });
             if (!w || w.until > (p.color === color ? B.ply + 1 : B.ply)) return p;
             const q = Object.assign({}, p);
             if (w.orig) q.afterThisPieceTaken = w.orig; else delete q.afterThisPieceTaken;
@@ -489,18 +579,10 @@
         for (const m of all) { const r = move(B, m.from, m.to); if (r) return r; }
         return { passed: true, breach: pass(B), over: !!B.result };
     }
-    // A computer army that is running thin calls up its reserves now and then.
-    function aiReserve(B, color) {
-        const s = B.sides[color];
-        if (!s.reserves.length || B.quiet || B.ply % 3 || mine(B, color).length > 9 || heroInDanger(B, color)) return null;
-        const cid = s.reserves.find(c => reserveSquares(B, color, c).length);
-        return cid ? callReserve(B, color, cid, reserveSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0]) : null;
-    }
-
     const api = {
-        SIZE, create, start, deployMove, deployReserve, inHome, homeRows, movesOf, allMoves, reach, move, pass, callReserve, reserveSquares, mayStand,
-        heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, isFrozen, boardValue, retreat, surrender, quickFinish,
-        canCast, targets, cast, aiCast, aiRequest, aiPlay, aiReserve, rallyPick, other,
+        SIZE, create, start, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, homeSquares, mayStand,
+        heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, hasteLeft, isResting, pieceValue, boardValue, retreat, surrender, quickFinish,
+        canCast, targets, cast, aiCast, aiRequest, aiPlay, rallyPick, other,
     };
     if (node) module.exports = api;
     else root.HeroesBattle = api;

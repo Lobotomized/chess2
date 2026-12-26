@@ -223,51 +223,71 @@
     const SKILL_RANKS = ['Basic', 'Advanced', 'Expert'];
 
     const SPELLS = {
-        bolt: { name: 'Force Bolt', level: 1, mana: 7, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(boltLimit(p))}. Heroes are immune.` },
-        ward: { name: 'Stone Ward', level: 1, mana: 5, where: 'battle', target: 'ally', text: p => `One of your pieces, even your hero, cannot be captured for ${turns(wardTurns(p))}.` },
-        frost: { name: 'Frostbind', level: 1, mana: 6, where: 'battle', target: 'enemy', text: p => `One enemy piece cannot move for ${turns(frostTurns(p))}. Heroes are immune.` },
-        sight: { name: 'Eagle Sight', level: 1, mana: 4, where: 'map', text: () => 'Reveals the land around your hero, 12 tiles out.' },
-        blink: { name: 'Blink', level: 2, mana: 8, where: 'battle', target: 'ally-then-empty', text: () => 'Moves one of your pieces, but not your hero, to any empty square on your half of the board.' },
+        bolt: { name: 'Magic Bolt', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(boltLimit(p))}. Heroes are immune.` },
+        haste: { name: 'Haste', level: 1, mana: 10, where: 'battle', target: 'ally', text: p => `For ${hasteTurns(p)} of your turns, this one included, one of your pieces can also move like a queen, without capturing. Not for heroes.` },
+        ants: { name: 'Myrmecology', level: 1, mana: 10, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Ant on a random empty square. It' : `${antCount(p)} Ants on random empty squares. They`} can move from your next turn on and will fight until the battle ends.` },
+        blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'ally-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
         march: { name: 'Double March', level: 2, mana: 12, where: 'battle', target: 'none', text: () => 'After your next move you move once more. The extra move cannot capture.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
         rally: { name: 'Second Wind', level: 3, mana: 14, where: 'battle', target: 'none', text: p => `Your best fallen piece worth up to ${fmt(1 + p)} returns to an empty square on your home rows.` },
         meteor: { name: 'Meteor', level: 3, mana: 16, where: 'battle', target: 'square', text: p => `Destroys every piece worth up to ${fmt(meteorLimit(p))} in a 3 by 3 area, yours included. Heroes are immune.` },
         portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
     };
-    function boltLimit(p) { return 1 + 0.5 * p; }
+    function boltLimit(p) { return (10 + p) / 10; }
+    function hasteTurns(p) { return 2 + Math.floor(p / 5); }
+    function antCount(p) { return 1 + Math.floor(p / 3); }
+    function blinkRange(p) { return 1 + p; }
     function meteorLimit(p) { return 1 + 0.4 * p; }
-    function wardTurns(p) { return 1 + Math.floor(p / 4); }
-    function frostTurns(p) { return 1 + Math.floor(p / 3); }
     function fmt(n) { return String(Math.round(n * 10) / 10); }
-    function turns(n) { return n === 1 ? '1 enemy turn' : `${n} turns`; }
 
+    // Artifacts that raise properties, sight or income are worth 1, 3, 7, 12 or
+    // 18 steps, by tier. Every kind has one in each tier. A step is what STAT_STEP says, 3 sight or 200 gold a day.
     // slot: weapon, shield, helm, armor, boots, neck, ring, misc
     const ARTIFACTS = {
-        splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, lead: 2 },
-        gambit: { name: 'Gambit Blade', slot: 'weapon', tier: 2, lead: 4 },
-        checkmaker: { name: 'The Checkmaker', slot: 'weapon', tier: 3, lead: 7, pow: 1 },
+        splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, lead: 4 },
+        gambit: { name: 'Gambit Blade', slot: 'weapon', tier: 2, lead: 12 },
+        checkmaker: { name: 'The Checkmaker', slot: 'weapon', tier: 3, lead: 28 },
         potlid: { name: 'Pot Lid', slot: 'shield', tier: 1, log: 1 },
         bulwark: { name: 'Rook Bulwark', slot: 'shield', tier: 2, log: 2, know: 1 },
-        jester: { name: 'Jester\'s Cap', slot: 'helm', tier: 1, know: 1, pow: 1 },
+        jester: { name: 'Jester\'s Cap', slot: 'helm', tier: 1, pow: 1 },
         mitre: { name: 'Crooked Mitre', slot: 'helm', tier: 2, know: 3 },
-        crown8: { name: 'Crown of the Eighth Rank', slot: 'helm', tier: 3, pow: 2, know: 2, lead: 4, log: 1 },
-        quilt: { name: 'Quilted Vest', slot: 'armor', tier: 1, lead: 2 },
-        ivory: { name: 'Ivory Plate', slot: 'armor', tier: 2, lead: 4 },
-        ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, lead: 6, know: 1 },
-        slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, log: 3 },
-        striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, log: 6 },
-        spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 2 },
-        purse: { name: 'Bottomless Purse', slot: 'misc', tier: 2, gold: 500 },
-        hourglass: { name: 'Chess Clock', slot: 'misc', tier: 3, opening: 1, log: 3 },
+        crown8: { name: 'Crown of the Eighth Rank', slot: 'helm', tier: 3, pow: 2, know: 2, lead: 8, log: 1 },
+        quilt: { name: 'Quilted Vest', slot: 'armor', tier: 1, lead: 4 },
+        ivory: { name: 'Ivory Plate', slot: 'armor', tier: 2, lead: 12 },
+        ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, lead: 24, know: 1 },
+        slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, log: 1 },
+        striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, log: 3 },
+        spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 3 },
+        pouch: { name: 'Coin Pouch', slot: 'misc', tier: 1, gold: 200 },
+        purse: { name: 'Bottomless Purse', slot: 'misc', tier: 2, gold: 600 },
+        goldboard: { name: 'Golden Chessboard', slot: 'misc', tier: 3, gold: 1400 },
+        hourglass: { name: 'Chess Clock', slot: 'misc', tier: 5, opening: 1 },
         bandage: { name: 'Endless Bandage', slot: 'misc', tier: 2, saved: 1 },
-        beads: { name: 'Mana Beads', slot: 'neck', tier: 1, know: 2 },
+        beads: { name: 'Mana Beads', slot: 'neck', tier: 1, know: 1 },
         pendant: { name: 'Diagonal Pendant', slot: 'neck', tier: 2, pow: 3 },
         ringp: { name: 'Ring of Sparks', slot: 'ring', tier: 1, pow: 1 },
         ringk: { name: 'Ring of Notes', slot: 'ring', tier: 1, know: 1 },
         ringa: { name: 'Ring of the Open File', slot: 'ring', tier: 2, pow: 1, know: 2 },
+        mantle: { name: 'Warlord\'s Mantle', slot: 'armor', tier: 4, lead: 48 },
+        grandmaster: { name: 'The Grandmaster', slot: 'weapon', tier: 5, lead: 72 },
+        ember: { name: 'Bishop\'s Ember', slot: 'neck', tier: 3, pow: 7 },
+        stormhat: { name: 'Hat of a Hundred Storms', slot: 'helm', tier: 4, pow: 12 },
+        laststaff: { name: 'Staff of the Last Rank', slot: 'weapon', tier: 5, pow: 18 },
+        ringbooks: { name: 'Ring of Open Books', slot: 'ring', tier: 3, know: 7 },
+        encyclopedia: { name: 'Book of Every Opening', slot: 'misc', tier: 4, know: 12 },
+        endcrown: { name: 'Crown of All Endings', slot: 'helm', tier: 5, know: 18 },
+        spurs: { name: 'Knight\'s Spurs', slot: 'boots', tier: 3, log: 7 },
+        roadshield: { name: 'Shield of the Long Road', slot: 'shield', tier: 4, log: 12 },
+        farboots: { name: 'Boots of the Whole Rank', slot: 'boots', tier: 5, log: 18 },
+        lantern: { name: 'Watchman\'s Lantern', slot: 'misc', tier: 2, sight: 9 },
+        falconhelm: { name: 'Falcon Helm', slot: 'helm', tier: 3, sight: 21 },
+        queeneye: { name: 'The Queen\'s Eye', slot: 'neck', tier: 4, sight: 36 },
+        boardring: { name: 'Ring of the Whole Board', slot: 'ring', tier: 5, sight: 54 },
+        ransom: { name: 'King\'s Ransom', slot: 'misc', tier: 4, gold: 2400 },
+        treasury: { name: 'Endless Treasury', slot: 'misc', tier: 5, gold: 3600 },
     };
     // What the Relic Shop asks in gold for an artifact of each tier.
-    const ARTIFACT_PRICES = { 1: 2500, 2: 5000, 3: 10000 };
+    const ARTIFACT_PRICES = { 1: 2500, 2: 5000, 3: 10000, 4: 25000, 5: 45000 };
     const SLOTS = { helm: 1, neck: 1, weapon: 1, shield: 1, armor: 1, ring: 2, boots: 1, misc: 3 };
     const STAT_NAMES = { pow: 'Power', know: 'Knowledge', lead: 'Leadership', log: 'Logistics' };
     // How much one step of a property is: level-ups, training sites, favourites.
@@ -300,7 +320,7 @@
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, meteorLimit, wardTurns, frostTurns,
+        boltLimit, hasteTurns, antCount, blinkRange, meteorLimit,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

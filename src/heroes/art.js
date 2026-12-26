@@ -306,13 +306,32 @@
     const campfire = () => sprite('campfire', 56, 56, p => p.shadow(28, 49, 22, 4).path('M28 6 Q46 24 42 38 Q38 46 28 46 Q18 46 14 38 Q12 28 20 22 Q22 28 26 26 Q30 18 28 6 Z', '#f08a35').path('M28 24 Q38 34 34 42 Q28 46 23 42 Q20 34 28 24 Z', '#ffd96a', 1.6).line([[10, 50], [46, 42]], 7).line([[46, 50], [10, 42]], 7).line([[11, 49.6], [45, 42.4]], 3, '#8a5f3a').line([[45, 49.6], [11, 42.4]], 3, '#8a5f3a'));
 
     function artifact(id) {
-        const a = D.ARTIFACTS[id], c = ['', '#c9ccd3', '#f7c948', PINK][a.tier];
+        const a = D.ARTIFACTS[id], c = ['', '#c9ccd3', '#f7c948', PINK, '#9a7fd6', '#5fd0c0'][a.tier];
         return sprite('art-' + id, 48, 48, p => {
             p.shadow(24, 43, 16, 3.5);
+            if (id === 'goldboard') {
+                p.round(6, 6, 36, 36, 4, '#f7c948');
+                for (let i = 0; i < 16; i++) p.rect(10 + (i % 4) * 7, 10 + Math.floor(i / 4) * 7, 7, 7, (i + Math.floor(i / 4)) % 2 ? '#a86a1c' : '#fff0b8', 1);
+                return;
+            }
+            if (id === 'ransom' || id === 'treasury') { // a chest, open and overflowing at tier 5
+                if (a.tier === 5) for (const [x, y] of [[14, 15], [24, 11], [34, 15], [19, 19], [29, 19]]) p.oval(x, y, 5.5, 5.5, '#f7c948', 2);
+                else p.path('M7 22 Q8 9 24 9 Q40 9 41 22 Z', c);
+                p.rect(7, 21, 34, 20, a.tier === 5 ? c : '#8a5f3a').rect(20, 18, 8, 11, '#f7c948', 2);
+                return;
+            }
+            if (id === 'encyclopedia') { p.round(9, 6, 30, 36, 3, c).rect(13, 10, 22, 28, BONE, 2).line([[17, 17], [31, 17]], 2).line([[17, 23], [31, 23]], 2).line([[17, 29], [26, 29]], 2); return; }
+            if (id === 'lantern') { p.path('M17 11 Q24 1 31 11', null, 3).rect(14, 11, 20, 5, '#5a3b28', 2).round(15, 16, 18, 20, 3, '#fff0b8').path('M24 19 Q31 27 24 33 Q17 27 24 19 Z', '#f0703a', 2).rect(12, 36, 24, 6, '#5a3b28', 2); return; }
+            if (id === 'spyglass') { p.poly([[5, 34], [11, 42], [25, 31], [19, 23]], '#8a5f3a').poly([[19, 23], [25, 31], [41, 17], [33, 7]], c).line([[25, 18], [32, 26]], 2); return; }
+            if (a.gold) { // a bag of coins, the better one bursting with them
+                if (a.tier > 1) p.oval(17, 11, 5, 5, '#f7c948', 2).oval(31, 11, 5, 5, '#f7c948', 2).oval(24, 8, 5, 5, '#f7c948', 2);
+                p.path('M17 16 Q4 27 9 38 Q13 43 24 43 Q35 43 39 38 Q44 27 31 16 Z', a.tier > 1 ? '#a4506a' : '#b98654').rect(15, 13, 18, 5, '#5a3b28', 2).oval(24, 30, 6.5, 6.5, '#f7c948', 2);
+                return;
+            }
             switch (a.slot) {
                 case 'weapon': p.poly([[24, 3], [29, 10], [28, 30], [20, 30], [19, 10]], c).rect(13, 29, 22, 5, '#8a5f3a').rect(21, 33, 6, 9, '#5a3b28'); break;
                 case 'shield': p.path('M8 9 Q24 2 40 9 Q42 32 24 43 Q6 32 8 9 Z', c).line([[24, 6], [24, 41]], 2.4).line([[9, 21], [39, 21]], 2.4); break;
-                case 'helm': a.tier === 3 ? p.poly([[7, 38], [5, 14], [15, 24], [24, 8], [33, 24], [43, 14], [41, 38]], '#f7c948').oval(24, 31, 3.5, 3.5, PINK, 2) : p.path('M8 36 Q6 8 24 8 Q42 8 40 36 Z', c).rect(5, 33, 38, 7, '#8a5f3a').oval(24, 7, 3.5, 3.5, PINK, 2); break;
+                case 'helm': /crown/.test(id) ? p.poly([[7, 38], [5, 14], [15, 24], [24, 8], [33, 24], [43, 14], [41, 38]], '#f7c948').oval(24, 31, 3.5, 3.5, c, 2) : p.path('M8 36 Q6 8 24 8 Q42 8 40 36 Z', c).rect(5, 33, 38, 7, '#8a5f3a').oval(24, 7, 3.5, 3.5, PINK, 2); break;
                 case 'armor': p.path('M10 8 L18 5 Q24 11 30 5 L38 8 L43 19 L36 23 V42 H12 V23 L5 19 Z', c).line([[24, 12], [24, 41]], 2).line([[13, 30], [35, 30]], 2); break;
                 case 'boots': p.path('M9 7 H21 V28 Q33 28 33 38 V41 H9 Z', c).path('M24 7 H35 V24 Q45 26 44 36 V38 H34', c).line([[9, 14], [21, 14]], 2); break;
                 case 'neck': p.path('M8 7 Q10 30 24 32 Q38 30 40 7', null, 3).poly([[24, 27], [32, 35], [24, 44], [16, 35]], c); break;
@@ -322,13 +341,14 @@
         });
     }
     function spell(id) {
-        const col = { bolt: '#f7c948', ward: '#a3a8a8', frost: '#9fd8ec', sight: '#e8c48f', blink: '#b79ad6', march: '#f4a340', fleet: '#a5c96a', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
+        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', blink: '#b79ad6', march: '#e8c48f', fleet: '#9fd8ec', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
         return sprite('spell-' + id, 48, 48, p => {
             p.oval(24, 24, 21, 21, col);
             ({
-                bolt: () => p.path('M27 8 L15 26 H23 L20 40 L34 21 H25 Z', '#fff', 2.2), ward: () => p.path('M13 14 Q24 8 35 14 Q36 30 24 38 Q12 30 13 14 Z', '#e8ecec', 2.2),
-                frost: () => { for (let a = 0; a < 3; a++) p.line([[24 - 14 * Math.cos(a * 1.047), 24 - 14 * Math.sin(a * 1.047)], [24 + 14 * Math.cos(a * 1.047), 24 + 14 * Math.sin(a * 1.047)]], 3); },
-                sight: () => p.path('M8 24 Q24 9 40 24 Q24 39 8 24 Z', '#fff', 2.2).oval(24, 24, 6, 6, PINK, 2), blink: () => p.oval(16, 30, 6, 6, '#fff', 2).path('M22 24 Q30 10 36 18 M36 18 l-7 -1 M36 18 l1 -7', null, 2.6),
+                bolt: () => p.path('M27 8 L15 26 H23 L20 40 L34 21 H25 Z', '#fff', 2.2),
+                haste: () => p.path('M29 10 L19 24 L29 38 M39 10 L29 24 L39 38', null, 4).line([[8, 17], [16, 17]], 2.6).line([[6, 24], [13, 24]], 2.6).line([[8, 31], [16, 31]], 2.6),
+                ants: () => p.line([[13, 15], [35, 33]], 2.2).line([[35, 15], [13, 33]], 2.2).line([[11, 24], [37, 24]], 2.2).line([[21, 12], [17, 6]], 2).line([[27, 12], [31, 6]], 2).oval(24, 34, 6, 8, '#8a5f3a', 2).oval(24, 23, 4.5, 5, '#8a5f3a', 2).oval(24, 14, 5, 5, '#8a5f3a', 2),
+                blink: () => p.oval(16, 30, 6, 6, '#fff', 2).path('M22 24 Q30 10 36 18 M36 18 l-7 -1 M36 18 l1 -7', null, 2.6),
                 march: () => p.path('M12 14 l9 10 l-9 10 M24 14 l9 10 l-9 10', null, 4), fleet: () => p.path('M14 10 h9 v14 q12 1 12 10 h-21 Z', '#fff', 2.2), rally: () => p.path('M24 38 Q6 26 12 15 Q19 8 24 17 Q29 8 36 15 Q42 26 24 38 Z', '#fff', 2.2),
                 meteor: () => p.oval(20, 29, 9, 9, '#5c4d49', 2.2).path('M26 21 L37 8 M29 26 L40 17 M20 18 L27 8', null, 2.6), portal: () => p.path('M14 38 V22 a10 10 0 0 1 20 0 V38 Z', '#fff', 2.2).path('M20 38 V25 a4 4 0 0 1 8 0 V38', null, 2),
             })[id]();

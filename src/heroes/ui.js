@@ -19,7 +19,7 @@
 
     // ---- Saving ----
     function save() { try { localStorage.setItem(SAVE, JSON.stringify(G)); return true; } catch (e) { return false; } }
-    function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === C.SAVE_VERSION ? s : null; } catch (e) { return null; } }
+    function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === C.SAVE_VERSION ? C.renewSpells(s) : null; } catch (e) { return null; } }
     // A game from an older release that can no longer be opened
     function outdated() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return !!s && s.v !== C.SAVE_VERSION; } catch (e) { return false; } }
     function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
@@ -71,8 +71,8 @@
             <p><b>Towns.</b> One building per day. Creatures arrive every seventh day. Hire more heroes in the tavern.</p>
             <p><b>Battles.</b> Your hero is the piece, or the two pieces, with a crown. Beat the enemy hero or destroy the whole army to win. There is no check warning rule, only a red square when you are in danger. Neutral creatures have no leader and run when two thirds are lost.</p>
             <p><b>Heroes.</b> ${['king', 'hats', 'shrooms', 'twokings', 'twocrystals'].map(l => `<b>${D.LEADERS[l].name}:</b> ${D.LEADERS[l].text}`).join(' ')} Promoters and Cyborgs can also be led by just one of their two pieces, who then starts with better properties.</p>
-            <p><b>Army.</b> Each creature is one piece and takes Leadership points: the same as its value in the normal game, so a Pawn 1, a Queen 9. Hover any creature to see its points. Only frontline pieces start in front: ${Object.values(D.CREATURES).filter(c => c.front).map(c => c.plural).join(', ')}. Everyone else starts in the back row next to the hero, and those who do not fit wait in reserve. Spiders, Goliath Bugs and Ladybugs only follow a hero with Shrooms. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
-            <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 70 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Each level brings 4 Leadership, a point of one of the others, and a skill to pick. The Tactics skill lets frontline pieces start one row further ahead and, at higher ranks, free moves without captures before the battle starts.</p>
+            <p><b>Army.</b> Each creature is one piece and takes Leadership points: the same as its value in the normal game, so a Pawn 1, a Queen 9. Hover any creature to see its points. Only frontline pieces start in front: ${Object.values(D.CREATURES).filter(c => c.front).map(c => c.plural).join(', ')}. Everyone else starts behind them, next to the hero. The whole army stands on the board, on up to three rows. Only pieces beyond those three rows sit the battle out. Spiders, Goliath Bugs and Ladybugs only follow a hero with Shrooms. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
+            <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 75 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Each level brings a skill to pick and one of these: 1 Power, 1 Knowledge, 1 Logistics or 4 Leadership. The Tactics skill lets frontline pieces of an army on two rows start one row further ahead and, at higher ranks, free moves without captures before the battle starts.</p>
             <p class="dim">Keys: E ends the turn, N picks the next hero, T opens your town, H opens the hero, B opens the spells, arrow keys move the view.</p>`, [['ok', 'Close']], { cls: 'wide' });
     }
 
@@ -376,7 +376,7 @@
             case 'resource': return [o.res[0].toUpperCase() + o.res.slice(1), 'Free for the taking.'];
             case 'campfire': return ['Campfire', 'Someone left gold and supplies behind.'];
             case 'chest': return ['Treasure chest', 'Gold, or experience for your hero.'];
-            case 'artifact': return [D.ARTIFACTS[o.art].name, D.artifactText(o.art) + '.'];
+            case 'artifact': return [D.ARTIFACTS[o.art].name, `Tier ${D.ARTIFACTS[o.art].tier}. ${D.artifactText(o.art)}.`];
             case 'dwelling': return [`${D.CREATURES[o.cid].name} dwelling`, `${o.stock} to recruit, ${U.points(D.CREATURES[o.cid].pts)} each. More arrive every week.`];
             case 'stat': return [C.STAT_SITES[o.stat], `+${D.STAT_STEP[o.stat]} ${D.STAT_NAMES[o.stat]}, once for each hero.${s && s.visited.includes(o.id) ? ' Already visited.' : ''}`];
             case 'stone': return ['Standing Stone', `1000 experience, once for each hero.${s && s.visited.includes(o.id) ? ' Already visited.' : ''}`];
@@ -580,7 +580,7 @@
             if (!h) continue;
             sound('level');
             const choices = u.choices.filter(id => C.skillRank(h, id) < 3);
-            const v = await dialog(`<h2>${esc(h.name)} reaches level ${u.level}</h2><p>+${D.STAT_STEP.lead} Leadership and +1 ${D.STAT_NAMES[u.stat]}.${choices.length ? ' Pick a skill:' : ''}</p>${choices.map(id => skillPick(h, id)).join('')}${choices.length ? '' : '<div class="row end"><button class="btn" data-close="">OK</button></div>'}`, { fixed: true }).done;
+            const v = await dialog(`<h2>${esc(h.name)} reaches level ${u.level}</h2><p>+${D.STAT_STEP[u.stat]} ${D.STAT_NAMES[u.stat]}.${choices.length ? ' Pick a skill:' : ''}</p>${choices.map(id => skillPick(h, id)).join('')}${choices.length ? '' : '<div class="row end"><button class="btn" data-close="">OK</button></div>'}`, { fixed: true }).done;
             if (v) C.learnSkill(h, v);
             update();
         }
@@ -658,7 +658,7 @@
         const d = dialog('', { cls: 'wide' });
         const sw = swapper(() => ({ a: a.army, b: b.army }), draw, s => (s === 'a' ? a : b));
         function draw() {
-            const bag = (h, to) => [...h.worn.map(x => [x, 1]), ...h.pack.map(x => [x, 0])].map(([x, w]) => `<button class="chip" data-give="${to}" data-art="${x}" data-worn="${w}" title="${D.artifactText(x)}. Click to hand over.">${U.artImg(x)}${D.ARTIFACTS[x].name}</button>`).join('') || '<span class="dim">No artifacts</span>';
+            const bag = (h, to) => [...h.worn.map(x => [x, 1]), ...h.pack.map(x => [x, 0])].map(([x, w]) => `<button class="chip" data-give="${to}" data-art="${x}" data-worn="${w}" title="Tier ${D.ARTIFACTS[x].tier}: ${D.artifactText(x)}. Click to hand over.">${U.artImg(x)}${D.ARTIFACTS[x].name}</button>`).join('') || '<span class="dim">No artifacts</span>';
             d.el.innerHTML = `<h2>${esc(a.name)} meets ${esc(b.name)}</h2>${armyLine(a.army, 'a', `<div class="face">${U.heroImg(a)}</div>`)}<p class="dim">${esc(leadText(a))}</p><div class="chips">${bag(a, 'b')}</div>
                 ${armyLine(b.army, 'b', `<div class="face">${U.heroImg(b)}</div>`)}<p class="dim">${esc(leadText(b))}</p><div class="chips">${bag(b, 'a')}</div>
                 <p class="dim">Click a creature, then a slot, to move it. Click an artifact to hand it over.</p><div class="row apart">${sw.button()}<button class="btn" data-close="ok">Done</button></div>`;
@@ -680,7 +680,7 @@
         const sw = swapper(() => ({ a: h.army }), draw, () => null);
         function draw() {
             const next = C.xpForLevel(h.level + 1);
-            const art = (id, worn) => `<button class="chip" data-art="${id}" data-worn="${worn ? 1 : 0}" title="${worn ? 'Click to take off' : 'Click to put on'}">${U.artImg(id)}<span>${D.ARTIFACTS[id].name}<br><span class="dim">${D.artifactText(id)}</span></span></button>`;
+            const art = (id, worn) => `<button class="chip" data-art="${id}" data-worn="${worn ? 1 : 0}" title="Tier ${D.ARTIFACTS[id].tier}. ${worn ? 'Click to take off' : 'Click to put on'}">${U.artImg(id)}<span>${D.ARTIFACTS[id].name}<br><span class="dim">${D.artifactText(id)}</span></span></button>`;
             d.el.innerHTML = `<div class="armyline"><div class="face">${U.heroImg(h)}</div><div><h2>${esc(h.name)}</h2><p class="dim">Level ${h.level} ${kindOf(h)}. ${h.xp} of ${next} experience. ${Math.round(h.move)} of ${C.moveMax(h)} movement. ${h.mana} of ${C.manaMax(h)} mana.</p></div></div>
                 <div class="stats">${Object.keys(D.STAT_NAMES).map(k => `<div><b class="num">${C.stat(h, k)}</b>${D.STAT_NAMES[k]}</div>`).join('')}</div>
                 <p>${esc(D.LEADERS[h.leader].text)}</p>
@@ -809,7 +809,7 @@
             const days = 7 - C.dayOfWeek(G) + 1, shelf = (id, i) => {
                 if (!id) return '<p class="dim">This shelf is empty until next week.</p>';
                 const price = C.artifactPrice(id);
-                return `<button class="pick" data-relic="${i}" ${v && me.res.gold >= price ? '' : 'disabled'}>${U.artImg(id)}<span><b>${D.ARTIFACTS[id].name}</b><span>${D.artifactText(id)}</span>${U.costHtml({ gold: price }, me.res)}</span></button>`;
+                return `<button class="pick" data-relic="${i}" ${v && me.res.gold >= price ? '' : 'disabled'}>${U.artImg(id)}<span><b>${D.ARTIFACTS[id].name}</b><span>Tier ${D.ARTIFACTS[id].tier}: ${D.artifactText(id)}</span>${U.costHtml({ gold: price }, me.res)}</span></button>`;
             };
             d.el.innerHTML = `<div class="row apart"><h2>Relic Shop</h2>${U.costHtml({ gold: me.res.gold })}</div><p class="dim">${v ? `Click an artifact to buy it for ${esc(v.name)}.` : 'Only a hero visiting the town can buy here.'} New artifacts arrive in ${days} ${days === 1 ? 'day' : 'days'}.</p>${(t.shop || [null, null, null]).map(shelf).join('')}<div class="row end"><button class="btn" data-close="ok">Back</button></div>`;
         }

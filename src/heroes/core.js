@@ -72,17 +72,16 @@
     // Some creatures only follow one kind of hero and never join another's army.
     const mayLead = (cid, leader) => !D.CREATURES[cid].only || D.CREATURES[cid].only === leader;
     function armyValue(army) { return stacks(army).reduce((s, a) => s + a.n * D.CREATURES[a.cid].value, 0); }
-    // Back row seats for pieces that are not frontline, next to the hero pieces.
-    const backSeats = leader => 8 - (leader ? D.LEADERS[leader].slots.length : 0);
-    // Strength counts the pieces that can start on the board fully, and the
-    // reserves a little. `leader` is the kind of hero piece in charge.
+    // How many pieces besides the hero's own fit on the board: three rows of eight.
+    const boardRoom = leader => 24 - (leader ? D.LEADERS[leader].slots.length : 0);
+    // Strength counts the pieces that fit on the board, those behind the frontline
+    // first, as in battle. `leader` is the kind of hero piece in charge.
     function armyPower(army, leader) {
-        const back = [], front = [], seats = backSeats(leader);
-        for (const a of stacks(army)) for (let i = 0; i < a.n; i++) (D.CREATURES[a.cid].front ? front : back).push(D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1));
-        const sum = (list, room) => list.sort((p, q) => q - p).reduce((s, v, i) => s + (i < room ? v : v * 0.15), 0);
-        if (!back.length && !front.length) return 0;
-        // frontline pieces also fill the seats left over in the back
-        return sum(back, seats) + sum(front, 8 + Math.max(0, seats - back.length)) + (leader ? D.LEADERS[leader].worth : 0);
+        const worth = a => D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1);
+        const order = stacks(army).sort((a, b) => !!D.CREATURES[a.cid].front - !!D.CREATURES[b.cid].front || D.CREATURES[b.cid].value - D.CREATURES[a.cid].value);
+        let room = boardRoom(leader), power = 0;
+        for (const a of order) { const n = Math.min(a.n, room); room -= n; power += n * worth(a); }
+        return order.length ? power + (leader ? D.LEADERS[leader].worth : 0) : 0;
     }
     function canAdd(army, cid) { return army.some(a => a && a.cid === cid) || army.length < MAX_STACKS || army.some(a => !a); }
     function addToArmy(army, cid, n) {
@@ -109,10 +108,11 @@
                 limit -= n; points -= pointsOf(a.cid, n);
             }
         };
-        // some frontline first, then the back row, a full front row, and reserves last
+        // some frontline first, then the strongest, and what fits on the board before spare pieces
+        const room = () => boardRoom(h.leader) - armyCount(h.army);
         take(true, 8 - count(true), leadMax(h) / 4);
-        take(false, backSeats(h.leader) - count(false), Infinity);
-        take(true, 8 - count(true), Infinity);
+        take(false, room(), Infinity);
+        take(true, room(), Infinity);
         take(false, Infinity, Infinity);
         take(true, Infinity, Infinity);
     }
@@ -155,7 +155,7 @@
     function stat(h, key) { return h[key] + sumArt(h, key); }
     function manaMax(h) { return Math.floor(stat(h, 'know') * 10 * [1, 1.25, 1.5, 2][skillRank(h, 'intelligence')]); }
     function moveMax(h) {
-        const full = 1300 + 70 * stat(h, 'log') + (h.stables ? 400 : 0);
+        const full = 1300 + 75 * stat(h, 'log') + (h.stables ? 400 : 0);
         return leadRoom(h) < 0 ? Math.round(full / 2) : full; // an army nobody can lead drags its feet
     }
     const leadMax = h => stat(h, 'lead');
@@ -188,7 +188,7 @@
             skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
         h[born.fav] += D.STAT_STEP[born.fav];
-        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, ['bolt', 'ward', 'frost']));
+        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1)));
         h.army = [{ cid: f.tiers[0], n: rint(G, 6, 8) }, { cid: f.tiers[1], n: rint(G, 1, 2) }];
         h.mana = manaMax(h);
         return h;
@@ -251,8 +251,8 @@
         const ups = [];
         while (h.xp >= xpForLevel(h.level + 1)) {
             h.level++;
-            const gained = pick(G, ['pow', 'know', 'log']);
-            h[gained]++; h.lead += D.STAT_STEP.lead;
+            const gained = pick(G, Object.keys(D.STAT_STEP)); // one step of one property
+            h[gained] += D.STAT_STEP[gained];
             ups.push({ hero: h.id, level: h.level, stat: gained, choices: skillChoices(G, h) });
             if (G.players[h.owner] && !G.players[h.owner].human) {
                 const c = ups.pop().choices;
@@ -384,9 +384,11 @@
     function mageLevel(town) { return hasBuilding(town, 'mage3') ? 3 : hasBuilding(town, 'mage2') ? 2 : hasBuilding(town, 'mage1') ? 1 : 0; }
     function wallLevel(town) { return hasBuilding(town, 'castle') ? 3 : hasBuilding(town, 'citadel') ? 2 : hasBuilding(town, 'fort') ? 1 : 0; }
     const hasSpecial = (town, effect) => D.FACTIONS[town.faction].special.effect === effect && hasBuilding(town, 'special');
-    // The Relic Shop offers one artifact of each tier; a sold one leaves an empty shelf.
+    // The Relic Shop offers a tier 1, a tier 2 and a better artifact, now and then even
+    // tier 4 or 5. A sold one leaves an empty shelf.
     function stockShop(G, town) {
-        town.shop = [1, 2, 3].map(tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier)));
+        const r = rnd(G);
+        town.shop = [1, 2, r < 0.75 ? 3 : r < 0.95 ? 4 : 5].map(tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier)));
     }
     const artifactPrice = id => D.ARTIFACT_PRICES[D.ARTIFACTS[id].tier];
     function buyArtifact(G, town, h, i) {
@@ -606,7 +608,7 @@
         if (o.type === 'artifact') {
             giveArtifact(h, o.art);
             const a = D.ARTIFACTS[o.art];
-            return { kind: 'message', title: a.name, text: `${h.name} finds an artifact: ${D.artifactText(o.art)}.`, art: o.art };
+            return { kind: 'message', title: a.name, text: `${h.name} finds a tier ${a.tier} artifact: ${D.artifactText(o.art)}.`, art: o.art };
         }
         return { kind: 'chest', gold: o.gold, xp: o.gold - 500 };
     }
@@ -979,11 +981,19 @@
         else if (alive.length <= 1) G.over = human ? 'won' : 'done';
     }
 
-    // ---- Map spells ----
+    // ---- Spells ----
+    // Games saved before the level 1 spells were redone still hold the old ones.
+    function renewSpells(G) {
+        const now = { ward: 'haste', frost: 'ants', sight: 'blink' };
+        const swap = list => [...new Set(list.map(s => now[s] || s))];
+        for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) h.spells = swap(h.spells);
+        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), t.spells[1].includes('blink') ? ['march', 'fleet'] : t.spells[1], t.spells[2]];
+        for (const o of Object.values(G.objects)) if (o.type === 'shrine') o.spell = now[o.spell] || o.spell;
+        return G;
+    }
     function castMapSpell(G, h, id) {
         const s = D.SPELLS[id], cost = spellCost(h, id);
         if (s.where !== 'map' || !h.spells.includes(id) || h.mana < cost) return { ok: false, text: 'Not enough mana.' };
-        if (id === 'sight') reveal(G, h.owner, h.x, h.y, 12);
         if (id === 'fleet') {
             if (h.fleetDay === G.day) return { ok: false, text: 'Only once a day.' };
             h.fleetDay = G.day; h.move += 500;
@@ -1300,8 +1310,9 @@
         const used = {};
         const bandFor = (value, terrainFaction) => {
             value *= diff.guards;
-            // a single kind of creature, a group of 3 to 12
-            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= 13; });
+            // a single kind of creature, a group of 3 to 12, or up to 20 for the greatest treasures
+            const most = value > 60 ? 20 : 13;
+            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= most; });
             const local = all.filter(k => terrainFaction && D.FACTIONS[terrainFaction].tiers.includes(k));
             // the kinds seen least so far come first, so guards stay varied
             const pool = local.length && rnd(G) < 0.5 ? local : all.length ? all : ['queen'];
@@ -1371,6 +1382,8 @@
             } else {
                 put(z, 4, far, { type: 'mine', res: 'gold', owner: null }, 34);
                 put(z, 4, far, { type: 'mine', res: pick(G, D.RARE), owner: null }, 18);
+                put(z, 4, far, { type: 'artifact', art: art(5) }, 100);
+                put(z, 4, far, { type: 'artifact', art: art(4) }, 75);
                 for (let i = 0; i < 3; i++) put(z, 4, far, { type: 'artifact', art: art(3) }, 32);
                 put(z, 4, far, { type: 'vault', army: bandFor(30, null), loot: { gold: 6000 }, art: art(3) });
                 put(z, 4, far, { ...home('scarycat'), big: true }, 20);
@@ -1454,7 +1467,7 @@
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
+        xpForLevel, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hasSpecial, stockShop, artifactPrice, buyArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,
