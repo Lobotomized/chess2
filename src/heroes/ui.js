@@ -760,7 +760,7 @@
     }
     function buildScreen(t) {
         const d = dialog('', { cls: 'wide' });
-        const groups = [['hall2', 'hall3', 'hall4', 'tavern', 'market', 'silo'], ['fort', 'citadel', 'castle', 'mage1', 'mage2', 'mage3'], [...C.homes(t), 'special']];
+        const groups = [['hall2', 'hall3', 'hall4', 'tavern', 'market', 'silo'], ['fort', 'citadel', 'castle', 'mage1', 'mage2', 'mage3'], [...C.homePaths(t).flat(), 'special']];
         function draw() {
             const names = r => r.map(x => C.buildingInfo(t, x).name).join(', ');
             const card = id => {

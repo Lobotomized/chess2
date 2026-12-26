@@ -80,6 +80,8 @@
         classic: {
             name: 'Classic', townKind: 'Castle', terrain: 0, rare: 'gems', captain: 'king',
             tiers: ['pawn', 'knight', 'bishop', 'rook', 'queen'],
+            // homes are built along these paths; other races have a single one, in order of `tiers`
+            paths: [['pawn', 'bishop', 'queen'], ['knight', 'rook']],
             dwellings: ['Pawn Cottages', 'Riding School', 'Chapel', 'Rook Tower', 'Throne Hall'],
             special: { name: 'Royal Stables', text: 'Heroes who visit gain 400 movement until the end of the week.', effect: 'stables' },
             towns: ['Ivory Gate', 'Castling Hill', 'Eight Ranks', 'Fianchetto'],

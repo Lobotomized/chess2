@@ -319,13 +319,17 @@
     // Every creature of a race has a home, called dwell1, dwell2 and so on.
     const homeTier = id => (id.startsWith('dwell') ? +id.slice(5) - 1 : -1);
     const homes = town => D.FACTIONS[town.faction].tiers.map((c, i) => 'dwell' + (i + 1));
+    // The same homes, grouped by the path they are built along.
+    const homePaths = town => pathsOf(D.FACTIONS[town.faction]).map(p => p.map(c => 'dwell' + (D.FACTIONS[town.faction].tiers.indexOf(c) + 1)));
+    const pathsOf = f => f.paths || [f.tiers];
     function homeInfo(f, i) {
         const last = f.tiers.length - 1, c = D.CREATURES[f.tiers[i]];
+        const path = pathsOf(f).find(p => p.includes(f.tiers[i])), before = path[path.indexOf(f.tiers[i]) - 1];
         // races with fewer creatures skip steps on the price list, but the best home always costs the most
         const price = D.DWELLINGS[i === 0 ? 0 : Math.round(1 + (i - 1) * (D.DWELLINGS.length - 2) / (last - 1))];
         return {
             name: f.dwellings[i], text: `Home of the ${c.name}. ${c.grow} can be recruited each week.`, cost: price,
-            req: i === 0 ? [] : i === last ? ['dwell' + i, 'fort', 'mage1'] : ['dwell' + i],
+            req: before ? ['dwell' + (f.tiers.indexOf(before) + 1), ...(i === last ? ['fort', 'mage1'] : [])] : [],
         };
     }
     function buildingInfo(town, id) {
@@ -1419,7 +1423,7 @@
     const api = {
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
-        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
+        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
         xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,

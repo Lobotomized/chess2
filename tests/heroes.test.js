@@ -119,6 +119,19 @@ describe('adventure rules', () => {
             expect(D.LEADERS[first(G).leader].icons.length).toBeGreaterThan(0);
         }
     });
+    test('Classic builds its homes along two paths', () => {
+        const G = game({ faction: 'classic' }), t = C.townsOf(G, 0)[0];
+        const req = Object.fromEntries(['dwell1', 'dwell2', 'dwell3', 'dwell4', 'dwell5', 'special'].map(id => [C.buildingInfo(t, id).name, C.buildingInfo(t, id).req.map(r => C.buildingInfo(t, r).name)]));
+        expect(req).toEqual({
+            'Pawn Cottages': [], Chapel: ['Pawn Cottages'], 'Throne Hall': ['Chapel', 'Palisade', 'Spell Tower 1'],
+            'Riding School': [], 'Rook Tower': ['Riding School'], 'Royal Stables': ['Riding School'],
+        });
+        // the other races still build theirs one after the other
+        for (const faction of ['medieval', 'bugs', 'promoters', 'cyborgs']) {
+            const ids = C.homes({ faction });
+            ids.forEach((id, i) => expect(C.buildingInfo({ faction }, id).req).toEqual(i === 0 ? [] : i === ids.length - 1 ? [ids[i - 1], 'fort', 'mage1'] : [ids[i - 1]]));
+        }
+    });
     test('the tavern offers one hero of your race and one of an enemy race, renewed every week', () => {
         const G = game({ opponents: 2, allAi: true }), p = G.players[0], race = i => G.heroes_off[p.tavern[i]].faction;
         const check = () => { expect(race(0)).toBe('classic'); expect([G.players[1].faction, G.players[2].faction]).toContain(race(1)); };
