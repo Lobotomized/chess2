@@ -996,7 +996,7 @@
         const p = G.players[h.owner];
         const mine = heroPower(h);
         // wants a clear edge at first, and takes more risks the longer the war drags on
-        const nerve = Math.max(0.95, 1.3 - 0.01 * Math.max(0, G.day - TRUCE[G.difficulty]));
+        const nerve = Math.max(0.75, 1.3 - 0.01 * Math.max(0, G.day - TRUCE[G.difficulty]));
         const canBeat = m => mine > armyPower(m.army) * (nerve + 0.15);
         const fl = flood(G, h, { avoid: m => !canBeat(m) });
         let best = null;
