@@ -124,6 +124,11 @@ describe('adventure rules', () => {
         expect(C.week(G)).toBe(2);
         expect(t.stock[0]).toBeGreaterThanOrEqual(before + 6);
     });
+    test('guards on the map stop multiplying before nobody can beat them', () => {
+        const G = game({ allAi: true });
+        for (let i = 0; i < 7 * 30 * G.players.length; i++) C.endTurn(G);
+        for (const o of Object.values(G.objects)) if (o.type === 'monster') expect(C.armyValue(o.army)).toBeLessThan(50);
+    });
     test('walking spends movement and stops when it runs out', () => {
         const G = game(), h = first(G);
         const start = h.move;

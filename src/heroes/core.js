@@ -908,8 +908,8 @@
         }
         for (const o of Object.values(G.objects)) {
             if (o.type === 'dwelling') o.stock += D.CREATURES[o.cid].grow;
-            // wandering creatures multiply
-            if (o.type === 'monster') { const s = stacks(o.army)[0]; s.n = Math.min(24, s.n + Math.max(rnd(G) < 0.5 ? 1 : 0, Math.floor(s.n * 0.12))); }
+            // wandering creatures multiply, but never beyond what a good hero can lead an army against
+            if (o.type === 'monster' && armyValue(o.army) < 36) { const s = stacks(o.army)[0]; s.n = Math.min(24, s.n + Math.max(rnd(G) < 0.5 ? 1 : 0, Math.floor(s.n * 0.12))); }
         }
         for (const p of G.players) {
             for (const h of heroesOf(G, p.id)) h.stables = false;
