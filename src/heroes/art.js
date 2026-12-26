@@ -309,6 +309,16 @@
         const a = D.ARTIFACTS[id], c = ['', '#c9ccd3', '#f7c948', PINK][a.tier];
         return sprite('art-' + id, 48, 48, p => {
             p.shadow(24, 43, 16, 3.5);
+            if (id === 'goldboard') {
+                p.round(6, 6, 36, 36, 4, '#f7c948');
+                for (let i = 0; i < 16; i++) p.rect(10 + (i % 4) * 7, 10 + Math.floor(i / 4) * 7, 7, 7, (i + Math.floor(i / 4)) % 2 ? '#a86a1c' : '#fff0b8', 1);
+                return;
+            }
+            if (a.gold) { // a bag of coins, the better one bursting with them
+                if (a.tier > 1) p.oval(17, 11, 5, 5, '#f7c948', 2).oval(31, 11, 5, 5, '#f7c948', 2).oval(24, 8, 5, 5, '#f7c948', 2);
+                p.path('M17 16 Q4 27 9 38 Q13 43 24 43 Q35 43 39 38 Q44 27 31 16 Z', a.tier > 1 ? '#a4506a' : '#b98654').rect(15, 13, 18, 5, '#5a3b28', 2).oval(24, 30, 6.5, 6.5, '#f7c948', 2);
+                return;
+            }
             switch (a.slot) {
                 case 'weapon': p.poly([[24, 3], [29, 10], [28, 30], [20, 30], [19, 10]], c).rect(13, 29, 22, 5, '#8a5f3a').rect(21, 33, 6, 9, '#5a3b28'); break;
                 case 'shield': p.path('M8 9 Q24 2 40 9 Q42 32 24 43 Q6 32 8 9 Z', c).line([[24, 6], [24, 41]], 2.4).line([[9, 21], [39, 21]], 2.4); break;

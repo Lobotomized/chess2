@@ -241,8 +241,8 @@
     function fmt(n) { return String(Math.round(n * 10) / 10); }
     function turns(n) { return n === 1 ? '1 enemy turn' : `${n} turns`; }
 
-    // Artifacts that only raise properties are worth 1 step at tier 1, 3 at tier 2 and
-    // 7 at tier 3. A step is what STAT_STEP says, or 3 sight.
+    // Artifacts that raise properties, sight or income are worth 1 step at tier 1, 3 at tier 2 and
+    // 7 at tier 3. A step is what STAT_STEP says, 3 sight or 200 gold a day.
     // slot: weapon, shield, helm, armor, boots, neck, ring, misc
     const ARTIFACTS = {
         splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, lead: 4 },
@@ -259,8 +259,10 @@
         slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, log: 1 },
         striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, log: 3 },
         spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 3 },
-        purse: { name: 'Bottomless Purse', slot: 'misc', tier: 2, gold: 500 },
-        hourglass: { name: 'Chess Clock', slot: 'misc', tier: 3, opening: 1, log: 3 },
+        pouch: { name: 'Coin Pouch', slot: 'misc', tier: 1, gold: 200 },
+        purse: { name: 'Bottomless Purse', slot: 'misc', tier: 2, gold: 600 },
+        goldboard: { name: 'Golden Chessboard', slot: 'misc', tier: 3, gold: 1400 },
+        hourglass: { name: 'Chess Clock', slot: 'misc', tier: 3, opening: 1 },
         bandage: { name: 'Endless Bandage', slot: 'misc', tier: 2, saved: 1 },
         beads: { name: 'Mana Beads', slot: 'neck', tier: 1, know: 1 },
         pendant: { name: 'Diagonal Pendant', slot: 'neck', tier: 2, pow: 3 },

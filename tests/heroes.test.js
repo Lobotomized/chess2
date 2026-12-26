@@ -77,12 +77,19 @@ describe('adventure rules', () => {
         for (const id of Object.keys(D.ARTIFACTS)) expect(D.artifactText(id)).toMatch(/\d/);
     });
     test('artifacts are worth 1, 3 or 7 steps of a property by tier', () => {
-        const step = { ...D.STAT_STEP, sight: 3 }, other = ['purse', 'bandage', 'hourglass'];
+        const step = { ...D.STAT_STEP, sight: 3, gold: 200 }, other = ['bandage', 'hourglass'];
         for (const [id, a] of Object.entries(D.ARTIFACTS)) {
             if (other.includes(id)) continue;
             const { name, slot, tier, ...gives } = a;
             expect([name, Object.keys(gives).reduce((n, k) => n + gives[k] / step[k], 0)]).toEqual([name, { 1: 1, 2: 3, 3: 7 }[tier]]);
         }
+    });
+    test('gold artifacts pay every day, and the Chess Clock gives one opening move only', () => {
+        const G = game(), h = first(G);
+        h.worn = [];
+        const base = C.income(G, 0).gold;
+        for (const [id, gold] of [['pouch', 200], ['purse', 600], ['goldboard', 1400]]) { h.worn = [id]; expect(C.income(G, 0).gold).toBe(base + gold); }
+        expect(D.artifactText('hourglass')).toBe('+1 opening move');
     });
     test('Logistics moves a hero further, and too large an army slows one down', () => {
         const G = game(), h = first(G), move = C.moveMax(h);
