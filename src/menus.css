@@ -100,8 +100,12 @@ h2 { font-size: 1.75rem; }
     background: var(--ink);
     border: 5px solid var(--ink);
     border-radius: 12px;
+    overflow: hidden;
     box-shadow: 0 12px 0 var(--slab), 0 26px 40px rgba(0, 0, 0, 0.45);
 }
+
+/* Six squares: 2 x 3 on upright screens, 3 x 2 beside the title. */
+.board.six { width: min(100%, 480px, calc((100vh - 190px) * 2 / 3)); min-width: min(100%, 250px); }
 
 .square {
     aspect-ratio: 1;
@@ -121,10 +125,6 @@ h2 { font-size: 1.75rem; }
 }
 
 .square:nth-child(4n + 1), .square:nth-child(4n) { background: var(--square-light); }
-.square:nth-child(1) { border-top-left-radius: 6px; }
-.square:nth-child(2) { border-top-right-radius: 6px; }
-.square:nth-last-child(2) { border-bottom-left-radius: 6px; }
-.square:nth-last-child(1) { border-bottom-right-radius: 6px; }
 
 .square img {
     flex: 1;
@@ -138,6 +138,8 @@ h2 { font-size: 1.75rem; }
 .square:nth-child(2) img { animation-delay: 0.07s; }
 .square:nth-child(3) img { animation-delay: 0.14s; }
 .square:nth-child(4) img { animation-delay: 0.21s; }
+.square:nth-child(5) img { animation-delay: 0.28s; }
+.square:nth-child(6) img { animation-delay: 0.35s; }
 
 @keyframes land {
     from { opacity: 0; transform: translateY(-45%); }
@@ -155,6 +157,10 @@ h2 { font-size: 1.75rem; }
     }
     .board-screen header { align-items: flex-start; text-align: left; gap: 28px; }
     .board { width: min(50vw, 640px, calc(100vh - 100px)); }
+    .board.six { grid-template-columns: repeat(3, 1fr); width: min(54vw, 760px, calc((100vh - 100px) * 1.5)); min-width: 0; flex: none; }
+    .board.six .square { background: var(--square-dark); }
+    .board.six .square:nth-child(odd) { background: var(--square-light); }
+    .board.six .square:is(:hover, :focus-visible) { background: var(--lit); }
 }
 
 /* Phones held sideways */
@@ -162,6 +168,10 @@ h2 { font-size: 1.75rem; }
     .board-screen { flex-direction: row; gap: 36px; padding: 16px 20px 28px; }
     .board-screen h1 { font-size: 3.25rem; }
     .board { width: calc(100vh - 50px); }
+    .board.six { grid-template-columns: repeat(3, 1fr); width: min(60vw, calc((100vh - 60px) * 1.5)); min-width: 0; flex: none; }
+    .board.six .square { background: var(--square-dark); }
+    .board.six .square:nth-child(odd) { background: var(--square-light); }
+    .board.six .square:is(:hover, :focus-visible) { background: var(--lit); }
 }
 
 /* ---- Buttons and links ---- */
