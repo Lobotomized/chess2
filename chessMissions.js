@@ -887,6 +887,10 @@ app.get('/rpg-menu', function(req,res){
     return res.status(200).sendFile(__dirname + '/static/rpgMenu.html');
 })
 
+app.get('/heroes', function(req,res){
+    return res.status(200).sendFile(__dirname + '/static/heroes.html');
+})
+
 app.get('/grandMapEditor.html', function(req,res){
     return res.status(200).sendFile(__dirname + '/static/grandMapEditor.html');
 })

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess 2 - Chess Lords</title>
+    <link rel="stylesheet" href="/src/heroes/heroes.css">
+</head>
+<body>
+    <div id="game" hidden>
+        <div id="mapWrap"><canvas id="map"></canvas><div id="banner" hidden></div><div id="tip" hidden></div></div>
+        <aside id="side">
+            <canvas id="mini" aria-label="Map overview"></canvas>
+            <div id="lists"></div>
+            <div id="acts">
+                <button class="btn alt" data-act="next">Next hero</button>
+                <button class="btn alt" data-act="book">Spells</button>
+                <button class="btn alt" data-act="help">Help</button>
+                <button class="btn alt" data-act="menu">Menu</button>
+                <button class="btn end" data-act="end">End turn</button>
+            </div>
+        </aside>
+        <div id="res"></div>
+    </div>
+    <div id="menu"><canvas id="menuArt"></canvas><div id="menuBox"></div></div>
+    <div id="battle" hidden></div>
+    <div id="dialogs"></div>
+    <div id="toasts" aria-live="polite"></div>
+
+    <!-- The rules engine shared with the rest of the game -->
+    <script src="/src/jsonfn.js"></script>
+    <script src="/helperFunctions.js"></script>
+    <script src="/moveMethods.js"></script>
+    <script src="/pieces/classic.js"></script>
+    <script src="/pieces/bugs.js"></script>
+    <script src="/pieces/animals.js"></script>
+    <script src="/pieces/cats.js"></script>
+    <script src="/pieces/medieval.js"></script>
+    <script src="/pieces/machines.js"></script>
+    <script src="/pieces/rpg.js"></script>
+    <script src="/pieces/misc.js"></script>
+    <!-- Chess Lords -->
+    <script src="/src/heroes/data.js"></script>
+    <script src="/src/heroes/core.js"></script>
+    <script src="/src/heroes/battle.js"></script>
+    <script src="/src/heroes/art.js"></script>
+    <script src="/src/heroes/common.js"></script>
+    <script src="/src/heroes/battleUi.js"></script>
+    <script src="/src/heroes/ui.js"></script>
+</body>
+</html>
