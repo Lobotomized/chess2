@@ -81,7 +81,8 @@ describe('adventure rules', () => {
     });
     test('a piece takes as much Leadership as its value in the normal game', () => {
         const factories = Object.assign({}, ...['classic', 'medieval', 'bugs', 'animals', 'machines', 'cats', 'misc', 'rpg'].map(f => require('../pieces/' + f)));
-        for (const c of Object.values(D.CREATURES)) expect([c.name, c.pts]).toEqual([c.name, factories[c.factory]('white', 4, 6).value]);
+        // the Sleeping Dragon costs more than its value asleep, for what it becomes awake
+        for (const [cid, c] of Object.entries(D.CREATURES)) expect([c.name, c.pts]).toEqual([c.name, cid === 'sleeper' ? 5 : factories[c.factory]('white', 4, 6).value]);
         // fractions add up: ten Ghosts are exactly 6 points
         const h = { army: [{ cid: 'ghost', n: 7 }], lead: 6, worn: [] };
         expect(C.armyPoints(h.army)).toBe(4.2);
