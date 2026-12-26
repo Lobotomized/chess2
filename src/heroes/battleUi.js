@@ -5,14 +5,14 @@
     const D = root.HeroesData, C = root.HeroesCore, R = root.HeroesBattle, A = root.HeroesArt, U = root.HeroesCommon;
     const { $, esc, wait, ask, sound } = U;
     const LEVELS = { easy: [202, 202], normal: [202, 203], hard: [203, 201] }; // [neutral creatures, heroes]
-    const FELT = [['#f0dfc6', '#8d7256'], ['#dcd7bd', '#78795a'], ['#f0f3f5', '#8ba3b0'], ['#ddd2cc', '#7d6b66'], ['#f7e7c6', '#b58d57']];
+    const FELT = [['#f0dfc6', '#8d7256'], ['#dcd7bd', '#78795a'], ['#f0f3f5', '#8ba3b0'], ['#ddd2cc', '#7d6b66'], ['#f7e7c6', '#b58d57'], ['#e6deea', '#85799a']];
     const ME = 'white', FOE = 'black';
 
     function sides(G, ctx) {
         const att = G.heroes[ctx.att], def = ctx.def && G.heroes[ctx.def], owner = C.defenderOwner(G, ctx);
         return [
             { name: att.name, army: att.army, hero: att, led: true, human: G.players[att.owner].human },
-            { name: C.defenderName(G, ctx), army: C.defenderArmy(G, ctx), hero: def || null, led: !!(ctx.def || ctx.town), human: owner !== null && G.players[owner].human },
+            { name: C.defenderName(G, ctx), army: C.defenderArmy(G, ctx), hero: def || null, led: !!(ctx.def || ctx.town), leader: ctx.town && D.FACTIONS[G.towns[ctx.town].faction].captain, human: owner !== null && G.players[owner].human },
         ];
     }
 
@@ -36,7 +36,7 @@
             // ---- Panels ----
             const face = (s, color) => {
                 if (s.hero) return U.heroImg(s.hero, color);
-                if (s.led) return U.pieceImg('King', color, 'Captain');
+                if (s.led) return U.leaderImg(s.leader, color, 'Captain');
                 return U.creatureImg(s.army[0].cid, color);
             };
             const tally = list => Object.entries(list.reduce((o, c) => { o[c] = (o[c] || 0) + 1; return o; }, {}));
@@ -55,7 +55,7 @@
                 $('#mySide').innerHTML = who(meSide, 'white') + `<div id="bhint">${hint()}</div>` +
                     (deploying ? `<button class="btn big" data-b="start">Start battle</button>` : '') +
                     (!deploying && spells.length ? `<div class="spells">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(D.SPELLS[id].text(C.stat(h, 'pow')) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}</span><i class="num">${C.spellCost(h, id)}</i></button>`; }).join('')}</div>` : '') +
-                    (res.length ? `<div><span class="dim">Reserves${deploying ? '' : ' (calling one uses your turn)'}</span><div class="minis">${res.map(([c, n]) => `<button class="mini ${reserve === c ? 'on' : ''}" data-reserve="${c}" title="${esc(D.CREATURES[c].name)}">${U.creatureImg(c)}<em>${n}</em></button>`).join('')}</div></div>` : '') +
+                    (res.length ? `<div><span class="dim">Reserves${deploying ? '' : ' (calling one uses your turn)'}</span><div class="minis">${res.map(([c, n]) => `<button class="mini ${reserve === c ? 'on' : ''}" data-reserve="${c}" data-n="${n}">${U.creatureImg(c)}<em>${n}</em></button>`).join('')}</div></div>` : '') +
                     fallen(meSide, 'white') +
                     `<div class="row push"><button class="btn small alt" data-b="quick">Quick finish</button>` +
                     `<button class="btn small alt" data-b="flee">Retreat</button>` + (foeSide.hero ? `<button class="btn small alt" data-b="pay">Surrender</button>` : '') + '</div>';
@@ -69,8 +69,8 @@
                         const promoted = p.cid && p.cid !== 'hero' && !p.icon.includes(D.CREATURES[p.cid].icon);
                         const c = p.cid && p.cid !== 'hero' ? D.CREATURES[p.cid] : null;
                         const state = (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.isFrozen(B, p) ? ' <span class="bad">Frozen.</span>' : '');
-                        if (p.cid === 'hero') return `<b>${esc(B.sides[p.color].name)}</b>: steps one square. Capture the enemy leader and the battle is won.${state}`;
-                        return `<b>${c ? c.name : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''}: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
+                        if (p.cid === 'hero') return `<b>${esc(B.sides[p.color].name)}</b>: ${esc(D.LEADERS[B.sides[p.color].leader].text)}${state}`;
+                        return `<b>${c ? c.name : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''}${c ? ` <span class="pts">${U.points(c.pts)}</span>` : ''}: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
                     }
                 }
                 if (B.phase === 'deploy') return reserve ? 'Click a square in your home rows to place the reserve.' : 'Arrange your army: click a piece, then a square in your home rows.';
@@ -78,8 +78,11 @@
                 if (reserve) return 'Pick an empty square in your first two rows. This uses your turn.';
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
-                return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> Move, block or capture, or you lose the battle.' : 'Your move.';
+                return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
             }
+
+            // Would losing one more hero piece end it?
+            const lastStand = () => meSide.leader === 'hats' || R.heroPieces(B, ME).length < 2;
 
             // ---- Drawing ----
             function size() {
@@ -112,7 +115,7 @@
                 if (B.phase === 'deploy') for (const y of R.homeRows(B, ME)) for (let x = 0; x < S; x++) if (R.square(B, x, y)) tint(x, y, 'rgba(120,170,80,.38)');
                 for (const w of B.walls) wall(w.x, w.y);
                 if (sel) tint(sel.x, sel.y, 'rgba(244,88,109,.55)');
-                if (R.heroInDanger(B, ME)) { const k = R.heroPiece(B, ME); tint(k.x, k.y, 'rgba(230,40,50,.7)'); }
+                for (const k of R.heroesInDanger(B, ME)) tint(k.x, k.y, 'rgba(230,40,50,.7)');
 
                 for (const p of B.state.pieces.slice().sort((a, b) => a.y - b.y)) {
                     let q = pos.get(p.uid);
@@ -150,11 +153,11 @@
                 g.restore();
             }
             function piece(p, x, y) {
-                const X = (x + .5) * sq, Y = (y + .94) * sq, s = B.sides[p.color];
+                const X = (x + .5) * sq, Y = (y + .94) * sq;
                 g.fillStyle = 'rgba(20,10,5,.25)'; g.beginPath(); g.ellipse(X, Y - sq * .04, sq * .3, sq * .07, 0, 0, 7); g.fill();
                 if (p.cid === 'hero') {
-                    A.drawPiece(g, s.hero ? A.portrait(s.hero) : 'King', p.color, X, Y, sq * .84, sq * .76);
-                    // a crown marks the piece that must not fall
+                    A.drawPiece(g, p.icon.replace(/^(white|black)/, '').replace('.png', ''), p.color, X, Y, sq * .84, sq * .76);
+                    // a crown marks the pieces that must not fall
                     const c = sq * .17, cy = y * sq + sq * .17, q = A.pen(g);
                     g.lineWidth = 1.6; g.strokeStyle = A.INK; g.lineJoin = 'round';
                     q.poly([[X - c, cy], [X - c * 1.1, cy - c], [X - c * .45, cy - c * .5], [X, cy - c * 1.2], [X + c * .45, cy - c * .5], [X + c * 1.1, cy - c], [X + c, cy]], '#f7c948');
@@ -175,6 +178,7 @@
                 if (!r) return;
                 clear();
                 if (r.captured && r.captured.length) { burst(r.captured.map(c => (c.q.x === undefined ? r.to : c)), '#f4586d', 120); sound('take'); } else sound('move');
+                if (!B.result && r.captured && r.captured.some(c => c.cid === 'hero')) U.toast(esc(B.log[B.log.length - 1].text), 4500);
                 refresh();
                 await wait(260);
                 if (r.breach) { burst([r.breach], '#fff'); sound('wall'); U.toast('The catapult breaks through a wall.'); refresh(); await wait(350); }

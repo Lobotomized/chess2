@@ -5,6 +5,7 @@
     'use strict';
     const D = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.HeroesData;
 
+    const SAVE_VERSION = 2; // games from before the five races cannot be opened
     const MAX_STACKS = 7;
     const BOARD_CAP = 15; // pieces next to the hero on the battle board
     const MAX_HEROES = 5;
@@ -56,14 +57,23 @@
     // ---- Armies: arrays of {cid, n} or null, up to 7 slots ----
     const stacks = army => army.filter(Boolean);
     const armyCount = army => stacks(army).reduce((s, a) => s + a.n, 0);
+    // Leadership points: a Pawn takes 1, a Queen 9.
+    const armyPoints = army => stacks(army).reduce((s, a) => s + a.n * D.CREATURES[a.cid].pts, 0);
+    // Promoters' pieces that need a certain king are dead weight without it.
+    function canUse(cid, leader) {
+        const need = D.CREATURES[cid].needs;
+        if (!need || !leader) return true;
+        const icons = D.LEADERS[leader].icons;
+        return need === 'promoter' ? icons.includes('PlagueDoctor') || icons.includes('NorthernKing') : icons.includes(need);
+    }
     function armyValue(army) { return stacks(army).reduce((s, a) => s + a.n * D.CREATURES[a.cid].value, 0); }
     // Only 15 pieces fit next to the hero, so strength counts the best 15 fully
-    // and the reserves a little.
-    function armyPower(army) {
+    // and the reserves a little. `leader` is the kind of hero piece in charge.
+    function armyPower(army, leader) {
         const vals = [];
-        for (const a of stacks(army)) for (let i = 0; i < a.n; i++) vals.push(D.CREATURES[a.cid].value);
+        for (const a of stacks(army)) for (let i = 0; i < a.n; i++) vals.push(D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1));
         vals.sort((p, q) => q - p);
-        return vals.reduce((s, v, i) => s + (i < BOARD_CAP ? v : v * 0.15), 0);
+        return vals.reduce((s, v, i) => s + (i < BOARD_CAP ? v : v * 0.15), 0) + (vals.length && leader ? D.LEADERS[leader].worth : 0);
     }
     function canAdd(army, cid) { return army.some(a => a && a.cid === cid) || army.length < MAX_STACKS || army.some(a => !a); }
     function addToArmy(army, cid, n) {
@@ -74,6 +84,26 @@
         if (free >= 0) { army[free] = { cid, n }; return true; }
         if (army.length < MAX_STACKS) { army.push({ cid, n }); return true; }
         return false;
+    }
+    // Moves whatever hero `h` can still lead out of `from`, the best first.
+    function fillArmy(h, from) {
+        const order = stacks(from).sort((a, b) => canUse(b.cid, h.leader) - canUse(a.cid, h.leader) || D.CREATURES[b.cid].value - D.CREATURES[a.cid].value);
+        for (const a of order) {
+            const n = Math.min(a.n, roomFor(h, a.cid));
+            if (n && addToArmy(h.army, a.cid, n)) removeFromArmy(from, a.cid, n);
+        }
+    }
+    // Like fillArmy, but may also leave weaker creatures behind. Nothing changes
+    // when the ones left behind would not find a slot.
+    function bestArmy(h, from) {
+        const own = JSON.stringify(h.army), pool = JSON.stringify(from);
+        mergeArmies(from, h.army);
+        const stuck = stacks(h.army).length > 0;
+        if (!stuck) { h.army = []; fillArmy(h, from); }
+        if (stuck || !armyCount(h.army)) {
+            h.army = JSON.parse(own); from.splice(0, from.length, ...JSON.parse(pool));
+            fillArmy(h, from);
+        }
     }
     function removeFromArmy(army, cid, n) {
         for (let i = 0; i < army.length && n > 0; i++) {
@@ -102,9 +132,13 @@
     function stat(h, key) { return h[key] + sumArt(h, key); }
     function manaMax(h) { return Math.floor(stat(h, 'know') * 10 * [1, 1.25, 1.5, 2][skillRank(h, 'intelligence')]); }
     function moveMax(h) {
-        const heavy = Math.min(300, Math.max(0, armyCount(h.army) - BOARD_CAP) * 15);
-        return Math.round((1500 - heavy) * (1 + 0.1 * skillRank(h, 'logistics')) + sumArt(h, 'move') + (h.stables ? 400 : 0));
+        const full = 1300 + 70 * stat(h, 'log') + (h.stables ? 400 : 0);
+        return leadRoom(h) < 0 ? Math.round(full / 2) : full; // an army nobody can lead drags its feet
     }
+    const leadMax = h => stat(h, 'lead');
+    const leadRoom = h => leadMax(h) - armyPoints(h.army);
+    // How many more of a creature the hero can lead.
+    const roomFor = (h, cid) => Math.max(0, Math.floor(leadRoom(h) / D.CREATURES[cid].pts));
     function sightOf(h) { return 5 + [0, 1, 2, 4][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
     function savedPieces(h) { return skillRank(h, 'medic') + sumArt(h, 'saved'); }
     function deployRows(h) { return h && skillRank(h, 'tactics') >= 1 ? 3 : 2; }
@@ -120,37 +154,40 @@
         if (!h) return 1;
         return h.spells.length && h.mana >= 5 ? 1 + stat(h, 'pow') * 0.02 : 1;
     }
-    function heroPower(h) { return armyPower(h.army) * heroFactor(h); }
+    function heroPower(h) { return armyPower(h.army, h.leader) * heroFactor(h); }
 
-    function makeHero(G, faction, name, kind) {
-        const might = kind === 'might';
+    // `c` is a hero of the pool: {name, faction}. The rest is in data.js.
+    function makeHero(G, c) {
+        const f = D.FACTIONS[c.faction], born = f.heroes.find(q => q.name === c.name);
         const h = {
-            id: 'h' + G.nextId++, name, faction, kind, owner: null, x: -1, y: -1,
-            level: 1, xp: 0, pow: might ? 1 : 2, know: might ? 1 : 3,
-            skills: {}, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
+            id: 'h' + G.nextId++, name: c.name, faction: c.faction, leader: born.leader, owner: null, x: -1, y: -1,
+            level: 1, xp: 0, ...D.LEADERS[born.leader].props,
+            skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
-        const start = might ? ['logistics', 'tactics', 'medic', 'pathfinding'] : ['wisdom', 'intelligence', 'scouting', 'learning'];
-        h.skills[pick(G, start)] = 1;
-        if (!might) h.spells.push(pick(G, ['bolt', 'ward', 'frost']));
-        const t = D.FACTIONS[faction].tiers;
-        h.army = [{ cid: t[0], n: rint(G, 6, 8) }, { cid: t[1], n: rint(G, 1, 2) }];
+        h[born.fav] += D.STAT_STEP[born.fav];
+        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, ['bolt', 'ward', 'frost']));
+        h.army = [{ cid: f.tiers[0], n: rint(G, 6, 8) }, { cid: f.tiers[1], n: rint(G, 1, 2) }];
         h.mana = manaMax(h);
         return h;
     }
     // Every named hero exists once: hired, waiting in a tavern, or in the pool.
-    function newTavernHero(G, pid) {
-        if (!G.pool.length) return null;
-        const p = G.players[pid];
-        let i = G.pool.findIndex(h => h.faction === p.faction && !p.tavern.some(id => id && G.heroes_off[id].faction === p.faction));
-        if (i < 0) i = Math.floor(rnd(G) * G.pool.length);
-        const c = G.pool.splice(i, 1)[0];
-        const h = makeHero(G, c.faction, c.name, c.kind);
+    function drawHero(G, factions) {
+        const i = pick(G, G.pool.map((c, k) => k).filter(k => factions.includes(G.pool[k].faction)));
+        return i === undefined ? null : makeHero(G, G.pool.splice(i, 1)[0]);
+    }
+    // The first seat is for a hero of the player's own race, the second for one
+    // of an enemy's race.
+    function newTavernHero(G, pid, slot) {
+        const p = G.players[pid], others = Object.keys(D.FACTIONS).filter(f => f !== p.faction);
+        const enemies = shuffle(G, G.players.filter(q => q !== p && q.alive).map(q => q.faction)).slice(0, 1);
+        const h = slot === 0 ? drawHero(G, [p.faction]) : drawHero(G, enemies) || drawHero(G, others);
+        if (!h) return null;
         G.heroes_off[h.id] = h;
         return h.id;
     }
     function fillTavern(G, pid) {
         const p = G.players[pid];
-        for (let i = 0; i < 2; i++) if (!p.tavern[i]) p.tavern[i] = newTavernHero(G, pid);
+        for (let i = 0; i < 2; i++) if (!p.tavern[i]) p.tavern[i] = newTavernHero(G, pid, i);
     }
     function refreshTavern(G, pid) {
         const p = G.players[pid];
@@ -160,7 +197,7 @@
             // heroes with experience stay on offer for one more week
             if (h.level > 1 && !h.lingered) { h.lingered = true; return; }
             delete G.heroes_off[id];
-            G.pool.push({ name: h.name, faction: h.faction, kind: h.kind });
+            G.pool.push({ name: h.name, faction: h.faction });
             p.tavern[p.tavern.indexOf(id)] = null;
         });
         fillTavern(G, pid);
@@ -173,8 +210,7 @@
         const h = G.heroes_off[id];
         delete G.heroes_off[id];
         placeHero(G, h, pid, town.x, town.y);
-        p.tavern[slot] = null;
-        fillTavern(G, pid);
+        p.tavern[slot] = null; // the seat stays empty until next week
         visitTown(G, h, town);
         return h;
     }
@@ -192,8 +228,8 @@
         const ups = [];
         while (h.xp >= xpForLevel(h.level + 1)) {
             h.level++;
-            const gained = rnd(G) < 0.5 ? 'pow' : 'know';
-            h[gained]++;
+            const gained = pick(G, ['pow', 'know', 'log']);
+            h[gained]++; h.lead += D.STAT_STEP.lead;
             ups.push({ hero: h.id, level: h.level, stat: gained, choices: skillChoices(G, h) });
             if (G.players[h.owner] && !G.players[h.owner].human) {
                 const c = ups.pop().choices;
@@ -234,14 +270,6 @@
         h.worn.push(id);
     }
 
-    // Games saved while heroes still had Attack and Defense: drop both, and let
-    // the two training sites teach Power and Knowledge instead.
-    function upgradeSave(G) {
-        for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) { delete h.att; delete h.def; }
-        for (const o of Object.values(G.objects)) if (o.type === 'stat') o.stat = { att: 'pow', def: 'know' }[o.stat] || o.stat;
-        return G;
-    }
-
     // ---- Resources ----
     function canPay(p, cost) { return Object.keys(cost).every(k => (p.res[k] || 0) >= cost[k]); }
     function pay(p, cost) {
@@ -267,17 +295,25 @@
     }
 
     // ---- Towns ----
+    // Every creature of a race has a home, called dwell1, dwell2 and so on.
+    const homeTier = id => (id.startsWith('dwell') ? +id.slice(5) - 1 : -1);
+    const homes = town => D.FACTIONS[town.faction].tiers.map((c, i) => 'dwell' + (i + 1));
+    function homeInfo(f, i) {
+        const last = f.tiers.length - 1, c = D.CREATURES[f.tiers[i]];
+        // races with fewer creatures skip steps on the price list, but the best home always costs the most
+        const price = D.DWELLINGS[i === 0 ? 0 : Math.round(1 + (i - 1) * (D.DWELLINGS.length - 2) / (last - 1))];
+        return {
+            name: f.dwellings[i], text: `Home of the ${c.name}. ${c.grow} can be recruited each week.`, cost: price,
+            req: i === 0 ? [] : i === last ? ['dwell' + i, 'fort', 'mage1'] : ['dwell' + i],
+        };
+    }
     function buildingInfo(town, id) {
-        const b = D.BUILDINGS[id], f = D.FACTIONS[town.faction];
+        const f = D.FACTIONS[town.faction], home = homeTier(id);
+        const b = home < 0 ? D.BUILDINGS[id] : homeInfo(f, home);
         const cost = {};
         for (const k in b.cost) cost[k === 'rare' ? f.rare : k] = (cost[k === 'rare' ? f.rare : k] || 0) + b.cost[k];
         let name = b.name, text = b.text;
         if (id === 'special') { name = f.special.name; text = f.special.text; }
-        if (id.startsWith('dwell')) {
-            const t = +id[5] - 1, c = D.CREATURES[f.tiers[t]];
-            name = f.dwellings[t];
-            text = `Home of the ${c.name}. ${D.GROWTH[t]} can be recruited each week.`;
-        }
         return { id, name, text, cost, req: b.req, replaces: b.replaces };
     }
     // A building counts as present when any later upgrade of it is built.
@@ -287,6 +323,7 @@
     }
     function buildStatus(G, town, id) {
         if (hasBuilding(town, id)) return 'built';
+        if (homeTier(id) >= D.FACTIONS[town.faction].tiers.length) return 'locked';
         const info = buildingInfo(town, id);
         if (info.req.some(r => !hasBuilding(town, r))) return 'locked';
         if (id === 'hall4' && townsOf(G, town.owner).some(t => hasBuilding(t, 'hall4'))) return 'locked';
@@ -300,18 +337,16 @@
         if (info.replaces) town.built.splice(town.built.indexOf(info.replaces), 1);
         town.built.push(id);
         town.builtToday = true;
-        if (id.startsWith('dwell')) town.stock[+id[5] - 1] = weeklyGrowth(town, +id[5] - 1);
+        if (homeTier(id) >= 0) town.stock[homeTier(id)] = weeklyGrowth(town, homeTier(id));
         if (id.startsWith('mage')) { const h = heroAt(G, town.x, town.y); if (h) visitTown(G, h, town); }
         return true;
     }
     function weeklyGrowth(town, tier) {
-        let g = D.GROWTH[tier];
+        const f = D.FACTIONS[town.faction], cid = f.tiers[tier];
+        let g = D.CREATURES[cid].grow;
         if (hasBuilding(town, 'castle')) g *= 2;
         else if (hasBuilding(town, 'citadel')) g = Math.ceil(g * 1.5);
-        if (hasBuilding(town, 'special')) {
-            if (tier === 0 && town.faction === 'hive') g += 4;
-            if (tier === 4 && town.faction === 'foundry') g += 1;
-        }
+        if (f.special.grow && hasBuilding(town, 'special')) g += f.special.grow[cid] || 0;
         return g;
     }
     function hallIncome(town) {
@@ -319,9 +354,12 @@
     }
     function mageLevel(town) { return hasBuilding(town, 'mage3') ? 3 : hasBuilding(town, 'mage2') ? 2 : hasBuilding(town, 'mage1') ? 1 : 0; }
     function wallLevel(town) { return hasBuilding(town, 'castle') ? 3 : hasBuilding(town, 'citadel') ? 2 : hasBuilding(town, 'fort') ? 1 : 0; }
-    function recruit(G, town, tier, n, army) {
+    const hasSpecial = (town, effect) => D.FACTIONS[town.faction].special.effect === effect && hasBuilding(town, 'special');
+    // Recruits join hero `h`, as far as their Leadership goes, or the garrison.
+    function recruit(G, town, tier, n, h) {
+        const army = h ? h.army : town.garrison;
         const cid = D.FACTIONS[town.faction].tiers[tier], c = D.CREATURES[cid], p = G.players[town.owner];
-        n = Math.min(n, town.stock[tier] || 0);
+        n = Math.min(n, town.stock[tier] || 0, h ? roomFor(h, cid) : Infinity);
         if (n < 1 || !canAdd(army, cid)) return 0;
         const cost = {};
         for (const k in c.cost) cost[k] = c.cost[k] * n;
@@ -342,7 +380,7 @@
         for (let l = 1; l <= lvl; l++) for (const s of town.spells[l - 1]) {
             if (!h.spells.includes(s) && canLearn(h, s)) { h.spells.push(s); learned.push(s); }
         }
-        if (hasBuilding(town, 'special') && town.faction === 'crown' && !h.stables) { h.stables = true; h.move += 400; }
+        if (hasSpecial(town, 'stables') && !h.stables) { h.stables = true; h.move += 400; }
         return learned;
     }
     function captureTown(G, town, pid) {
@@ -539,7 +577,7 @@
         wood: { name: 'Sawmill', n: 2 }, ore: { name: 'Ore Pit', n: 2 }, mercury: { name: 'Mercury Still', n: 1 },
         sulfur: { name: 'Sulfur Vent', n: 1 }, crystal: { name: 'Crystal Cavern', n: 1 }, gems: { name: 'Gem Pond', n: 1 }, gold: { name: 'Gold Mine', n: 1000 },
     };
-    const STAT_SITES = { pow: 'Crackling Obelisk', know: 'Chess Library' };
+    const STAT_SITES = { pow: 'Crackling Obelisk', know: 'Chess Library', lead: 'Muster Ground', log: 'Courier Post' };
 
     // Walking onto a building on the map.
     function visit(G, h, o) {
@@ -567,8 +605,8 @@
             case 'stat': {
                 const name = STAT_SITES[o.stat];
                 if (h.visited.includes(o.id)) return again(name, `${h.name} has already trained here.`);
-                h.visited.push(o.id); h[o.stat]++;
-                return msg(name, `${h.name} gains +1 ${D.STAT_NAMES[o.stat]}.`, { stat: o.stat });
+                h.visited.push(o.id); h[o.stat] += D.STAT_STEP[o.stat];
+                return msg(name, `${h.name} gains +${D.STAT_STEP[o.stat]} ${D.STAT_NAMES[o.stat]}.`, { stat: o.stat });
             }
             case 'stone': {
                 if (h.visited.includes(o.id)) return again('Standing Stone', `${h.name} has already learned what it teaches.`);
@@ -638,10 +676,18 @@
         ctx.terrain = G.terrain[idx(G, att.x, att.y)];
         return ctx;
     }
+    // A town's captain has Leadership too, more of it behind better walls. The
+    // best creatures of the garrison fight, the rest stay out of it.
+    const captainLead = town => 24 + 10 * wallLevel(town);
+    function townGuard(town) {
+        const captain = { army: [], lead: captainLead(town), worn: [], leader: D.FACTIONS[town.faction].captain };
+        fillArmy(captain, JSON.parse(JSON.stringify(town.garrison)));
+        return captain.army;
+    }
     function defenderArmy(G, ctx) {
-        const out = [];
+        const out = [], town = ctx.town && G.towns[ctx.town];
         const src = ctx.monster ? [G.objects[ctx.monster].army] : ctx.vault ? [G.objects[ctx.vault].army]
-            : [ctx.def && G.heroes[ctx.def].army, ctx.town && G.towns[ctx.town].garrison].filter(Boolean);
+            : [ctx.def && G.heroes[ctx.def].army, town && townGuard(town)].filter(Boolean);
         for (const army of src) for (const a of stacks(army)) {
             const same = out.find(s => s.cid === a.cid);
             if (same) same.n += a.n; else out.push({ cid: a.cid, n: a.n });
@@ -657,7 +703,8 @@
     }
     function defenderPower(G, ctx) {
         const h = ctx.def && G.heroes[ctx.def];
-        return armyPower(defenderArmy(G, ctx)) * heroFactor(h) * (1 + 0.12 * (ctx.walls || 0));
+        const leader = h ? h.leader : ctx.town ? D.FACTIONS[G.towns[ctx.town].faction].captain : null;
+        return armyPower(defenderArmy(G, ctx), leader) * heroFactor(h) * (1 + 0.12 * (ctx.walls || 0));
     }
     function attackerPower(G, ctx) { return heroPower(G.heroes[ctx.att]); }
 
@@ -768,11 +815,12 @@
         if (how) {
             h.army = army && armyCount(army) ? army : [{ cid: D.FACTIONS[h.faction].tiers[0], n: 3 }];
             h.lingered = false;
-            const slot = p.tavern.findIndex(id => !id || G.heroes_off[id].level === 1);
-            const s = slot < 0 ? 0 : slot, old = p.tavern[s];
-            if (old) { const o = G.heroes_off[old]; delete G.heroes_off[old]; G.pool.push({ name: o.name, faction: o.faction, kind: o.kind }); }
+            // a seat of their own kind first, then whichever has no veteran in it
+            const own = h.faction === p.faction ? 0 : 1, free = i => !p.tavern[i] || G.heroes_off[p.tavern[i]].level === 1;
+            const s = free(own) || !free(1 - own) ? own : 1 - own, old = p.tavern[s];
+            if (old) { const o = G.heroes_off[old]; delete G.heroes_off[old]; G.pool.push({ name: o.name, faction: o.faction }); }
             G.heroes_off[h.id] = h; p.tavern[s] = h.id;
-        } else G.pool.push({ name: h.name, faction: h.faction, kind: h.kind });
+        } else G.pool.push({ name: h.name, faction: h.faction });
         h.owner = null; h.x = h.y = -1;
     }
     function surrenderCost(G, h) {
@@ -790,7 +838,11 @@
     function joinArmy(G, ctx) {
         const h = G.heroes[ctx.att], m = G.objects[ctx.monster];
         let all = true;
-        for (const s of stacks(m.army)) if (!addToArmy(h.army, s.cid, s.n)) all = false;
+        for (const s of stacks(m.army)) {
+            const n = Math.min(s.n, roomFor(h, s.cid));
+            if (n < s.n) all = false;
+            if (n && !addToArmy(h.army, s.cid, n)) all = false;
+        }
         removeObject(G, m);
         return all;
     }
@@ -834,7 +886,7 @@
             for (const h of heroesOf(G, p.id)) {
                 h.move = moveMax(h);
                 const max = manaMax(h), t = townAt(G, h.x, h.y);
-                if (t && t.owner === p.id && t.faction === 'wilds' && hasBuilding(t, 'special')) h.mana = Math.max(h.mana, max * 2);
+                if (t && t.owner === p.id && hasSpecial(t, 'moonpool')) h.mana = Math.max(h.mana, max * 2);
                 else if (t && t.owner === p.id && mageLevel(t)) h.mana = Math.max(h.mana, max);
                 else if (h.mana < max) h.mana = Math.min(max, h.mana + 1 + Math.floor(max / 20));
                 h.fleetDay = 0;
@@ -848,14 +900,14 @@
         const cid = pick(G, Object.keys(D.CREATURES));
         G.weekOf = cid;
         for (const t of Object.values(G.towns)) {
-            for (let i = 0; i < 6; i++) {
+            for (let i = 0; i < homes(t).length; i++) {
                 if (!hasBuilding(t, 'dwell' + (i + 1))) continue;
                 t.stock[i] += weeklyGrowth(t, i) + (D.FACTIONS[t.faction].tiers[i] === cid ? Math.max(1, Math.round(5 / D.CREATURES[cid].value)) : 0);
             }
             if (t.owner === null) addToArmy(t.garrison, D.FACTIONS[t.faction].tiers[rint(G, 0, 2)], 2);
         }
         for (const o of Object.values(G.objects)) {
-            if (o.type === 'dwelling') o.stock += D.GROWTH[o.tier];
+            if (o.type === 'dwelling') o.stock += D.CREATURES[o.cid].grow;
             // wandering creatures multiply
             if (o.type === 'monster') { const s = stacks(o.army)[0]; s.n = Math.min(24, s.n + Math.max(rnd(G) < 0.5 ? 1 : 0, Math.floor(s.n * 0.12))); }
         }
@@ -923,28 +975,29 @@
             }
         }
         const visitor = heroAt(G, t.x, t.y);
-        const army = visitor && visitor.owner === p.id ? visitor.army : t.garrison;
         const reserve = dayOfWeek(G) > 5 ? 0 : 1500;
-        for (let i = 5; i >= 0; i--) {
+        for (let i = homes(t).length - 1; i >= 0; i--) {
             const cid = D.FACTIONS[t.faction].tiers[i];
             const purse = { res: { ...p.res, gold: p.res.gold - reserve } };
             const n = affordable(purse, cid, t.stock[i]);
-            if (n > 0) recruit(G, t, i, n, army);
+            if (n > 0) recruit(G, t, i, n);
         }
-        if (visitor && visitor.owner === p.id) mergeArmies(visitor.army, t.garrison);
+        if (visitor && visitor.owner === p.id) bestArmy(visitor, t.garrison);
     }
     function aiHire(G, p) {
         const want = G.day < 3 ? 2 : 3;
         for (const t of townsOf(G, p.id)) {
             if (p.heroes.length >= want || (p.heroes.length && p.res.gold < HIRE_COST + 2000)) return;
-            if (!heroAt(G, t.x, t.y)) hireHero(G, p.id, 0, t);
+            if (!heroAt(G, t.x, t.y)) hireHero(G, p.id, p.tavern[0] ? 0 : 1, t);
         }
     }
 
     function aiTarget(G, h, isMain) {
         const p = G.players[h.owner];
         const mine = heroPower(h);
-        const canBeat = m => mine > armyPower(m.army) * 1.45;
+        // wants a clear edge at first, and takes more risks the longer the war drags on
+        const nerve = Math.max(0.95, 1.3 - 0.01 * Math.max(0, G.day - TRUCE[G.difficulty]));
+        const canBeat = m => mine > armyPower(m.army) * (nerve + 0.15);
         const fl = flood(G, h, { avoid: m => !canBeat(m) });
         let best = null;
         const consider = (x, y, value) => {
@@ -971,20 +1024,20 @@
                 case 'windmill': case 'waterwheel': if (o.week !== week(G)) consider(o.x, o.y, 6); break;
                 case 'dwelling': {
                     const c = D.CREATURES[o.cid];
-                    if (o.stock && p.res.gold > c.cost.gold * o.stock) consider(o.x, o.y, 3 + o.stock * c.value);
+                    if (o.stock && roomFor(h, o.cid) && canUse(o.cid, h.leader) && p.res.gold > c.cost.gold * o.stock) consider(o.x, o.y, 3 + o.stock * c.value);
                     break;
                 }
                 case 'town': {
                     const t = G.towns[o.town], sitting = heroAt(G, o.x, o.y);
                     if (t.owner === p.id) {
                         if (isMain && !sitting) {
-                            const waiting = armyValue(t.garrison);
+                            const waiting = Math.min(leadRoom(h), armyPoints(t.garrison));
                             if (waiting > 4) consider(o.x, o.y, 4 + 40 * waiting / (armyValue(h.army) + 5));
                         }
                     } else {
-                        const def = armyPower(t.garrison) * (1 + 0.12 * wallLevel(t)) + (sitting ? heroPower(sitting) : 0);
+                        const def = armyPower(townGuard(t), D.FACTIONS[t.faction].captain) * (1 + 0.12 * wallLevel(t)) + (sitting ? heroPower(sitting) : 0);
                         if (t.owner !== null && G.day < TRUCE[G.difficulty]) break;
-                        if (mine > def * 1.3) consider(o.x, o.y, t.owner === null ? 45 : 70);
+                        if (mine > def * nerve) consider(o.x, o.y, t.owner === null ? 45 : 70);
                     }
                     break;
                 }
@@ -992,7 +1045,7 @@
         }
         for (const e of Object.values(G.heroes)) {
             if (e.owner === p.id || townAt(G, e.x, e.y) || G.day < TRUCE[G.difficulty]) continue;
-            if (mine > heroPower(e) * 1.3) consider(e.x, e.y, 25 + e.level * 2);
+            if (mine > heroPower(e) * nerve) consider(e.x, e.y, 25 + e.level * 2);
         }
         return best && { ...best, path: pathFrom(G, fl, best.x, best.y) };
     }
@@ -1014,7 +1067,7 @@
             }
             case 'chest': openChest(G, h, ev, rnd(G) < 0.5); return true;
             case 'dwelling': buyDwelling(G, h, ev.obj, ev.obj.stock); return true;
-            case 'town': mergeArmies(h.army, ev.town.garrison); aiTown(G, ev.town); return true;
+            case 'town': aiTown(G, ev.town); return true;
             case 'tired': case 'blocked': case 'meet': return false;
         }
         return true;
@@ -1026,7 +1079,7 @@
     }
     function buyDwelling(G, h, o, n) {
         const p = G.players[h.owner];
-        n = Math.min(affordable(p, o.cid, o.stock), n);
+        n = Math.min(affordable(p, o.cid, o.stock), roomFor(h, o.cid), n);
         if (n < 1 || !canAdd(h.army, o.cid)) return 0;
         const cost = {};
         for (const k in D.CREATURES[o.cid].cost) cost[k] = D.CREATURES[o.cid].cost[k] * n;
@@ -1067,12 +1120,12 @@
         const N = opts.size || 36;
         const diff = D.DIFFICULTY[opts.difficulty || 'normal'];
         const G = {
-            v: 1, seed, rng: seed, size: N, day: 1, turn: 0, difficulty: opts.difficulty || 'normal', nextId: 1,
+            v: SAVE_VERSION, seed, rng: seed, size: N, day: 1, turn: 0, difficulty: opts.difficulty || 'normal', nextId: 1,
             terrain: new Array(N * N).fill(0), obst: new Array(N * N).fill(0), road: new Array(N * N).fill(0), grid: new Array(N * N).fill(0),
             objects: {}, towns: {}, heroes: {}, heroes_off: {}, pool: [], players: [], news: [], weekOf: null, over: null,
         };
         for (let k = 0; k < 8; k++) rnd(G);
-        for (const f in D.FACTIONS) D.FACTIONS[f].heroes.forEach((name, i) => G.pool.push({ name, faction: f, kind: i % 2 ? 'magic' : 'might' }));
+        for (const f in D.FACTIONS) D.FACTIONS[f].heroes.forEach(q => G.pool.push({ name: q.name, faction: f }));
         const keys = Object.keys(D.FACTIONS);
         const others = shuffle(G, keys.filter(f => f !== opts.faction));
         const count = Math.min(4, 1 + (opts.opponents || 1));
@@ -1089,9 +1142,7 @@
         generateMap(G, diff);
         for (const p of G.players) {
             const t = townsOf(G, p.id)[0];
-            const i = G.pool.findIndex(h => h.faction === p.faction);
-            const c = G.pool.splice(i, 1)[0];
-            const h = makeHero(G, c.faction, c.name, c.kind);
+            const h = drawHero(G, [p.faction]);
             h.army.push({ cid: D.FACTIONS[p.faction].tiers[2], n: 2 });
             placeHero(G, h, p.id, t.x, t.y);
             visitTown(G, h, t);
@@ -1101,6 +1152,7 @@
         return G;
     }
 
+    const SAND = 4; // terrain of the middle, home to no race
     function generateMap(G, diff) {
         const N = G.size;
         const m = Math.round(N * 0.19);
@@ -1114,7 +1166,7 @@
         const zones = corners.map(([x, y], i) => ({ x, y, owner: i < G.players.length ? i : null, faction: i < G.players.length ? G.players[i].faction : spare.pop() || pick(G, Object.keys(D.FACTIONS)) }));
         const c = (N - 1) / 2;
         zones.push({ x: Math.round(c), y: Math.round(c), owner: null, center: true, faction: pick(G, Object.keys(D.FACTIONS)) });
-        zones.forEach(z => { z.terrain = z.center ? 4 : D.FACTIONS[z.faction].terrain; z.tiles = []; });
+        zones.forEach(z => { z.terrain = z.center ? SAND : D.FACTIONS[z.faction].terrain; z.tiles = []; });
 
         // wobbly borders between zones
         const phase = [rnd(G) * 9, rnd(G) * 9, rnd(G) * 9];
@@ -1153,15 +1205,16 @@
             const t = {
                 id, x: z.x, y: z.y, faction: z.faction, owner: z.owner, name: f.towns[zi % f.towns.length],
                 built: z.owner !== null ? ['hall1', 'tavern', 'dwell1'] : ['hall1', 'tavern', 'dwell1', 'dwell2', 'fort'],
-                stock: [0, 0, 0, 0, 0, 0], garrison: [], builtToday: false, spells: [[], [], []],
+                stock: f.tiers.map(() => 0), garrison: [], builtToday: false, spells: [[], [], []],
             };
             const byLevel = l => shuffle(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === l));
             t.spells = [byLevel(1).slice(0, 3), byLevel(2).slice(0, 2), byLevel(3).slice(0, 2)];
             t.stock[0] = weeklyGrowth(t, 0);
             if (z.owner === null) {
                 t.stock[1] = weeklyGrowth(t, 1);
-                t.garrison = [{ cid: f.tiers[0], n: 8 }, { cid: f.tiers[2], n: z.center ? 4 : 2 }, { cid: f.tiers[3], n: z.center ? 3 : 1 }];
-                if (z.center) t.garrison.push({ cid: f.tiers[4], n: 2 });
+                // equal shares for each kind, so every race is as hard to take
+                const kinds = z.center ? f.tiers : f.tiers.slice(0, 3);
+                t.garrison = kinds.map(cid => ({ cid, n: Math.max(1, Math.round((z.center ? 38 : 16) / kinds.length / D.CREATURES[cid].value)) }));
             }
             G.towns[id] = t; towns.push(t);
             addObject(G, { type: 'town', town: id, x: z.x, y: z.y });
@@ -1193,7 +1246,7 @@
         const bandFor = (value, terrainFaction) => {
             value *= diff.guards;
             // a single kind of creature, a group of 3 to 12
-            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return n >= 2.5 && n <= 13; });
+            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= 13; });
             const local = all.filter(k => terrainFaction && D.FACTIONS[terrainFaction].tiers.includes(k));
             // the kinds seen least so far come first, so guards stay varied
             const pool = local.length && rnd(G) < 0.5 ? local : all.length ? all : ['queen'];
@@ -1243,6 +1296,7 @@
             return o;
         };
         const art = tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier));
+        const home = cid => ({ type: 'dwelling', cid, stock: D.CREATURES[cid].grow, owner: null });
         const far = N * 0.34;
         for (const z of zones) {
             const f = D.FACTIONS[z.faction];
@@ -1254,8 +1308,8 @@
                 put(z, 5, far, { type: 'mine', res: f.rare, owner: null }, 9 * k);
                 put(z, 6, far, { type: 'mine', res: rares[0], owner: null }, 11 * k);
                 put(z, 6, far, { type: 'mine', res: 'gold', owner: null }, 20 * k);
-                put(z, 4, far, { type: 'dwelling', cid: f.tiers[1], tier: 1, stock: D.GROWTH[1], owner: null }, 0);
-                put(z, 6, far, { type: 'dwelling', cid: f.tiers[3], tier: 3, stock: D.GROWTH[3], owner: null }, 9 * k);
+                put(z, 4, far, { ...home(f.tiers[1]), big: false }, 0);
+                put(z, 6, far, { ...home(f.tiers[f.tiers.length - 2]), big: true }, 9 * k);
                 put(z, 5, far, { type: 'artifact', art: art(1) }, 7 * k);
                 put(z, 6, far, { type: 'artifact', art: art(2) }, 15 * k);
                 put(z, 6, far, { type: 'vault', army: bandFor(14, null).concat(), loot: { gold: 2500, [pick(G, D.RARE)]: 4 }, art: art(rnd(G) < 0.6 ? 1 : 2) });
@@ -1264,10 +1318,10 @@
                 put(z, 4, far, { type: 'mine', res: pick(G, D.RARE), owner: null }, 18);
                 for (let i = 0; i < 3; i++) put(z, 4, far, { type: 'artifact', art: art(3) }, 32);
                 put(z, 4, far, { type: 'vault', army: bandFor(30, null), loot: { gold: 6000 }, art: art(3) });
-                put(z, 4, far, { type: 'dwelling', cid: 'scarycat', tier: 4, stock: 2, owner: null }, 20);
+                put(z, 4, far, { ...home('scarycat'), big: true }, 20);
             }
             const sites = shuffle(G, [
-                { type: 'stat', stat: 'pow' }, { type: 'stat', stat: 'know' },
+                { type: 'stat', stat: 'pow' }, { type: 'stat', stat: 'know' }, { type: 'stat', stat: 'lead' }, { type: 'stat', stat: 'log' },
                 { type: 'stone' }, { type: 'windmill', week: 0 }, { type: 'waterwheel', week: 0 }, { type: 'well' }, { type: 'stables' }, { type: 'tower' },
                 { type: 'shrine', spell: pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level < 3)) },
                 { type: 'hut', skill: pick(G, Object.keys(D.SKILLS)) },
@@ -1344,8 +1398,8 @@
     const api = {
         MAX_STACKS, BOARD_CAP, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
-        stacks, armyCount, armyValue, armyPower, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, upgradeSave, deployRows, openingMoves, spellCost, heroPower, heroFactor,
+        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, canUse, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
+        xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,

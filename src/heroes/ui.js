@@ -19,25 +19,27 @@
 
     // ---- Saving ----
     function save() { try { localStorage.setItem(SAVE, JSON.stringify(G)); return true; } catch (e) { return false; } }
-    function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === 1 ? C.upgradeSave(s) : null; } catch (e) { return null; } }
+    function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === C.SAVE_VERSION ? s : null; } catch (e) { return null; } }
+    // A game from an older release that can no longer be opened
+    function outdated() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return !!s && s.v !== C.SAVE_VERSION; } catch (e) { return false; } }
     function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
 
     // ==== Start menu ====
-    const setup = { faction: 'crown', opponents: 1, size: 36, difficulty: 'easy' };
+    const setup = { faction: 'classic', opponents: 1, size: 36, difficulty: 'easy' };
     function showMenu() {
         $('#menu').hidden = false; $('#game').hidden = true;
         paintMenuArt();
         const s = load();
         const seg = (key, list) => `<div class="seg">${list.map(([v, l]) => `<button data-set="${key}" data-v="${v}" class="${String(setup[key]) === String(v) ? 'on' : ''}" aria-pressed="${String(setup[key]) === String(v)}">${l}</button>`).join('')}</div>`;
-        const f = D.FACTIONS[setup.faction];
+        const f = D.FACTIONS[setup.faction], leaders = [...new Set(f.heroes.map(h => h.leader))];
         $('#menuBox').innerHTML = `<h1>Chess Lords</h1>
             <p class="lead">Explore the land, claim mines, raise a town and hire an army. When armies meet, you play it out on the chess board.</p>
-            ${s ? `<div class="panel"><div class="row apart"><span>Saved game: ${D.FACTIONS[s.players.find(p => p.human).faction].name}, ${C.dateText(s).toLowerCase()}</span><button class="btn big" data-go="continue">Continue</button></div></div>` : ''}
+            ${s ? `<div class="panel"><div class="row apart"><span>Saved game: ${D.FACTIONS[s.players.find(p => p.human).faction].name}, ${C.dateText(s).toLowerCase()}</span><button class="btn big" data-go="continue">Continue</button></div></div>` : outdated() ? '<div class="panel"><p>Your saved game is from before the five races and cannot be opened any more. Starting a new game replaces it.</p></div>' : ''}
             <div class="panel"><h2>New game</h2>
                 <div class="factions">${Object.keys(D.FACTIONS).map(k => `<button class="faction ${setup.faction === k ? 'on' : ''}" data-set="faction" data-v="${k}" aria-pressed="${setup.faction === k}">
                     <span class="art">${U.spriteImg('town' + k, A.town(k, 1), '').replace('<img', '<img style="width:100%"')}</span><b>${D.FACTIONS[k].name}</b>
                     <span class="crew">${D.FACTIONS[k].tiers.map(c => U.creatureImg(c)).join('')}</span></button>`).join('')}</div>
-                <p class="dim">${f.name} fields ${f.tiers.map(c => D.CREATURES[c].plural).join(', ')}.</p>
+                <div class="chips">${leaders.map(l => { const L = D.LEADERS[l]; return `<div class="chip leader">${U.leaderImg(l, 'white')}<span><b>${L.name}</b>${esc(L.text)}<br><span class="dim">Starts with ${Object.keys(D.STAT_NAMES).map(k => `${D.STAT_NAMES[k]} ${L.props[k]}`).join(', ')}</span></span></div>`; }).join('')}</div>
                 <div class="opts"><div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']])}</div><div>Map${seg('size', [[36, 'Small'], [48, 'Medium'], [60, 'Large']])}</div><div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']])}</div></div>
                 <div class="row apart"><span class="row"><a class="btn alt" href="/single-player" style="text-decoration:none">Back</a><button class="btn alt" data-go="help">How to play</button></span><button class="btn big" data-go="new">Start</button></div>
             </div>`;
@@ -56,7 +58,7 @@
     });
     function paintMenuArt() {
         const c = $('#menuArt'), w = c.width = innerWidth, h = c.height = innerHeight, g = c.getContext('2d');
-        const t = { faction: setup.faction, built: ['hall4', 'castle', 'mage3', 'tavern', 'market', 'silo', 'special', 'dwell1', 'dwell2', 'dwell3', 'dwell4', 'dwell5', 'dwell6'] };
+        const t = { faction: setup.faction, built: ['hall4', 'castle', 'mage3', 'tavern', 'market', 'silo', 'special', ...C.homes({ faction: setup.faction })] };
         const k = Math.max(w / 1000, h / 460);
         g.save(); g.translate((w - 1000 * k) / 2, h - 460 * k); A.townView(g, 1000 * k, 460 * k, t, C, { flag: '#e23b4e' }); g.restore();
         g.fillStyle = 'rgba(42,18,20,.35)'; g.fillRect(0, 0, w, h);
@@ -67,9 +69,10 @@
             <p><b>Goal.</b> Take every enemy town and defeat every enemy hero. A side without a town for 7 days is out.</p>
             <p><b>Map.</b> Click a hero, then a tile, to see the path. Green steps fit in today's movement. Click the same tile again to go. Drag to look around and scroll to zoom. Creatures attack anyone who steps next to them.</p>
             <p><b>Towns.</b> One building per day. Creatures arrive every seventh day. Hire more heroes in the tavern.</p>
-            <p><b>Battles.</b> Your hero is the piece with the crown. Capture the enemy leader or destroy the whole army to win, and never let your own hero be captured. There is no check warning rule, only a red square when you are in danger. Neutral creatures have no leader and run when two thirds are lost.</p>
-            <p><b>Army.</b> Each creature is one piece. Fifteen fit on the board next to the hero, and the rest wait in reserve. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
-            <p><b>Hero.</b> Each level brings a point of Power or Knowledge and a skill to pick. Power makes spells stronger. Knowledge gives 10 mana per point. The Tactics skill gives a wider starting area and, at higher ranks, free moves without captures before the battle starts.</p>
+            <p><b>Battles.</b> Your hero is the piece, or the two pieces, with a crown. Beat the enemy hero or destroy the whole army to win. There is no check warning rule, only a red square when you are in danger. Neutral creatures have no leader and run when two thirds are lost.</p>
+            <p><b>Heroes.</b> ${['king', 'hats', 'shrooms', 'twokings', 'twocrystals'].map(l => `<b>${D.LEADERS[l].name}:</b> ${D.LEADERS[l].text}`).join(' ')} Promoters and Cyborgs can also be led by just one of their two pieces, who then starts with better properties.</p>
+            <p><b>Army.</b> Each creature is one piece and takes Leadership points: a Pawn 1, a Queen 9. Hover any creature to see its points. Sixteen pieces fit on the board, hero included, and the rest wait in reserve. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
+            <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 70 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Each level brings 4 Leadership, a point of one of the others, and a skill to pick. The Tactics skill gives a wider starting area and, at higher ranks, free moves without captures before the battle starts.</p>
             <p class="dim">Keys: E ends the turn, N picks the next hero, T opens your town, H opens the hero, B opens the spells, arrow keys move the view.</p>`, [['ok', 'Close']], { cls: 'wide' });
     }
 
@@ -320,7 +323,7 @@
         g.beginPath(); g.ellipse(cx, by - T * .12, T * .42, T * .16, 0, 0, 7); g.fill(); g.stroke();
         pennant(g, cx + T * .3, by - T * .18 - hop, T * 1.75, color);
         A.drawPiece(g, 'Horse', 'white', cx - T * .16, by - T * .1 - hop, T * .74, T * .86);
-        A.drawPiece(g, A.portrait(h), h.owner === me.id ? 'white' : 'black', cx + T * .12, by - T * .18 - hop, T * .74, T * .92);
+        A.drawPieces(g, A.portrait(h), h.owner === me.id ? 'white' : 'black', cx + T * .12, by - T * .18 - hop, T * .74, T * .92);
     }
     function paintPath(g, T) {
         path.forEach((s, i) => {
@@ -356,6 +359,7 @@
     mini.addEventListener('pointermove', e => { if (e.buttons) miniGo(e); });
 
     // ---- What is under the mouse ----
+    const kindOf = h => `${D.FACTIONS[h.faction].name} hero (${D.LEADERS[h.leader].name})`;
     const crowd = n => (n < 5 ? 'A few' : n < 10 ? 'Several' : n < 16 ? 'A pack of' : 'Lots of');
     function threat(ratio) { return ratio > 3 ? ['Easy prey', 'good'] : ratio > 1.5 ? ['You are stronger', 'good'] : ratio > .9 ? ['An even fight', ''] : ratio > .6 ? ['They are stronger', 'bad'] : ['Deadly', 'bad']; }
     function describe(x, y) {
@@ -363,19 +367,19 @@
         const h = C.heroAt(G, x, y), o = C.objAt(G, x, y), s = hero();
         const own = id => (id === null || id === undefined ? 'nobody' : id === me.id ? 'you' : G.players[id].name);
         const risk = (kind, def) => { if (!s) return ''; const c = C.battleContext(G, s, { [kind]: def }), [t, cl] = threat(C.attackerPower(G, c) / Math.max(.1, C.defenderPower(G, c))); return ` <span class="${cl}">${t}.</span>`; };
-        if (h && h.owner === me.id) return [h.name, `Level ${h.level} ${D.FACTIONS[h.faction].classes[h.kind]}, ${C.armyCount(h.army)} pieces, ${Math.round(h.move)} movement left.`];
-        if (h) return [h.name, `Level ${h.level} ${D.FACTIONS[h.faction].classes[h.kind]} serving ${own(h.owner)}. ${crowd(C.armyCount(h.army))} pieces.${risk('hero', h)}`];
+        if (h && h.owner === me.id) return [h.name, `Level ${h.level} ${kindOf(h)}, ${C.armyCount(h.army)} pieces, ${Math.round(h.move)} movement left.`];
+        if (h) return [h.name, `Level ${h.level} ${kindOf(h)} serving ${own(h.owner)}. ${crowd(C.armyCount(h.army))} pieces.${risk('hero', h)}`];
         if (!o) return null;
         switch (o.type) {
             case 'town': { const t = G.towns[o.town]; return [t.name, `${D.FACTIONS[t.faction].name}. Held by ${own(t.owner)}.${t.owner !== me.id ? (C.armyCount(t.garrison) ? risk('town', t) : ' No garrison.') : ''}`]; }
-            case 'monster': { const a = C.stacks(o.army); return [a.map(q => `${crowd(q.n)} ${D.CREATURES[q.cid].plural}`).join(', '), `They attack anyone who comes close.${risk('monster', o)}`]; }
+            case 'monster': { const a = C.stacks(o.army); return [a.map(q => `${crowd(q.n)} ${D.CREATURES[q.cid].plural}`).join(', '), `They attack anyone who comes close. ${a.map(q => `Each ${D.CREATURES[q.cid].name} is worth ${U.points(D.CREATURES[q.cid].pts)}.`).join(' ')}${risk('monster', o)}`]; }
             case 'mine': return [C.MINES[o.res].name, `${C.MINES[o.res].n} ${o.res} a day. Held by ${own(o.owner)}.`];
             case 'resource': return [o.res[0].toUpperCase() + o.res.slice(1), 'Free for the taking.'];
             case 'campfire': return ['Campfire', 'Someone left gold and supplies behind.'];
             case 'chest': return ['Treasure chest', 'Gold, or experience for your hero.'];
             case 'artifact': return [D.ARTIFACTS[o.art].name, D.artifactText(o.art) + '.'];
-            case 'dwelling': return [`${D.CREATURES[o.cid].name} dwelling`, `${o.stock} to recruit. More arrive every week.`];
-            case 'stat': return [C.STAT_SITES[o.stat], `+1 ${D.STAT_NAMES[o.stat]}, once for each hero.${s && s.visited.includes(o.id) ? ' Already visited.' : ''}`];
+            case 'dwelling': return [`${D.CREATURES[o.cid].name} dwelling`, `${o.stock} to recruit, ${U.points(D.CREATURES[o.cid].pts)} each. More arrive every week.`];
+            case 'stat': return [C.STAT_SITES[o.stat], `+${D.STAT_STEP[o.stat]} ${D.STAT_NAMES[o.stat]}, once for each hero.${s && s.visited.includes(o.id) ? ' Already visited.' : ''}`];
             case 'stone': return ['Standing Stone', `1000 experience, once for each hero.${s && s.visited.includes(o.id) ? ' Already visited.' : ''}`];
             case 'windmill': return ['Windmill', 'A few rare resources every week.' + (o.week === C.week(G) ? ' Already collected.' : '')];
             case 'waterwheel': return ['Water Wheel', 'Gold every week.' + (o.week === C.week(G) ? ' Already collected.' : '')];
@@ -528,7 +532,7 @@
                 const mood = C.neutralMood(G, ev.ctx);
                 if (mood === 'join') {
                     const m = G.objects[ev.ctx.monster];
-                    if (await ask('They want to join', `<p>The creatures would rather serve ${esc(h.name)} than fight.</p>${U.slotsHtml(m.army, { dark: true })}`, [['no', 'Fight them', 'alt'], ['yes', 'Take them in']]) !== 'no') { if (!C.joinArmy(G, ev.ctx)) toast('There was no room for some of them.'); return true; }
+                    if (await ask('They want to join', `<p>The creatures would rather serve ${esc(h.name)} than fight.</p>${U.slotsHtml(m.army, { dark: true })}`, [['no', 'Fight them', 'alt'], ['yes', 'Take them in']]) !== 'no') { if (!C.joinArmy(G, ev.ctx)) toast(`${esc(h.name)} could not lead all of them.`); return true; }
                 } else if (mood === 'flee' && await ask('They are running', `<p>${esc(C.defenderName(G, ev.ctx))} see your army and scatter. Let them go?</p>`, [['fight', 'Chase them', 'alt'], ['go', 'Let them go']]) !== 'fight') { C.letFlee(G, ev.ctx); return true; }
                 const r = await battle(ev.ctx, !ev.zone);
                 if (r && r.winner === 'att' && ev.ctx.town && G.heroes[h.id]) { // the winner marches into the town
@@ -546,7 +550,7 @@
         const att = G.heroes[c.att], mine = att.owner === me.id, def = c.def && G.heroes[c.def];
         const power = [C.attackerPower(G, c), C.defenderPower(G, c)];
         const [word, cl] = threat(mine ? power[0] / Math.max(.1, power[1]) : power[1] / Math.max(.1, power[0]));
-        const info = (h, name, army, dark) => `<div><h3>${esc(name)}</h3><p class="dim">${h ? `Level ${h.level}. Power ${C.stat(h, 'pow')}, Knowledge ${C.stat(h, 'know')}` : c.town ? 'Led by a captain' : 'No leader'}</p>${U.slotsHtml(army, { dark })}</div>`;
+        const info = (h, name, army, dark) => `<div><h3>${esc(name)}</h3><p class="dim">${h ? `Level ${h.level}. Power ${C.stat(h, 'pow')}, Knowledge ${C.stat(h, 'know')}. ${D.LEADERS[h.leader].name}` : c.town ? `Led by a captain (${D.LEADERS[D.FACTIONS[G.towns[c.town].faction].captain].name})` : 'No leader'}</p>${U.slotsHtml(army, { dark })}</div>`;
         sound('take');
         const v = await ask(mine ? 'Battle' : 'You are under attack', `<div class="versus">${info(att, att.name, att.army, !mine)}${info(def, C.defenderName(G, c), C.defenderArmy(G, c), mine)}</div>
             <p class="tagline"><span class="${cl}">${word}.</span>${c.walls ? ' The town walls stand between you.' : ''}</p>`,
@@ -577,23 +581,25 @@
             if (!h) continue;
             sound('level');
             const choices = u.choices.filter(id => C.skillRank(h, id) < 3);
-            const v = await dialog(`<h2>${esc(h.name)} reaches level ${u.level}</h2><p>+1 ${D.STAT_NAMES[u.stat]}.${choices.length ? ' Pick a skill:' : ''}</p>${choices.map(id => skillPick(h, id)).join('')}${choices.length ? '' : '<div class="row end"><button class="btn" data-close="">OK</button></div>'}`, { fixed: true }).done;
+            const v = await dialog(`<h2>${esc(h.name)} reaches level ${u.level}</h2><p>+${D.STAT_STEP.lead} Leadership and +1 ${D.STAT_NAMES[u.stat]}.${choices.length ? ' Pick a skill:' : ''}</p>${choices.map(id => skillPick(h, id)).join('')}${choices.length ? '' : '<div class="row end"><button class="btn" data-close="">OK</button></div>'}`, { fixed: true }).done;
             if (v) C.learnSkill(h, v);
             update();
         }
     }
     const skillPick = (h, id) => { const n = C.skillRank(h, id); return `<button class="pick" data-close="${id}"><span class="glyph">${A.skillIcon(id)}</span><span><b>${D.SKILL_RANKS[n]} ${D.SKILLS[id].name}</b><span>${D.SKILLS[id].text[n]}</span></span></button>`; };
 
+    const leadText = h => `${h.name} leads ${C.armyPoints(h.army)} of ${C.leadMax(h)} Leadership points.${C.leadRoom(h) < 0 ? ' That is too many, so the hero moves at half speed.' : ''}`;
+    const useless = cid => `<p class="bad">Needs ${D.CREATURES[cid].needs === 'PlagueDoctor' ? 'a hero with a Plague Doctor' : D.CREATURES[cid].needs === 'NorthernKing' ? 'a hero with a Northern King' : 'a Promoters hero'} to move.</p>`;
     async function dwelling(h, o) {
-        const c = D.CREATURES[o.cid], max = C.affordable(me, o.cid, o.stock);
-        const n = await dialog(`<h2>${c.name} dwelling</h2>${recruitRow(o.cid, o.stock, max, 'x', '')}<div class="row end"><button class="btn alt" data-close="0">Leave</button></div>`, {}).done;
+        const c = D.CREATURES[o.cid], max = C.affordable(me, o.cid, Math.min(o.stock, C.roomFor(h, o.cid)));
+        const n = await dialog(`<h2>${c.name} dwelling</h2><p class="dim">${leadText(h)}</p>${recruitRow(o.cid, o.stock, max, 'x', C.canUse(o.cid, h.leader) ? '' : useless(o.cid))}<div class="row end"><button class="btn alt" data-close="0">Leave</button></div>`, {}).done;
         const k = parseInt(n, 10);
         if (k > 0) { if (C.buyDwelling(G, h, o, k)) sound('gain'); else toast('There is no room in the army.'); }
         update();
     }
     function recruitRow(cid, stock, max, key, note) {
         const c = D.CREATURES[cid];
-        return `<div class="recruit" data-rec="${key}"><button class="pic" data-card="${cid}" title="About the ${c.name}">${U.creatureImg(cid)}</button><div><b>${c.name}</b> <span class="dim num">${stock} waiting</span><p>${U.costHtml(c.cost, me.res)}</p>${note}</div>
+        return `<div class="recruit" data-rec="${key}"><button class="pic" data-card="${cid}" aria-label="About the ${c.name}">${U.creatureImg(cid)}</button><div data-unit="${cid}"><b>${c.name}</b> <span class="pts num">${U.points(c.pts)}</span> <span class="dim num">${stock} waiting</span><p>${U.costHtml(c.cost, me.res)}</p>${note}</div>
             <div class="buy"><input type="range" min="0" max="${max}" value="${max}" ${max ? '' : 'disabled'} aria-label="How many" data-cost='${JSON.stringify(c.cost)}'><button class="btn small" ${max ? '' : 'disabled'} data-buy="${key}" ${key === 'x' ? `data-close="${max}"` : ''}>Hire <span class="n num">${max}</span></button></div></div>`;
     }
     document.addEventListener('input', e => {
@@ -607,8 +613,16 @@
     document.addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (b) U.creatureCard(b.dataset.card); });
 
     // ---- Moving creatures between two armies. Clicks are handled by `swapper` ----
-    function swapper(armies, redraw, heroSides) {
+    // `leads` names the hero in charge of a side, whose Leadership is the limit.
+    function swapper(armies, redraw, leads) {
         let from = null, one = false;
+        // may `n` of a creature join that side, with `out` leaving in exchange?
+        const fits = (side, cid, n, out) => {
+            const h = leads(side);
+            if (!h || C.leadRoom(h) + (out ? out.n * D.CREATURES[out.cid].pts : 0) >= n * D.CREATURES[cid].pts) return true;
+            toast(`${esc(h.name)} has ${Math.max(0, C.leadRoom(h))} Leadership points left. ${n > 1 ? 'They need' : 'It needs'} ${n * D.CREATURES[cid].pts}.`);
+            return false;
+        };
         return {
             split: () => one,
             click(el) {
@@ -620,13 +634,15 @@
                 const src = armies()[from.side], a = src[from.i], b = army[i];
                 if (src === army && from.i === i) { from = null; U.creatureCard(a.cid, a.n); redraw(); return true; }
                 const total = C.armyCount(src);
-                const last = src !== army && heroSides.includes(from.side);
+                const other = src !== army, last = other && !!leads(from.side);
                 if (one || (b && b.cid === a.cid)) {
                     const n = one ? 1 : a.n;
                     if (b && b.cid !== a.cid) toast('That slot is taken.');
                     else if (last && total - n < 1) toast('A hero needs at least one creature.');
+                    else if (other && !fits(side, a.cid, n)) { /* told already */ }
                     else { if (b) b.n += n; else army[i] = { cid: a.cid, n }; a.n -= n; if (!a.n) src[from.i] = null; }
                 } else if (last && !b && total - a.n < 1) toast('A hero needs at least one creature.');
+                else if (other && (!fits(side, a.cid, a.n, b) || (b && !fits(from.side, b.cid, b.n, a)))) { /* told already */ }
                 else { army[i] = a; src[from.i] = b || null; }
                 if (!one || !src[from.i]) from = null;
                 sound('move'); redraw();
@@ -640,11 +656,11 @@
 
     function meet(a, b) {
         const d = dialog('', { cls: 'wide' });
-        const sw = swapper(() => ({ a: a.army, b: b.army }), draw, ['a', 'b']);
+        const sw = swapper(() => ({ a: a.army, b: b.army }), draw, s => (s === 'a' ? a : b));
         function draw() {
             const bag = (h, to) => [...h.worn.map(x => [x, 1]), ...h.pack.map(x => [x, 0])].map(([x, w]) => `<button class="chip" data-give="${to}" data-art="${x}" data-worn="${w}" title="${D.artifactText(x)}. Click to hand over.">${U.artImg(x)}${D.ARTIFACTS[x].name}</button>`).join('') || '<span class="dim">No artifacts</span>';
-            d.el.innerHTML = `<h2>${esc(a.name)} meets ${esc(b.name)}</h2>${armyLine(a.army, 'a', `<div class="face">${U.heroImg(a)}</div>`)}<div class="chips">${bag(a, 'b')}</div>
-                ${armyLine(b.army, 'b', `<div class="face">${U.heroImg(b)}</div>`)}<div class="chips">${bag(b, 'a')}</div>
+            d.el.innerHTML = `<h2>${esc(a.name)} meets ${esc(b.name)}</h2>${armyLine(a.army, 'a', `<div class="face">${U.heroImg(a)}</div>`)}<p class="dim">${esc(leadText(a))}</p><div class="chips">${bag(a, 'b')}</div>
+                ${armyLine(b.army, 'b', `<div class="face">${U.heroImg(b)}</div>`)}<p class="dim">${esc(leadText(b))}</p><div class="chips">${bag(b, 'a')}</div>
                 <p class="dim">Click a creature, then a slot, to move it. Click an artifact to hand it over.</p><div class="row apart">${sw.button()}<button class="btn" data-close="ok">Done</button></div>`;
             sw.mark(d.el);
         }
@@ -661,14 +677,15 @@
     // ==== Hero screen ====
     function heroScreen(h) {
         const d = dialog('', { cls: 'wide', onClose: update });
-        const sw = swapper(() => ({ a: h.army }), draw, []);
+        const sw = swapper(() => ({ a: h.army }), draw, () => null);
         function draw() {
             const next = C.xpForLevel(h.level + 1);
             const art = (id, worn) => `<button class="chip" data-art="${id}" data-worn="${worn ? 1 : 0}" title="${worn ? 'Click to take off' : 'Click to put on'}">${U.artImg(id)}<span>${D.ARTIFACTS[id].name}<br><span class="dim">${D.artifactText(id)}</span></span></button>`;
-            d.el.innerHTML = `<div class="armyline"><div class="face">${U.heroImg(h)}</div><div><h2>${esc(h.name)}</h2><p class="dim">Level ${h.level} ${D.FACTIONS[h.faction].classes[h.kind]}. ${h.xp} of ${next} experience. ${Math.round(h.move)} of ${C.moveMax(h)} movement. ${h.mana} of ${C.manaMax(h)} mana.</p></div></div>
+            d.el.innerHTML = `<div class="armyline"><div class="face">${U.heroImg(h)}</div><div><h2>${esc(h.name)}</h2><p class="dim">Level ${h.level} ${kindOf(h)}. ${h.xp} of ${next} experience. ${Math.round(h.move)} of ${C.moveMax(h)} movement. ${h.mana} of ${C.manaMax(h)} mana.</p></div></div>
                 <div class="stats">${Object.keys(D.STAT_NAMES).map(k => `<div><b class="num">${C.stat(h, k)}</b>${D.STAT_NAMES[k]}</div>`).join('')}</div>
+                <p>${esc(D.LEADERS[h.leader].text)}</p>
                 <p class="dim">Fallen pieces saved after a battle: ${C.savedPieces(h)}. Opening moves: ${C.openingMoves(h)}.</p>
-                <h3>Army</h3>${U.slotsHtml(h.army, { side: 'a' })}<div class="row">${sw.button()}</div>
+                <h3>Army</h3><p class="dim">${esc(leadText(h))}</p>${U.slotsHtml(h.army, { side: 'a' })}<div class="row">${sw.button()}</div>
                 <h3>Skills</h3><div class="chips">${Object.keys(h.skills).map(s => `<span class="chip"><span style="font-size:20px;color:var(--gold)">${A.skillIcon(s)}</span><span>${D.SKILL_RANKS[h.skills[s] - 1]} ${D.SKILLS[s].name}<br><span class="dim">${D.SKILLS[s].text[h.skills[s] - 1]}</span></span></span>`).join('')}</div>
                 <h3>Artifacts</h3><div class="chips">${h.worn.map(a => art(a, true)).join('') || '<span class="dim">None worn</span>'}</div>
                 ${h.pack.length ? `<h3>In the bag</h3><div class="chips">${h.pack.map(a => art(a, false)).join('')}</div>` : ''}
@@ -687,7 +704,7 @@
     async function spellBook(h) {
         const pow = C.stat(h, 'pow');
         const v = await dialog(`<h2>${esc(h.name)}'s spells</h2><p class="dim">${h.mana} of ${C.manaMax(h)} mana, Power ${pow}. Battle spells are cast from the battle screen.</p>
-            ${h.spells.map(id => { const s = D.SPELLS[id], ok = s.where === 'map' && h.mana >= C.spellCost(h, id); return `<button class="pick" ${s.where === 'map' ? `data-close="${id}"` : ''} ${ok || s.where === 'battle' ? '' : 'disabled'} ${s.where === 'battle' ? 'style="cursor:default"' : ''}>${U.spellImg(id)}<span><b>${s.name}</b><span>${s.text(pow)} ${C.spellCost(h, id)} mana.${s.where === 'map' ? ' <span class="good">Click to cast now.</span>' : ''}</span></span></button>`; }).join('') || '<p>No spells yet. Mage guilds and shrines teach them.</p>'}
+            ${h.spells.map(id => { const s = D.SPELLS[id], ok = s.where === 'map' && h.mana >= C.spellCost(h, id); return `<button class="pick" ${s.where === 'map' ? `data-close="${id}"` : ''} ${ok || s.where === 'battle' ? '' : 'disabled'} ${s.where === 'battle' ? 'style="cursor:default"' : ''}>${U.spellImg(id)}<span><b>${s.name}</b><span>${s.text(pow)} ${C.spellCost(h, id)} mana.${s.where === 'map' ? ' <span class="good">Click to cast now.</span>' : ''}</span></span></button>`; }).join('') || '<p>No spells yet. Spell towers and shrines teach them.</p>'}
             <div class="row end"><button class="btn" data-close="">Close</button></div>`).done;
         if (!v) return;
         const r = C.castMapSpell(G, h, v);
@@ -703,7 +720,7 @@
         const idle = `${D.FACTIONS[t.faction].name}. Click a building to use it.`;
         let spots = [];
         const visitor = () => { const h = C.heroAt(G, t.x, t.y); return h && h.owner === me.id ? h : null; };
-        const sw = swapper(() => ({ a: t.garrison, b: visitor() ? visitor().army : [] }), draw, ['b']);
+        const sw = swapper(() => ({ a: t.garrison, b: visitor() ? visitor().army : [] }), draw, s => (s === 'b' ? visitor() : null));
         function draw() {
             const w = view.clientWidth || 960, h = view.clientHeight || 440, q = Math.min(2, root.devicePixelRatio || 1);
             view.width = w * q; view.height = h * q;
@@ -712,8 +729,9 @@
             const v = visitor();
             tipBox.textContent = idle;
             body.innerHTML = `<div style="display:grid;gap:8px">${armyLine(t.garrison, 'a', `<div class="face" title="Garrison">${U.spriteImg('town' + t.faction, A.town(t.faction, 1), 'Garrison')}</div>`)}
-                ${v ? armyLine(v.army, 'b', `<button class="face" data-t="hero" title="${esc(v.name)}">${U.heroImg(v)}</button>`) : '<p class="dim">No hero is visiting. New recruits wait in the garrison.</p>'}
-                <div class="row apart"><span class="row">${sw.button()}${v ? '<button class="btn small alt" data-t="all">All to hero</button>' : ''}</span>
+                ${v ? armyLine(v.army, 'b', `<button class="face" data-t="hero" title="${esc(v.name)}">${U.heroImg(v)}</button>`) : ''}
+                <p class="dim">${v ? esc(leadText(v)) : 'No hero is visiting. New recruits wait in the garrison.'} The garrison's captain can lead ${C.captainLead(t)} points when the town is attacked${C.armyPoints(t.garrison) > C.captainLead(t) ? `. ${C.armyPoints(t.garrison)} are here, so only the best will fight` : ''}. Better walls raise this.</p>
+                <div class="row apart"><span class="row">${sw.button()}${v ? '<button class="btn small alt" data-t="all">Fill hero\'s army</button><button class="btn small alt" data-t="best">Give the best army</button>' : ''}</span>
                 <span class="row townacts"><button class="btn alt" data-t="build">Build</button><button class="btn alt" data-t="recruit">Recruit</button><button class="btn alt" data-t="tavern" ${C.hasBuilding(t, 'tavern') ? '' : 'disabled'}>Tavern</button><button class="btn alt" data-t="market" ${C.hasBuilding(t, 'market') ? '' : 'disabled'}>Market</button><button class="btn" data-close="ok">Leave</button></span></div></div>`;
             sw.mark(d.el);
         }
@@ -733,7 +751,8 @@
             const b = e.target.closest('button');
             if (!b || b.disabled) return;
             if (b.dataset.t === 'hero') { heroScreen(visitor()).then(draw); return; }
-            if (b.dataset.t === 'all') { C.mergeArmies(visitor().army, t.garrison); sound('move'); draw(); return; }
+            if (b.dataset.t === 'all') { C.fillArmy(visitor(), t.garrison); sound('move'); draw(); return; }
+            if (b.dataset.t === 'best') { C.bestArmy(visitor(), t.garrison); sound('move'); draw(); return; }
             if (b.dataset.t) { use(b.dataset.t); return; }
             sw.click(b);
         });
@@ -742,7 +761,7 @@
     }
     function buildScreen(t) {
         const d = dialog('', { cls: 'wide' });
-        const groups = [['hall2', 'hall3', 'hall4', 'tavern', 'market', 'silo'], ['fort', 'citadel', 'castle', 'mage1', 'mage2', 'mage3'], ['dwell1', 'dwell2', 'dwell3', 'dwell4', 'dwell5', 'dwell6', 'special']];
+        const groups = [['hall2', 'hall3', 'hall4', 'tavern', 'market', 'silo'], ['fort', 'citadel', 'castle', 'mage1', 'mage2', 'mage3'], [...C.homes(t), 'special']];
         function draw() {
             const names = r => r.map(x => C.buildingInfo(t, x).name).join(', ');
             const card = id => {
@@ -760,12 +779,12 @@
         const d = dialog('', { cls: 'wide' });
         const tiers = D.FACTIONS[t.faction].tiers;
         function draw() {
-            const rows = tiers.map((cid, i) => (C.hasBuilding(t, 'dwell' + (i + 1)) ? recruitRow(cid, t.stock[i], C.affordable(me, cid, t.stock[i]), i, `<p>+${C.weeklyGrowth(t, i)} every week</p>`) : '')).join('');
-            d.el.innerHTML = `<div class="row apart"><h2>Recruit</h2>${U.costHtml(me.res)}</div><p class="dim">They join ${v ? esc(v.name) : 'the garrison'}. ${7 - C.dayOfWeek(G) + 1} days until new creatures arrive.</p>${rows}<div class="row end"><button class="btn alt" data-max>Hire the best I can afford</button><button class="btn" data-close="ok">Back</button></div>`;
+            const rows = tiers.map((cid, i) => (C.hasBuilding(t, 'dwell' + (i + 1)) ? recruitRow(cid, t.stock[i], C.affordable(me, cid, t.stock[i]), i, `<p>+${C.weeklyGrowth(t, i)} every week</p>${v && !C.canUse(cid, v.leader) ? useless(cid) : ''}`) : '')).join('');
+            d.el.innerHTML = `<div class="row apart"><h2>Recruit</h2>${U.costHtml(me.res)}</div><p class="dim">${v ? `${esc(leadText(v))} Anyone beyond that joins the garrison.` : 'They join the garrison.'} ${7 - C.dayOfWeek(G) + 1} days until new creatures arrive.</p>${rows}<div class="row end"><button class="btn alt" data-max>Hire the best I can afford</button><button class="btn" data-close="ok">Back</button></div>`;
         }
-        const hire = (i, n) => C.recruit(G, t, i, n, v ? v.army : t.garrison) || (v ? C.recruit(G, t, i, n, t.garrison) : 0);
+        const hire = (i, n) => { const k = v ? C.recruit(G, t, i, n, v) : 0; return k + (k < n ? C.recruit(G, t, i, n - k) : 0); };
         d.el.addEventListener('click', e => {
-            if (e.target.closest('[data-max]')) { let any = 0; for (let i = 5; i >= 0; i--) any += hire(i, C.affordable(me, tiers[i], t.stock[i])); if (any) sound('gain'); draw(); return; }
+            if (e.target.closest('[data-max]')) { let any = 0; for (let i = tiers.length - 1; i >= 0; i--) any += hire(i, C.affordable(me, tiers[i], t.stock[i])); if (any) sound('gain'); draw(); return; }
             const b = e.target.closest('[data-buy]');
             if (!b || b.disabled) return;
             const n = +$('input', b.closest('.recruit')).value;
@@ -777,8 +796,8 @@
     }
     async function tavern(t) {
         const taken = C.heroAt(G, t.x, t.y), full = me.heroes.length >= C.MAX_HEROES, poor = me.res.gold < C.HIRE_COST;
-        const why = taken ? 'Move your visiting hero out of town first.' : full ? `You already lead ${C.MAX_HEROES} heroes.` : poor ? 'You cannot afford a hero.' : 'A hero comes with a few creatures.';
-        const v = await dialog(`<div class="row apart"><h2>Tavern</h2>${U.costHtml({ gold: C.HIRE_COST }, me.res)}</div><p class="dim">${why}</p>${me.tavern.map((id, i) => { const h = id && G.heroes_off[id]; return h ? `<button class="pick" data-close="${i}" ${taken || full || poor ? 'disabled' : ''}>${U.heroImg(h)}<span><b>${esc(h.name)}</b><span>Level ${h.level} ${D.FACTIONS[h.faction].classes[h.kind]}. ${Object.keys(h.skills).map(s => D.SKILLS[s].name).join(', ')}. Brings ${C.stacks(h.army).map(a => `${a.n} ${D.CREATURES[a.cid].plural}`).join(', ')}.</span></span></button>` : ''; }).join('')}<div class="row end"><button class="btn" data-close="">Back</button></div>`).done;
+        const why = taken ? 'Move your visiting hero out of town first.' : full ? `You already lead ${C.MAX_HEROES} heroes.` : poor ? 'You cannot afford a hero.' : 'Each week brings one hero of your race and one of an enemy race.';
+        const v = await dialog(`<div class="row apart"><h2>Tavern</h2>${U.costHtml({ gold: C.HIRE_COST }, me.res)}</div><p class="dim">${why}</p>${me.tavern.map((id, i) => { const h = id && G.heroes_off[id]; return !h ? `<p class="dim">${i ? 'The seat for a hero of an enemy race' : 'The seat for a hero of your race'} is empty until next week.</p>` : `<button class="pick" data-close="${i}" ${taken || full || poor ? 'disabled' : ''}>${U.heroImg(h)}<span><b>${esc(h.name)}</b><span>${D.FACTIONS[h.faction].name}, level ${h.level}, ${D.LEADERS[h.leader].name}. ${Object.keys(D.STAT_NAMES).map(k => `${D.STAT_NAMES[k]} ${C.stat(h, k)}`).join(', ')}. ${Object.keys(h.skills).map(s => D.SKILLS[s].name).join(', ')}. Brings ${C.stacks(h.army).map(a => `${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}`).join(', ')}.</span></span></button>`; }).join('')}<div class="row end"><button class="btn" data-close="">Back</button></div>`).done;
         if (v === null || v === '') return;
         const h = C.hireHero(G, me.id, +v, t);
         if (h) { heroId = h.id; path = null; sound('win'); toast(`${esc(h.name)} joins you.`); }
@@ -799,7 +818,7 @@
     }
     function guild(t) {
         const lvl = C.mageLevel(t);
-        return ask('Mage Guild', `<p class="dim">Visiting heroes learn these spells and start the next day with full mana.</p>${t.spells.slice(0, lvl).map((l, i) => l.map(id => `<div class="pick" style="cursor:default">${U.spellImg(id)}<span><b>${D.SPELLS[id].name}</b><span>Level ${i + 1}, ${D.SPELLS[id].mana} mana. ${D.SPELLS[id].text(visitorPower(t))}</span></span></div>`).join('')).join('')}`, [['ok', 'Back']]);
+        return ask('Spell Tower', `<p class="dim">Visiting heroes learn these spells and start the next day with full mana.</p>${t.spells.slice(0, lvl).map((l, i) => l.map(id => `<div class="pick" style="cursor:default">${U.spellImg(id)}<span><b>${D.SPELLS[id].name}</b><span>Level ${i + 1}, ${D.SPELLS[id].mana} mana. ${D.SPELLS[id].text(visitorPower(t))}</span></span></div>`).join('')).join('')}`, [['ok', 'Back']]);
     }
     const visitorPower = t => { const h = C.heroAt(G, t.x, t.y); return h ? C.stat(h, 'pow') : 1; };
 

@@ -6,10 +6,10 @@ const pieces = require('../pieceDefinitions.js');
 const { JSONfn } = require('../helperFunctions.js');
 const { createContext } = require('../tools/ai/harness');
 
-const game = (o) => C.newGame({ seed: 7, faction: 'crown', opponents: 1, difficulty: 'normal', ...o });
+const game = (o) => C.newGame({ seed: 7, faction: 'classic', opponents: 1, difficulty: 'normal', ...o });
 const first = G => C.heroesOf(G, 0)[0];
 const side = (army, o) => ({ name: 'Side', army, led: true, hero: null, ...o });
-const lord = o => ({ name: 'Lord', pow: 2, know: 5, mana: 50, skills: {}, worn: [], pack: [], spells: Object.keys(D.SPELLS), ...o });
+const lord = o => ({ name: 'Lord', leader: 'king', pow: 2, know: 5, lead: 60, log: 1, mana: 50, skills: {}, worn: [], pack: [], spells: Object.keys(D.SPELLS), ...o });
 const clearBoard = B => { B.state.pieces = B.state.pieces.filter(p => p.cid === 'hero'); };
 const put = (B, color, cid, x, y) => {
     const p = pieces[D.CREATURES[cid].factory](color, x, y);
@@ -25,7 +25,7 @@ describe('data', () => {
         }
     });
     test('buildings only refer to buildings that exist', () => {
-        for (const b of Object.values(D.BUILDINGS)) for (const r of [...b.req, b.replaces].filter(Boolean)) expect(D.BUILDINGS[r]).toBeDefined();
+        for (const b of Object.values(D.BUILDINGS)) for (const r of [...b.req, b.replaces].filter(Boolean)) expect(D.BUILDINGS[r] || /^dwell[1-6]$/.test(r)).toBeTruthy();
     });
 });
 
@@ -63,19 +63,60 @@ describe('adventure rules', () => {
         expect(C.hallIncome(t)).toBe(1000);
         expect(C.hasBuilding(t, 'hall1')).toBe(true); // upgraded, so still counts
     });
-    test('heroes have Power and Knowledge only, and old saves are converted', () => {
-        expect(Object.keys(D.STAT_NAMES)).toEqual(['pow', 'know']);
-        const G = game(), h = first(G), sum = h.pow + h.know, site = Object.values(G.objects).filter(o => o.type === 'stat');
-        expect(site.every(o => o.stat === 'pow' || o.stat === 'know')).toBe(true);
+    test('heroes have four properties, and a level adds Leadership and one other', () => {
+        expect(Object.keys(D.STAT_NAMES)).toEqual(['pow', 'know', 'lead', 'log']);
+        const G = game(), h = first(G), lead = h.lead, rest = h.pow + h.know + h.log;
         C.gainXp(G, h, 1000);
         expect(h.level).toBe(2);
-        expect(h.pow + h.know).toBe(sum + 1);
+        expect(h.lead).toBe(lead + D.STAT_STEP.lead);
+        expect(h.pow + h.know + h.log).toBe(rest + 1);
         for (const id of Object.keys(D.ARTIFACTS)) expect(D.artifactText(id)).toMatch(/\d/);
-        const old = JSON.parse(JSON.stringify(G)), q = old.heroes[h.id];
-        q.att = 5; q.def = 4; old.objects[site[0].id].stat = 'def';
-        C.upgradeSave(old);
-        expect(q).not.toHaveProperty('att'); expect(q).not.toHaveProperty('def');
-        expect(old.objects[site[0].id].stat).toBe('know');
+    });
+    test('Logistics moves a hero further, and too large an army slows one down', () => {
+        const G = game(), h = first(G), move = C.moveMax(h);
+        h.log++;
+        expect(C.moveMax(h)).toBeGreaterThan(move);
+        h.army = [{ cid: 'queen', n: 20 }];
+        expect(C.moveMax(h)).toBeLessThan(move);
+    });
+    test('Leadership limits the army: a Queen takes 9 points and a Pawn 1', () => {
+        const G = game(), h = first(G), t = C.townsOf(G, 0)[0], p = G.players[0];
+        p.res.gold = 1e6; p.res.gems = 100;
+        h.army = []; h.worn = []; h.lead = 20; t.stock = [50, 0, 0, 0, 5];
+        expect(C.recruit(G, t, 4, 5, h)).toBe(2);
+        expect(C.armyPoints(h.army)).toBe(18);
+        expect(C.recruit(G, t, 0, 50, h)).toBe(2);
+        expect(C.recruit(G, t, 0, 50, h)).toBe(0);
+        expect(C.recruit(G, t, 0, 50)).toBe(48); // the garrison takes the rest
+        h.army = [{ cid: 'pawn', n: 20 }]; t.garrison = [{ cid: 'rook', n: 3 }];
+        C.bestArmy(h, t.garrison);
+        expect(C.armyPoints(h.army)).toBe(20);
+        expect(h.army.find(a => a.cid === 'rook').n).toBe(3);
+        expect(t.garrison.filter(Boolean)).toEqual([{ cid: 'pawn', n: 15 }]);
+    });
+    test('five races, each building only its own creatures', () => {
+        expect(Object.values(D.FACTIONS).map(f => f.name)).toEqual(['Classic', 'Medieval', 'Bugs', 'Promoters', 'Cyborgs']);
+        const all = Object.values(D.FACTIONS).flatMap(f => f.tiers);
+        expect(new Set(all).size).toBe(all.length);
+        for (const faction of Object.keys(D.FACTIONS)) {
+            const G = game({ faction }), t = C.townsOf(G, 0)[0], p = G.players[0];
+            for (const k in p.res) p.res[k] = 1e6;
+            for (let round = 0; round < 3; round++) for (const id of ['fort', 'mage1', ...C.homes(t), 'special']) { t.builtToday = false; C.build(G, t, id); }
+            expect(C.homes(t).every(id => C.hasBuilding(t, id))).toBe(true);
+            expect(t.stock.every(n => n > 0)).toBe(true);
+            expect(D.LEADERS[first(G).leader].icons.length).toBeGreaterThan(0);
+        }
+    });
+    test('the tavern offers one hero of your race and one of an enemy race, renewed every week', () => {
+        const G = game({ opponents: 2, allAi: true }), p = G.players[0], race = i => G.heroes_off[p.tavern[i]].faction;
+        const check = () => { expect(race(0)).toBe('classic'); expect([G.players[1].faction, G.players[2].faction]).toContain(race(1)); };
+        check();
+        const t = C.townsOf(G, 0)[0], h = first(G);
+        h.y++; p.res.gold = 9999;
+        expect(C.hireHero(G, 0, 0, t)).toBeTruthy();
+        expect(p.tavern[0]).toBeNull();
+        for (let i = 0; i < 7 * G.players.length; i++) C.endTurn(G);
+        check();
     });
     test('a week brings new creatures', () => {
         const G = game({ allAi: true }), t = C.townsOf(G, 0)[0], before = t.stock[0];
@@ -163,6 +204,87 @@ describe('battle board', () => {
         expect(R.move(B, { x: 4, y: 4 }, { x: 4, y: 0 }).over).toBe(true);
         expect(B.result).toMatchObject({ winner: 'att', attLost: {}, defLost: { pawn: 2 } });
     });
+    describe('hero pieces', () => {
+        // White has this hero and a few other pieces. `take` lets a black queen capture hero piece i.
+        const board = (leader, extra) => {
+            const B = R.create(side([{ cid: 'pawn', n: 1 }], { human: true, hero: lord({ leader }) }), side([{ cid: 'queen', n: 1 }]));
+            clearBoard(B);
+            put(B, 'white', 'pawn', 7, 6); put(B, 'black', 'pawn', 0, 1);
+            const own = (extra || []).map(([cid, x, y]) => put(B, 'white', cid, x, y));
+            R.start(B); B.ply = 1;
+            const m = R.move(B, { x: 7, y: 6 }, { x: 7, y: 5 }); // the first round is over, wards are gone
+            expect(m).toBeTruthy();
+            const take = i => { const k = R.heroPieces(B, 'white')[i]; const q = put(B, 'black', 'queen', k.x, k.y - 1); B.state.turn = 'black'; return R.move(B, { x: q.x, y: q.y }, { x: k.x, y: k.y }); };
+            return { B, own, take };
+        };
+        test('every hero of a race comes with its own pieces', () => {
+            for (const id of Object.keys(D.LEADERS)) {
+                const { B } = board(id);
+                expect(R.heroPieces(B, 'white').map(p => p.icon)).toEqual(D.LEADERS[id].icons.map(i => 'white' + i + '.png'));
+            }
+        });
+        test('losing one of the two Hats loses the battle', () => {
+            const { B, take } = board('hats');
+            take(1);
+            expect(B.result.color).toBe('black');
+        });
+        test('losing a Shroom weakens the big bugs, losing both loses the battle', () => {
+            const { B, own, take } = board('shrooms', [['spider', 3, 5]]);
+            const strong = own[0].moves.length;
+            take(0);
+            expect(B.result).toBeNull();
+            expect(own[0].moves).toBe(own[0].weakMoves);
+            expect(own[0].moves.length).toBeLessThan(strong);
+            take(0);
+            expect(B.result.color).toBe('black');
+        });
+        test('a bug called up after a Shroom fell is weak too, and frost does not undo it', () => {
+            const { B, own, take } = board('shrooms', [['spider', 3, 5]]);
+            B.sides.black.hero = lord(); B.state.turn = 'black';
+            expect(R.cast(B, 'black', 'frost', { x: 3, y: 5 })).toBeTruthy();
+            take(0);
+            expect(own[0].moves).toEqual([]);
+            B.sides.white.reserves.push('goliath');
+            R.callReserve(B, 'white', 'goliath', { x: 4, y: 7 });
+            const g = R.at(B, 4, 7);
+            expect(g.moves).toBe(g.weakMoves);
+            for (let i = 0; i < 4; i++) R.pass(B);
+            expect(own[0].moves).toBe(own[0].weakMoves);
+        });
+        test('pairs of the Promoters and Cyborgs both have to fall', () => {
+            for (const id of ['twokings', 'twocrystals']) {
+                const { B, take } = board(id);
+                take(0);
+                expect(B.result).toBeNull();
+                take(0);
+                expect(B.result.color).toBe('black');
+            }
+        });
+        test('a lost Crystal passes its nature on to the other one', () => {
+            const { B, take } = board('twocrystals');
+            take(0);
+            expect(R.heroPieces(B, 'white')[0].icon).toBe('whiteCrystal.png');
+        });
+        test('each promoter wakes its own half, and Dragons wake for the kings who are there', () => {
+            for (const [id, awake, asleep] of [['doctor', 0, 1], ['northking', 1, 0]]) {
+                const { B, own } = board(id, [['gargoyle', 0, 7], ['fencer', 1, 7], ['sleeper', 2, 7]]);
+                for (let y = 7; y > 4; y--) { B.state.turn = 'white'; expect(R.move(B, { x: 4, y }, { x: 4, y: y - 1 })).toBeTruthy(); }
+                expect(own[awake].moves.length).toBeGreaterThan(0);
+                expect(own[asleep].moves).toHaveLength(0);
+                expect(own[2].icon).toBe('whiteDragon.png');
+                expect(C.canUse(own[asleep].cid, id)).toBe(false);
+            }
+        });
+        test('a promoter on the last row wins', () => {
+            const { B } = board('doctor');
+            const k = R.heroPieces(B, 'white')[0];
+            B.state.pieces = B.state.pieces.filter(p => p.color === 'white' || p.cid !== 'hero');
+            put(B, 'black', 'queen', 0, 3); k.x = 6; k.y = 1; B.state.turn = 'white';
+            R.move(B, { x: 6, y: 1 }, { x: 6, y: 0 });
+            expect(B.result).toMatchObject({ color: 'white' });
+            expect(B.result.text).toMatch(/last row/);
+        });
+    });
     test('neutral creatures run when two thirds are gone', () => {
         const B = R.start(R.create(side([{ cid: 'rook', n: 1 }], { human: true }), side([{ cid: 'pig', n: 3 }], { led: false })));
         clearBoard(B);
@@ -222,9 +344,9 @@ describe('battle board', () => {
     test('the game AI plays both sides to the end, and its moves are legal here', async () => {
         const ai = createContext({ seed: 5 });
         const f = Object.values(D.FACTIONS);
-        for (let g = 0; g < 4; g++) {
+        for (let g = 0; g < 5; g++) {
             const army = t => t.tiers.map((cid, i) => ({ cid, n: [4, 2, 2, 1, 1, 1][i] }));
-            const B = R.start(R.create(side(army(f[g]), { human: true, hero: lord() }), g % 2 ? side([{ cid: 'spider', n: 4 }], { led: false }) : side(army(f[(g + 1) % 4]), { hero: lord() }), { walls: g }));
+            const B = R.start(R.create(side(army(f[g]), { human: true, hero: lord({ leader: f[g].captain }) }), g % 2 ? side([{ cid: 'spider', n: 4 }], { led: false }) : side(army(f[(g + 1) % 5]), { hero: lord({ leader: f[(g + 1) % 5].captain }) }), { walls: g % 4 }));
             for (let i = 0; i < 300 && !B.result; i++) {
                 const c = B.state.turn;
                 R.aiCast(B, c);
