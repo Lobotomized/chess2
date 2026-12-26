@@ -223,23 +223,22 @@
     const SKILL_RANKS = ['Basic', 'Advanced', 'Expert'];
 
     const SPELLS = {
-        bolt: { name: 'Force Bolt', level: 1, mana: 7, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(boltLimit(p))}. Heroes are immune.` },
-        ward: { name: 'Stone Ward', level: 1, mana: 5, where: 'battle', target: 'ally', text: p => `One of your pieces, even your hero, cannot be captured for ${turns(wardTurns(p))}.` },
-        frost: { name: 'Frostbind', level: 1, mana: 6, where: 'battle', target: 'enemy', text: p => `One enemy piece cannot move for ${turns(frostTurns(p))}. Heroes are immune.` },
-        sight: { name: 'Eagle Sight', level: 1, mana: 4, where: 'map', text: () => 'Reveals the land around your hero, 12 tiles out.' },
-        blink: { name: 'Blink', level: 2, mana: 8, where: 'battle', target: 'ally-then-empty', text: () => 'Moves one of your pieces, but not your hero, to any empty square on your half of the board.' },
+        bolt: { name: 'Magic Bolt', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(boltLimit(p))}. Heroes are immune.` },
+        haste: { name: 'Haste', level: 1, mana: 10, where: 'battle', target: 'ally', text: p => `For ${hasteTurns(p)} of your turns, this one included, one of your pieces can also move like a queen, without capturing. Not for heroes.` },
+        ants: { name: 'Myrmecology', level: 1, mana: 10, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Ant on a random empty square. It' : `${antCount(p)} Ants on random empty squares. They`} can move from your next turn on and will fight until the battle ends.` },
+        blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'ally-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
         march: { name: 'Double March', level: 2, mana: 12, where: 'battle', target: 'none', text: () => 'After your next move you move once more. The extra move cannot capture.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
         rally: { name: 'Second Wind', level: 3, mana: 14, where: 'battle', target: 'none', text: p => `Your best fallen piece worth up to ${fmt(1 + p)} returns to an empty square on your home rows.` },
         meteor: { name: 'Meteor', level: 3, mana: 16, where: 'battle', target: 'square', text: p => `Destroys every piece worth up to ${fmt(meteorLimit(p))} in a 3 by 3 area, yours included. Heroes are immune.` },
         portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
     };
-    function boltLimit(p) { return 1 + 0.5 * p; }
+    function boltLimit(p) { return (10 + p) / 10; }
+    function hasteTurns(p) { return 2 + Math.floor(p / 5); }
+    function antCount(p) { return 1 + Math.floor(p / 3); }
+    function blinkRange(p) { return 1 + p; }
     function meteorLimit(p) { return 1 + 0.4 * p; }
-    function wardTurns(p) { return 1 + Math.floor(p / 4); }
-    function frostTurns(p) { return 1 + Math.floor(p / 3); }
     function fmt(n) { return String(Math.round(n * 10) / 10); }
-    function turns(n) { return n === 1 ? '1 enemy turn' : `${n} turns`; }
 
     // Artifacts that raise properties, sight or income are worth 1, 3, 7, 12 or
     // 18 steps, by tier. Every kind has one in each tier. A step is what STAT_STEP says, 3 sight or 200 gold a day.
@@ -321,7 +320,7 @@
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, meteorLimit, wardTurns, frostTurns,
+        boltLimit, hasteTurns, antCount, blinkRange, meteorLimit,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

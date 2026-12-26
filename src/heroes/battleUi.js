@@ -68,13 +68,13 @@
                     if (p) {
                         const promoted = p.cid && p.cid !== 'hero' && !p.icon.includes(D.CREATURES[p.cid].icon);
                         const c = p.cid && p.cid !== 'hero' ? D.CREATURES[p.cid] : null;
-                        const state = (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.isFrozen(B, p) ? ' <span class="bad">Frozen.</span>' : '');
+                        const state = (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.hasteLeft(B, p) ? ` <span class="good">Hasted: also moves like a queen, without capturing, for ${R.hasteLeft(B, p)} more ${R.hasteLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.isResting(B, p) ? ' It can move from the next turn on.' : '');
                         if (p.cid === 'hero') return `<b>${esc(B.sides[p.color].name)}</b>: ${esc(D.LEADERS[B.sides[p.color].leader].text)}${state}`;
-                        return `<b>${c ? c.name : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''}${c ? ` <span class="pts">${U.points(c.pts)}${c.front ? ', frontline' : ''}</span>` : ''}: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
+                        return `<b>${c ? c.name : p.icon.includes('QueenBug') ? 'Summoned Queen Bug' : p.icon.includes('Ant') ? 'Summoned Ant' : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''} <span class="pts">${U.points(R.pieceValue(p))}${c && c.front && !promoted ? ', frontline' : ''}</span>: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
                     }
                 }
                 if (B.phase === 'deploy') return spare ? 'Click the piece that should stay out instead.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in the front rows.';
-                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick an empty square.' : 'pick a target, or click the spell again to cancel.'}`;
+                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick one of the marked squares.' : 'pick a target, or click the spell again to cancel.'}`;
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
                 return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
@@ -168,7 +168,7 @@
                     if (icon === 'Ant' && p.direction && p.direction !== p.color) { g.save(); g.translate(X, (y + .5) * sq); g.rotate(Math.PI); A.drawPiece(g, icon, p.color, 0, sq * .42, sq * .84, sq * .84); g.restore(); } else A.drawPiece(g, icon, p.color, X, Y, sq * .88, sq * .86);
                 }
                 if (R.isWarded(B, p)) { g.strokeStyle = '#5fa0e0'; g.lineWidth = 3; g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); }
-                if (R.isFrozen(B, p)) { g.fillStyle = 'rgba(150,215,245,.5)'; g.fillRect(x * sq + 2, y * sq + 2, sq - 4, sq - 4); }
+                if (R.hasteLeft(B, p)) { g.strokeStyle = '#f4a340'; g.lineWidth = 3; g.setLineDash([sq * .16, sq * .1]); g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); g.setLineDash([]); }
             }
             const burst = (cells, color, delay) => { for (const c of cells) fx.push({ x: c.x, y: c.y, color, t: performance.now() + (delay || 0), len: 520 }); draw(); };
 

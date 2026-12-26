@@ -341,13 +341,14 @@
         });
     }
     function spell(id) {
-        const col = { bolt: '#f7c948', ward: '#a3a8a8', frost: '#9fd8ec', sight: '#e8c48f', blink: '#b79ad6', march: '#f4a340', fleet: '#a5c96a', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
+        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', blink: '#b79ad6', march: '#e8c48f', fleet: '#9fd8ec', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
         return sprite('spell-' + id, 48, 48, p => {
             p.oval(24, 24, 21, 21, col);
             ({
-                bolt: () => p.path('M27 8 L15 26 H23 L20 40 L34 21 H25 Z', '#fff', 2.2), ward: () => p.path('M13 14 Q24 8 35 14 Q36 30 24 38 Q12 30 13 14 Z', '#e8ecec', 2.2),
-                frost: () => { for (let a = 0; a < 3; a++) p.line([[24 - 14 * Math.cos(a * 1.047), 24 - 14 * Math.sin(a * 1.047)], [24 + 14 * Math.cos(a * 1.047), 24 + 14 * Math.sin(a * 1.047)]], 3); },
-                sight: () => p.path('M8 24 Q24 9 40 24 Q24 39 8 24 Z', '#fff', 2.2).oval(24, 24, 6, 6, PINK, 2), blink: () => p.oval(16, 30, 6, 6, '#fff', 2).path('M22 24 Q30 10 36 18 M36 18 l-7 -1 M36 18 l1 -7', null, 2.6),
+                bolt: () => p.path('M27 8 L15 26 H23 L20 40 L34 21 H25 Z', '#fff', 2.2),
+                haste: () => p.path('M29 10 L19 24 L29 38 M39 10 L29 24 L39 38', null, 4).line([[8, 17], [16, 17]], 2.6).line([[6, 24], [13, 24]], 2.6).line([[8, 31], [16, 31]], 2.6),
+                ants: () => p.line([[13, 15], [35, 33]], 2.2).line([[35, 15], [13, 33]], 2.2).line([[11, 24], [37, 24]], 2.2).line([[21, 12], [17, 6]], 2).line([[27, 12], [31, 6]], 2).oval(24, 34, 6, 8, '#8a5f3a', 2).oval(24, 23, 4.5, 5, '#8a5f3a', 2).oval(24, 14, 5, 5, '#8a5f3a', 2),
+                blink: () => p.oval(16, 30, 6, 6, '#fff', 2).path('M22 24 Q30 10 36 18 M36 18 l-7 -1 M36 18 l1 -7', null, 2.6),
                 march: () => p.path('M12 14 l9 10 l-9 10 M24 14 l9 10 l-9 10', null, 4), fleet: () => p.path('M14 10 h9 v14 q12 1 12 10 h-21 Z', '#fff', 2.2), rally: () => p.path('M24 38 Q6 26 12 15 Q19 8 24 17 Q29 8 36 15 Q42 26 24 38 Z', '#fff', 2.2),
                 meteor: () => p.oval(20, 29, 9, 9, '#5c4d49', 2.2).path('M26 21 L37 8 M29 26 L40 17 M20 18 L27 8', null, 2.6), portal: () => p.path('M14 38 V22 a10 10 0 0 1 20 0 V38 Z', '#fff', 2.2).path('M20 38 V25 a4 4 0 0 1 8 0 V38', null, 2),
             })[id]();

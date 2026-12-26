@@ -470,19 +470,20 @@ describe('battle board', () => {
             take(0);
             expect(B.result.color).toBe('black');
         });
-        test('a bug brought back after a Shroom fell is weak too, and frost does not undo it', () => {
+        test('a bug brought back after a Shroom fell is weak too, and haste stays on a weaker bug', () => {
             const { B, own, take } = board('shrooms', [['spider', 3, 5]]);
-            B.sides.black.hero = lord(); B.state.turn = 'black';
-            expect(R.cast(B, 'black', 'frost', { x: 3, y: 5 })).toBeTruthy();
+            B.sides.white.hero = lord({ leader: 'shrooms', pow: 7 }); B.state.turn = 'white';
+            expect(R.cast(B, 'white', 'haste', { x: 3, y: 5 })).toBeTruthy();
+            B.state.turn = 'black';
             take(0);
-            expect(own[0].moves).toEqual([]);
+            expect(own[0].moves).toHaveLength(own[0].weakMoves.length + 8);
             B.sides.white.fallen.push('goliath');
-            B.sides.white.hero.pow = 7;
+            B.sides.white.castPly = -1; B.state.turn = 'white';
             const [spot] = R.cast(B, 'white', 'rally').hits;
             const g = R.at(B, spot.x, spot.y);
             expect(g.moves).toBe(g.weakMoves);
-            for (let i = 0; i < 4; i++) R.pass(B);
-            expect(own[0].moves).toBe(own[0].weakMoves);
+            for (let i = 0; i < 6; i++) R.pass(B);
+            expect(own[0].moves).toEqual(own[0].weakMoves);
         });
         test('pairs of the Promoters and Cyborgs both have to fall', () => {
             for (const id of ['twokings', 'twocrystals']) {
@@ -552,20 +553,97 @@ describe('battle board', () => {
         expect(R.at(B, 0, 0)).toMatchObject({ cid: 'cyborg', uid: c.uid, icon: 'whiteJuggernaut.png' });
         expect(B.sides.white.fallen).toEqual([]);
     });
-    test('spells: bolt, ward, frost and one spell per turn', () => {
-        const B = R.start(R.create(side([{ cid: 'knight', n: 2 }], { human: true, hero: lord() }), side([{ cid: 'pawn', n: 5 }, { cid: 'rook', n: 1 }])));
-        const pawn = R.mine(B, 'black').find(p => p.cid === 'pawn'), rook = R.mine(B, 'black').find(p => p.cid === 'rook');
-        expect(R.targets(B, 'white', 'bolt').some(t => t.x === rook.x && t.y === rook.y)).toBe(false);
-        expect(R.cast(B, 'white', 'bolt', { x: pawn.x, y: pawn.y })).toBeTruthy();
-        expect(B.sides.black.fallen).toEqual(['pawn']);
-        expect(R.cast(B, 'white', 'frost', { x: rook.x, y: rook.y })).toBeNull();
-        const m = R.allMoves(B, 'white')[0]; R.move(B, m.from, m.to);
-        const e = R.allMoves(B, 'black')[0]; R.move(B, e.from, e.to);
-        const free = rook.moves;
-        expect(R.cast(B, 'white', 'frost', { x: rook.x, y: rook.y })).toBeTruthy();
-        expect(R.reach(B, rook)).toEqual([]);
-        for (let i = 0; i < 2; i++) { const q = R.allMoves(B, B.state.turn)[0]; R.move(B, q.from, q.to); }
-        expect(rook.moves).toBe(free);
+    describe('level 1 spells', () => {
+        const duel = (hero, foe) => { const B = R.start(R.create(side([{ cid: 'rook', n: 1 }], { human: true, hero: lord(hero) }), side([{ cid: 'pawn', n: 1 }], { hero: lord(foe) }))); clearBoard(B); return B; };
+        const step = B => { const m = R.allMoves(B, B.state.turn).filter(q => !R.at(B, q.to.x, q.to.y)).pop(); R.move(B, m.from, m.to); };
+        const has = (list, x, y) => list.some(t => t.x === x && t.y === y);
+
+        test('are the four of the design, with their mana', () => {
+            const one = Object.values(D.SPELLS).filter(q => q.level === 1).map(q => [q.name, q.mana]);
+            expect(one).toEqual([['Magic Bolt', 10], ['Haste', 10], ['Myrmecology', 10], ['Blink', 5]]);
+        });
+        test('Magic Bolt destroys a piece worth up to 1 plus a tenth of Power, once per turn', () => {
+            const B = duel({ pow: 9 });
+            put(B, 'white', 'rook', 7, 7);
+            put(B, 'black', 'pawn', 1, 1); put(B, 'black', 'clown', 3, 1); put(B, 'black', 'rook', 0, 0);
+            expect(R.targets(B, 'white', 'bolt')).toEqual([{ x: 1, y: 1 }]);
+            B.sides.white.hero.pow = 10;
+            expect(R.targets(B, 'white', 'bolt')).toHaveLength(2);
+            expect(R.cast(B, 'white', 'bolt', { x: 3, y: 1 })).toBeTruthy();
+            expect(B.sides.black.fallen).toEqual(['clown']);
+            expect(B.sides.white.hero.mana).toBe(40);
+            expect(R.cast(B, 'white', 'bolt', { x: 1, y: 1 })).toBeNull();
+        });
+        test('a promoted piece is worth what it has become', () => {
+            const B = duel({ pow: 2 });
+            put(B, 'white', 'rook', 7, 7);
+            const c = put(B, 'black', 'cyborg', 1, 1);
+            expect(R.targets(B, 'white', 'bolt')).toHaveLength(1);
+            c.icon = 'blackJuggernaut.png'; c.value = 10;
+            expect(R.targets(B, 'white', 'bolt')).toHaveLength(0);
+        });
+        test('Haste adds queen moves without captures for 2 turns, plus 1 for every 5 Power', () => {
+            for (const [pow, turns] of [[4, 2], [5, 3], [10, 4]]) {
+                const B = duel({ pow });
+                const n = put(B, 'white', 'knight', 0, 4), other = put(B, 'white', 'rook', 7, 7);
+                put(B, 'black', 'pawn', 0, 1); put(B, 'black', 'rook', 7, 0);
+                const own = n.moves;
+                expect(R.targets(B, 'white', 'haste').some(t => R.at(B, t.x, t.y).cid === 'hero')).toBe(false);
+                expect(R.cast(B, 'white', 'haste', { x: 0, y: 4 })).toBeTruthy();
+                expect(has(R.movesOf(B, n), 0, 2)).toBe(true);
+                expect(has(R.movesOf(B, n), 0, 1)).toBe(false);
+                expect(has(R.movesOf(B, n), 1, 2)).toBe(true);
+                let mine = 0;
+                for (let i = 0; i < 2 * turns + 2 && !B.result; i++) {
+                    if (B.state.turn === 'white') { if (R.hasteLeft(B, n)) mine++; const y = other.y === 7 ? 6 : 7; expect(R.move(B, { x: 7, y: other.y }, { x: 7, y })).toBeTruthy(); } else R.pass(B);
+                }
+                expect(mine).toBe(turns);
+                expect(n.moves).toEqual(own);
+            }
+        });
+        test('Myrmecology summons 1 Ant plus 1 for every 3 Power, which wait a turn and never land on their last row', () => {
+            for (const [pow, ants] of [[2, 1], [3, 2], [9, 4]]) for (let i = 0; i < 20; i++) {
+                const B = duel({ pow });
+                put(B, 'white', 'rook', 7, 7); put(B, 'black', 'rook', 0, 0);
+                expect(R.cast(B, 'white', 'ants').hits).toHaveLength(ants);
+                const got = R.mine(B, 'white').filter(p => p.icon === 'whiteAnt.png');
+                expect(got).toHaveLength(ants);
+                for (const a of got) { expect(a.y).toBeGreaterThan(0); expect(R.movesOf(B, a)).toEqual([]); }
+                expect(R.boardValue(B, 'white')).toBe(5);
+            }
+        });
+        test('Blink jumps along a queen\'s lines onto empty squares, 1 plus Power far, and ends that piece\'s turn', () => {
+            const B = duel({ pow: 1 });
+            const r = put(B, 'white', 'rook', 3, 6); put(B, 'white', 'pawn', 3, 5); put(B, 'black', 'pawn', 1, 4);
+            const to = R.targets(B, 'white', 'blink', { x: 3, y: 6 });
+            expect(has(to, 3, 4)).toBe(true);
+            expect(has(to, 3, 5) || has(to, 1, 4) || has(to, 3, 3) || has(to, 4, 4)).toBe(false);
+            expect(R.cast(B, 'white', 'blink', { x: 3, y: 6 }, { x: 3, y: 3 })).toBeNull();
+            expect(R.cast(B, 'white', 'blink', { x: 3, y: 6 }, { x: 3, y: 4 })).toBeTruthy();
+            expect([r.x, r.y]).toEqual([3, 4]);
+            expect(R.movesOf(B, r)).toEqual([]);
+            expect(JSONfn.parse(R.aiRequest(B, 'white', 0)).state.pieces.find(p => p.uid === r.uid).moves).toEqual([]);
+            step(B); step(B);
+            expect(R.movesOf(B, r).length).toBeGreaterThan(0);
+        });
+        test('Blink neither promotes a Pawn nor carries a Plague Doctor into the enemy half', () => {
+            const B = R.start(R.create(side([{ cid: 'pawn', n: 1 }], { human: true, hero: lord({ leader: 'doctor', pow: 18 }) }), side([{ cid: 'pawn', n: 1 }])));
+            clearBoard(B);
+            put(B, 'white', 'pawn', 0, 6); put(B, 'black', 'pawn', 7, 1);
+            const rows = p => R.targets(B, 'white', 'blink', p).map(t => t.y);
+            expect(Math.min(...rows({ x: 0, y: 6 }))).toBe(1);
+            const k = R.heroPieces(B, 'white')[0];
+            expect(Math.min(...rows({ x: k.x, y: k.y }))).toBe(4);
+        });
+        test('games saved with the old spells get the new ones', () => {
+            const G = game(), h = first(G), t = Object.values(G.towns)[0];
+            h.spells = ['bolt', 'ward', 'sight', 'blink', 'meteor'];
+            t.spells = [['frost', 'sight', 'ward'], ['blink', 'march'], ['portal', 'rally']];
+            C.renewSpells(G);
+            expect(h.spells).toEqual(['bolt', 'haste', 'blink', 'meteor']);
+            expect(t.spells).toEqual([['ants', 'blink', 'haste'], ['march', 'fleet'], ['portal', 'rally']]);
+            for (const o of Object.values(G.objects)) if (o.type === 'shrine') expect(D.SPELLS[o.spell]).toBeTruthy();
+        });
     });
     test('opening moves cannot capture and do not pass the turn', () => {
         const B = R.start(R.create(side([{ cid: 'knight', n: 2 }], { human: true, hero: lord({ skills: { tactics: 3 } }) }), side([{ cid: 'pawn', n: 5 }])));

@@ -19,7 +19,7 @@
 
     // ---- Saving ----
     function save() { try { localStorage.setItem(SAVE, JSON.stringify(G)); return true; } catch (e) { return false; } }
-    function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === C.SAVE_VERSION ? s : null; } catch (e) { return null; } }
+    function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return s && s.v === C.SAVE_VERSION ? C.renewSpells(s) : null; } catch (e) { return null; } }
     // A game from an older release that can no longer be opened
     function outdated() { try { const s = JSON.parse(localStorage.getItem(SAVE)); return !!s && s.v !== C.SAVE_VERSION; } catch (e) { return false; } }
     function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }

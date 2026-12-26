@@ -188,7 +188,7 @@
             skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
         h[born.fav] += D.STAT_STEP[born.fav];
-        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, ['bolt', 'ward', 'frost']));
+        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1)));
         h.army = [{ cid: f.tiers[0], n: rint(G, 6, 8) }, { cid: f.tiers[1], n: rint(G, 1, 2) }];
         h.mana = manaMax(h);
         return h;
@@ -981,11 +981,19 @@
         else if (alive.length <= 1) G.over = human ? 'won' : 'done';
     }
 
-    // ---- Map spells ----
+    // ---- Spells ----
+    // Games saved before the level 1 spells were redone still hold the old ones.
+    function renewSpells(G) {
+        const now = { ward: 'haste', frost: 'ants', sight: 'blink' };
+        const swap = list => [...new Set(list.map(s => now[s] || s))];
+        for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) h.spells = swap(h.spells);
+        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), t.spells[1].includes('blink') ? ['march', 'fleet'] : t.spells[1], t.spells[2]];
+        for (const o of Object.values(G.objects)) if (o.type === 'shrine') o.spell = now[o.spell] || o.spell;
+        return G;
+    }
     function castMapSpell(G, h, id) {
         const s = D.SPELLS[id], cost = spellCost(h, id);
         if (s.where !== 'map' || !h.spells.includes(id) || h.mana < cost) return { ok: false, text: 'Not enough mana.' };
-        if (id === 'sight') reveal(G, h.owner, h.x, h.y, 12);
         if (id === 'fleet') {
             if (h.fleetDay === G.day) return { ok: false, text: 'Only once a day.' };
             h.fleetDay = G.day; h.move += 500;
@@ -1459,7 +1467,7 @@
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
+        xpForLevel, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hasSpecial, stockShop, artifactPrice, buyArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,
