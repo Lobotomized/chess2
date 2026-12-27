@@ -903,19 +903,31 @@
         const dip = skillRank(G.heroes[ctx.att], 'diplomacy'), all = stacks(m.army);
         // Bugs cannot be talked to, nor can a group with a Bug in it
         const deaf = all.some(a => D.FACTIONS.bugs.tiers.includes(a.cid));
-        if (ratio >= 1.5 && dip && !deaf && all.some(a => mayLead(a.cid, G.heroes[ctx.att].leader)) && m.temper < 0.2 * dip + 0.05) return 'join';
+        if (ratio >= 1.5 && dip && !deaf && m.temper < 0.2 * dip + 0.05 && joinOffer(G, ctx).army.length) return 'join';
         return ratio >= 4 && m.temper < 0.75 ? 'flee' : 'fight';
     }
-    function joinArmy(G, ctx) {
+    // Creatures only join for gold: what hiring them in a town costs, without the
+    // rare resources, for those the hero has room for. The others wander off.
+    function joinOffer(G, ctx) {
         const h = G.heroes[ctx.att], m = G.objects[ctx.monster];
-        let all = true;
+        const army = h.army.map(a => a && { ...a }), offer = { army: [], gold: 0, all: true };
         for (const s of stacks(m.army)) {
-            const n = Math.min(s.n, roomFor(h, s.cid));
-            if (n < s.n) all = false;
-            if (n && !addToArmy(h.army, s.cid, n)) all = false;
+            const n = Math.min(s.n, roomFor({ ...h, army }, s.cid));
+            if (n < s.n) offer.all = false;
+            if (n < 1) continue;
+            if (!addToArmy(army, s.cid, n)) { offer.all = false; continue; }
+            offer.army.push({ cid: s.cid, n });
+            offer.gold += n * D.CREATURES[s.cid].cost.gold;
         }
-        removeObject(G, m);
-        return all;
+        return offer;
+    }
+    // False if the player cannot pay.
+    function joinArmy(G, ctx) {
+        const h = G.heroes[ctx.att], offer = joinOffer(G, ctx);
+        if (!pay(G.players[h.owner], { gold: offer.gold })) return false;
+        for (const s of offer.army) addToArmy(h.army, s.cid, s.n);
+        removeObject(G, G.objects[ctx.monster]);
+        return true;
     }
     function letFlee(G, ctx) { removeObject(G, G.objects[ctx.monster]); }
 
@@ -1168,7 +1180,8 @@
             case 'battle': {
                 const ctx = ev.ctx;
                 const mood = neutralMood(G, ctx);
-                if (mood === 'join') { joinArmy(G, ctx); return true; }
+                // worth it only while enough gold is left to run the towns
+                if (mood === 'join' && G.players[h.owner].res.gold >= 1.5 * joinOffer(G, ctx).gold && joinArmy(G, ctx)) return true;
                 if (mood === 'flee') { letFlee(G, ctx); return true; }
                 await aiFight(G, ctx, hooks);
                 return !!G.heroes[h.id];
@@ -1521,7 +1534,7 @@
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,
         flood, pathFrom, findPath, planPath, stepCost, stepHero, openChest,
         battleContext, initiatives, playsFirst, defenderArmy, defenderOwner, defenderName, defenderPower, attackerPower, autoResolve, finishBattle, surrenderCost,
-        neutralMood, joinArmy, letFlee, dismissHero, castMapSpell,
+        neutralMood, joinOffer, joinArmy, letFlee, dismissHero, castMapSpell,
         week, dayOfWeek, dateText, endTurn, checkEliminated, aiTurn, aiTown, newGame,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

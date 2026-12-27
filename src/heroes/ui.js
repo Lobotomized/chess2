@@ -530,8 +530,9 @@
             case 'battle': {
                 const mood = C.neutralMood(G, ev.ctx);
                 if (mood === 'join') {
-                    const m = G.objects[ev.ctx.monster];
-                    if (await ask('They want to join', `<p>The creatures would rather serve ${esc(h.name)} than fight.</p>${U.slotsHtml(m.army, { dark: true })}`, [['no', 'Fight them', 'alt'], ['yes', 'Take them in']]) !== 'no') { if (!C.joinArmy(G, ev.ctx)) toast(`${esc(h.name)} could not lead all of them.`); return true; }
+                    const offer = C.joinOffer(G, ev.ctx), rich = me.res.gold >= offer.gold;
+                    const text = `<p>These creatures will serve ${esc(h.name)} for ${U.costHtml({ gold: offer.gold }, me.res)}</p>${U.slotsHtml(offer.army, { dark: true })}${offer.all ? '' : `<p class="dim">${esc(h.name)} has no room for the others, who will leave.</p>`}${rich ? '' : '<p class="bad">You do not have enough gold, so they will fight.</p>'}`;
+                    if (await ask('They want to join', text, [['no', rich ? 'Fight them' : 'Fight', 'alt'], ...(rich ? [['yes', 'Pay them']] : [])]) === 'yes' && C.joinArmy(G, ev.ctx)) { sound('take'); return true; }
                 } else if (mood === 'flee' && await ask('They are running', `<p>${esc(C.defenderName(G, ev.ctx))} see your army and scatter. Let them go?</p>`, [['fight', 'Chase them', 'alt'], ['go', 'Let them go']]) !== 'fight') { C.letFlee(G, ev.ctx); return true; }
                 const r = await battle(ev.ctx, !ev.zone);
                 if (r && r.winner === 'att' && ev.ctx.town && G.heroes[h.id]) { // the winner marches into the town

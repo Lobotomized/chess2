@@ -255,6 +255,22 @@ describe('adventure rules', () => {
         expect(names).not.toContain('Capablanco');
         expect(names).not.toContain('Morel');
     });
+    test('creatures only join for their price in gold, and only as many as fit', () => {
+        const G = game(), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster'), ctx = C.battleContext(G, h, { monster: m });
+        const price = D.CREATURES.knight.cost.gold;
+        h.skills = { diplomacy: 3 }; h.worn = []; h.lead = 20; h.army = [{ cid: 'rook', n: 3 }]; // room for 5 points
+        m.army = [{ cid: 'knight', n: 3 }]; m.temper = 0;
+        expect(C.joinOffer(G, ctx)).toEqual({ army: [{ cid: 'knight', n: 2 }], gold: 2 * price, all: false });
+        const p = G.players[0], rare = p.res.crystal;
+        p.res.gold = 2 * price - 1;
+        expect(C.joinArmy(G, ctx)).toBe(false);
+        expect([p.res.gold, h.army.length, !!G.objects[m.id]]).toEqual([2 * price - 1, 1, true]);
+        p.res.gold = 2 * price;
+        expect(C.joinArmy(G, ctx)).toBe(true);
+        expect([p.res.gold, p.res.crystal]).toEqual([0, rare]);
+        expect(h.army).toEqual([{ cid: 'rook', n: 3 }, { cid: 'knight', n: 2 }]);
+        expect(G.objects[m.id]).toBeUndefined();
+    });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
         expect(got).toEqual([100, 120, 140, 160]);
