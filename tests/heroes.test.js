@@ -424,6 +424,20 @@ describe('adventure rules', () => {
             R.cast(B, B.attColor, 'brood', R.targets(B, B.attColor, 'brood')[0]);
             expect(B.state.pieces.length).toBe(before + 1);
         });
+        test('Myrmecology 2 brings 1 more Queen Bug per 4 Power, or per 3 for Pip', () => {
+            const queens = (name, pow) => {
+                const B = fight(lord({ name, pow, mana: 99 }), [{ cid: 'pawn', n: 4 }]), t = R.targets(B, B.attColor, 'brood')[20];
+                const { hits } = R.cast(B, B.attColor, 'brood', t), all = B.state.pieces.filter(p => /QueenBug/.test(p.icon) && p.color === B.attColor);
+                expect(all.some(p => p.x === t.x && p.y === t.y)).toBe(true);
+                expect(new Set(all.map(p => p.x + ',' + p.y)).size).toBe(all.length);
+                expect(hits.length).toBe(all.length);
+                expect(C.spellText(lord({ name, pow }), 'brood')).toContain(all.length === 1 ? 'a Queen Bug' : `${all.length} Queen Bugs`);
+                return all.length;
+            };
+            const powers = [1, 3, 4, 6, 8, 12];
+            expect(powers.map(p => queens('Nobody', p))).toEqual([1, 1, 2, 2, 3, 4]);
+            expect(powers.map(p => queens('Pip', p))).toEqual([1, 2, 2, 3, 3, 5]);
+        });
         test('some heroes lead one creature for less, and nobody else does', () => {
             for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 2, 3], ['Zzik', 'ant', 0.45, 18], ['Tamsin Threelegs', 'spider', 4, 2]]) {
                 const { army: own, leader } = Object.values(D.FACTIONS).flatMap(f => f.heroes).find(q => q.name === name);

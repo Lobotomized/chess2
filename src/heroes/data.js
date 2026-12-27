@@ -147,7 +147,7 @@
                 { name: 'Humm', leader: 'shrooms', fav: 'lead', props: { lead: 55, log: 3 }, skill: 'tradesman', army: { ant: 10, queenbug: 2 },
                     ability: { gold: 750, text: 'Earns 750 gold a day' } },
                 { name: 'Pip', leader: 'shrooms', fav: 'log', props: { pow: 1, know: 1, log: 12, init: 1 }, skill: 'scouting', army: { ant: 5, ladybug: 1 },
-                    ability: { spell: 'brood', text: 'Can cast Myrmecology 2 from the start' } },
+                    ability: { spell: 'brood', more: p => Math.floor(p / 3) - Math.floor(p / 4), text: 'Can cast Myrmecology 2 from the start, with 1 more Queen Bug for every 3 Power instead of 4' } },
             ],
         },
         promoters: {
@@ -247,7 +247,7 @@
         storm: { name: 'Magic Storm', level: 2, mana: 20, where: 'battle', target: 'area', text: (p, more) => `Destroys every enemy piece worth up to ${fmt(boltLimit(p) + (more || 0))} in a 2 by 2 area. Heroes are immune.` },
         freeze: { name: 'Freeze', level: 2, mana: 10, where: 'battle', target: 'enemy', text: p => `One enemy piece worth up to ${fmt(freezeLimit(p))} cannot move for ${turns(FREEZE_TURNS)}. Heroes are immune.` },
         flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Blink for any piece on the board but the enemy hero: up to ${squares(blinkRange(p))} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
-        brood: { name: 'Myrmecology 2', level: 2, mana: 15, where: 'battle', target: 'empty', text: () => 'Summons a Queen Bug on an empty square of your choice. She can lay Ants from your next turn on and fights until the battle ends. Ants she lays on the enemy half march back toward your side.' },
+        brood: { name: 'Myrmecology 2', level: 2, mana: 15, where: 'battle', target: 'empty', text: (p, more) => { const n = broodCount(p) + (more || 0); return `Summons ${n === 1 ? 'a Queen Bug on an empty square of your choice. She can lay Ants from your next turn on and fights' : `${n} Queen Bugs, the first on an empty square of your choice and the rest on random ones. They can lay Ants from your next turn on and fight`} until the battle ends. Ants laid on the enemy half march back toward your side.`; } },
         astrology: { name: 'Astrology', level: 2, mana: 30, where: 'battle', target: 'none', text: () => 'Takes the battle two of your turns back, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
         apocalypse: { name: 'Magicopalypse', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(boltLimit(p))} in a 4 by 4 area. Heroes are immune.` },
@@ -269,6 +269,7 @@
     const HASTE_FROM = 3; // points a piece must be worth to be hasted
     function hasteTurns(p) { return 2 + Math.floor(p / 5); }
     function antCount(p) { return 1 + Math.floor(p / 3); }
+    function broodCount(p) { return 1 + Math.floor(p / 4); }
     function wallTurns(p) { return 1 + Math.floor(p / 4); }
     function morphTurns(p) { return 1 + Math.floor(p / 5); }
     function turns(n) { return n === 1 ? '1 enemy turn' : `${n} enemy turns`; }
@@ -363,7 +364,7 @@
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns,
+        boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, broodCount, blinkRange, wallTurns, morphTurns,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

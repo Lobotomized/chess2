@@ -596,8 +596,10 @@
         } else if (id === 'clairvoyance') rewind(B, color, 1);
         else if (id === 'astrology') rewind(B, color, 2);
         else if (id === 'freeze') freeze(B, p);
-        else if (id === 'ants' || id === 'swarm') {
-            for (let n = D.antCount(pow) + C.spellBonus(h, id); n > 0 && antSquares(B, color).length; n--) {
+        else if (id === 'ants' || id === 'swarm' || id === 'brood') {
+            let n = (id === 'brood' ? D.broodCount : D.antCount)(pow) + C.spellBonus(h, id);
+            if (id === 'brood') { summon(B, color, 'queenbugFactory', target); n--; } // the others land anywhere
+            for (; n > 0 && antSquares(B, color).length; n--) {
                 const spot = randomOf(antSquares(B, color), rnd);
                 summon(B, color, id === 'ants' ? 'antFactory' : 'queenbugFactory', spot);
                 hits.push({ x: spot.x, y: spot.y });
@@ -610,8 +612,7 @@
             B.resting[back.uid] = B.ply;
             catchUp(B, color, back);
             hits = [{ x: spot.x, y: spot.y }];
-        } else if (id === 'brood') summon(B, color, 'queenbugFactory', target);
-        else if (id === 'blink' || id === 'flash') {
+        } else if (id === 'blink' || id === 'flash') {
             if (!second || !targets(B, color, id, target).some(t => t.x === second.x && t.y === second.y)) return null;
             p.x = second.x; p.y = second.y; hits.push(second);
             // no attack on the same turn: the caster's piece rests, an enemy's is safe
