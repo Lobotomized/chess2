@@ -245,7 +245,7 @@
         winter: { name: 'Winter in a Bottle', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Every enemy piece worth up to ${fmt(freezeLimit(p))} in a 3 by 3 area cannot move for ${turns(FREEZE_TURNS)}. Heroes are immune.` },
         incinerate: { name: 'Incinerate', level: 3, mana: 30, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(burnLimit(p))}. Heroes are immune.` },
         revive: { name: 'Revive', level: 3, mana: 40, where: 'battle', target: 'none', text: () => 'Your strongest fallen piece returns on a random empty square. It can move from your next turn on.' },
-        swords: { name: 'Storm of Swords', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(swordLimit(p))} in a 2 by 2 area. Heroes are immune.` },
+        swords: { name: 'Storm of Swords', level: 3, mana: 15, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(swordLimit(p))} in a 2 by 2 area. Heroes are immune.` },
         portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
     };
     function boltLimit(p) { return (10 + p) / 10; }
