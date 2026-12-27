@@ -724,8 +724,12 @@
     async function spellBook(h) {
         const pow = C.stat(h, 'pow');
         const v = await dialog(`<h2>${esc(h.name)}'s spells</h2><p class="dim">${h.mana} of ${C.manaMax(h)} mana, Power ${pow}. Battle spells are cast from the battle screen.</p>
-            ${h.spells.map(id => { const s = D.SPELLS[id], lock = C.wisdomFor(h, id), ok = !lock && s.where === 'map' && h.mana >= C.spellCost(h, id); return `<button class="pick" ${s.where === 'map' ? `data-close="${id}"` : ''} ${ok || (s.where === 'battle' && !lock) ? '' : 'disabled'} ${s.where === 'battle' ? 'style="cursor:default"' : ''}>${U.spellImg(id)}<span><b>${s.name}</b><span>${s.text(pow)} ${C.spellCost(h, id)} mana.${lock ? ` <span class="bad">${lock}.</span>` : s.where === 'map' ? ' <span class="good">Click to cast now.</span>' : ''}</span></span></button>`; }).join('') || '<p>No spells yet. Spell towers and shrines teach them.</p>'}
-            <div class="row end"><button class="btn" data-close="">Close</button></div>`).done;
+            ${h.spells.map(id => {
+                const map = D.SPELLS[id].where === 'map', lock = C.wisdomFor(h, id), cost = C.spellCost(h, id), poor = map && h.mana < cost;
+                const facts = `<i class="num">${cost} mana</i>${lock ? ` <span class="bad">${lock}</span>` : poor ? ' <span class="bad">Not enough mana</span>' : map ? ' <span class="good">Cast now</span>' : ''}`;
+                return U.spellCard(id, pow, facts, map ? `data-close="${id}" ${lock || poor ? 'disabled' : ''}` : undefined);
+            }).join('') || '<p>No spells yet. Spell towers and shrines teach them.</p>'}
+            <div class="row end"><button class="btn" data-close="">Close</button></div>`, { cls: 'book' }).done;
         if (!v) return;
         const r = C.castMapSpell(G, h, v);
         toast(esc(r.text));
@@ -856,7 +860,7 @@
     }
     function guild(t) {
         const lvl = C.mageLevel(t);
-        return ask('Spell Tower', `<p class="dim">Visiting heroes learn these spells and start the next day with full mana.</p>${t.spells.slice(0, lvl).map((l, i) => l.map(id => `<div class="pick" style="cursor:default">${U.spellImg(id)}<span><b>${D.SPELLS[id].name}</b><span>Level ${i + 1}, ${D.SPELLS[id].mana} mana. ${D.SPELLS[id].text(visitorPower(t))}</span></span></div>`).join('')).join('')}`, [['ok', 'Back']]);
+        return ask('Spell Tower', `<p class="dim">Visiting heroes learn these spells and start the next day with full mana.</p>${t.spells.slice(0, lvl).map((l, i) => l.map(id => U.spellCard(id, visitorPower(t), `<span>Level ${i + 1}</span><i class="num">${D.SPELLS[id].mana} mana</i>`)).join('')).join('')}`, [['ok', 'Back']], { cls: 'book' });
     }
     const visitorPower = t => { const h = C.heroAt(G, t.x, t.y); return h ? C.stat(h, 'pow') : 1; };
 

@@ -93,6 +93,15 @@ button.chip { cursor: pointer; } button.chip:hover { border-color: var(--gold); 
 .pick .glyph { display: grid; place-items: center; font-size: 25px; color: var(--gold); }
 .pick b { display: block; font-family: var(--head); font-weight: 400; font-size: 17px; }
 .pick span { font-size: 13.5px; color: var(--dim); }
+/* A spell to read or cast. One that cannot be cast fades its picture only, never its text. */
+.spellcard { align-items: start; } .spellcard b { color: var(--gold); }
+.pick.spellcard .facts { display: block; font-size: 14px; color: var(--dim); } .spellcard .facts i { font-style: normal; color: #9ccbf5; } .spellcard .facts > * { font-size: inherit; margin-right: 8px; }
+.pick.spellcard .facts .bad { color: var(--bad); } .pick.spellcard .facts .good { color: var(--good); }
+.pick.spellcard .what { display: block; font-size: 15px; color: var(--text); }
+div.spellcard { cursor: default; } div.spellcard:hover { border-color: var(--gold-2); background: var(--wine-3); }
+.spellcard:disabled { opacity: 1; } .spellcard:disabled img { opacity: .45; filter: grayscale(.6); }
+.dlg.book > * { flex: none; }
+.dlg.book > .row.end { position: sticky; bottom: -18px; margin: 0 -20px -18px; padding: 10px 20px; background: var(--wine); border-top: 2px solid var(--gold-2); }
 .versus { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .versus h3 { margin-bottom: 6px; }
 .tagline { background: var(--wine-3); border-radius: 8px; padding: 7px 12px; }
@@ -175,10 +184,27 @@ button.mini { cursor: pointer; } button.mini.on { outline: 3px solid var(--pink)
 .push { margin-top: auto; }
 
 @media (max-width: 900px) {
-    #battle { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 8px; padding: 8px; overflow-y: auto; }
-    #boardWrap { order: 2; min-height: min(94vw, 52vh); } #foeSide { order: 1; } #mySide { order: 3; }
+    /* The board's row has a height of its own, so the panels below never slide under it. */
+    #battle { grid-template: auto max(296px, min(100vw - 16px, 100vh - 322px)) auto / minmax(0, 1fr); grid-template: auto max(296px, min(100vw - 16px, 100dvh - 322px)) auto / minmax(0, 1fr); align-content: start; gap: 8px; padding: 8px; overflow-y: auto; }
+    #boardWrap { order: 2; } #foeSide { order: 1; } #mySide { order: 3; }
     #foeSide #blog, #foeSide .fallen { display: none; }
-    .bside { overflow: visible; padding: 8px; gap: 7px; }
+    .bside { overflow: visible; padding: 6px 8px; gap: 7px; }
+    .who { grid-template-columns: 34px 1fr; } .who .face { width: 34px; height: 38px; padding: 2px; } .who .brk { font-size: 0; } .who .brk::before { content: ', '; font-size: 14px; } .who br { display: none; }
+    .who .dim { font-size: 14px; }
+    #bhint { height: 64px; overflow-y: auto; font-size: 13px; line-height: 1.3; } #mySide .btn.big { font-size: 18px; padding: 7px; }
+    #mySide .fallen { order: 1; }
+}
+/* A phone on its side: board in the middle, a narrow panel on each side. */
+@media (max-height: 500px) and (orientation: landscape) {
+    #battle { grid-template: minmax(296px, 1fr) / minmax(0, 1fr) min(100vh - 12px, 46vw) minmax(0, 1fr); align-content: stretch; gap: 6px; padding: 6px; }
+    #boardWrap, #foeSide, #mySide { order: 0; }
+    .bside { overflow-y: auto; }
+    #bhint { height: auto; min-height: 42px; }
+}
+/* Small screens get the spell book instead of the list. */
+.bookbtn { display: none; }
+@media (max-width: 900px), (max-height: 500px) {
+    .bookbtn { display: block; min-height: 44px; } #mySide .spells, #mySide .resist, .again { display: none; }
 }
 @media (max-width: 720px) {
     .herotiles { grid-template-columns: repeat(4, 1fr); }
@@ -189,7 +215,7 @@ button.mini { cursor: pointer; } button.mini.on { outline: 3px solid var(--pink)
     #acts { grid-column: 1 / 3; grid-template-columns: repeat(5, minmax(0, 1fr)); } #acts .end { grid-column: auto; font-size: 14px; padding: 7px 4px; }
     #res { border-right: 3px solid var(--gold-2); gap: 0 9px; padding: 2px 6px; font-size: 12.5px; } .res img { width: 18px; height: 18px; } #date { margin: 0; }
     .factions { grid-template-columns: 1fr 1fr; } .opts { grid-template-columns: 1fr; } .versus { grid-template-columns: 1fr; gap: 8px; }
-    .dlg { padding: 12px; } .recruit { grid-template-columns: 54px minmax(0, 1fr); } .recruit .buy { grid-column: 1 / 3; }
+    .dlg { padding: 12px; } .dlg.book > .row.end { bottom: -12px; margin: 0 -12px -12px; padding: 9px 12px; } .recruit { grid-template-columns: 54px minmax(0, 1fr); } .recruit .buy { grid-column: 1 / 3; }
     .townacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; } .townacts .btn { padding: 8px 4px; }
     .army { gap: 3px; } .slot { padding: 2px 1px 13px; } .armyline { grid-template-columns: 46px minmax(0, 1fr); gap: 6px; } .armyline .face { width: 46px; height: 56px; }
 }

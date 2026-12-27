@@ -25,6 +25,13 @@
     const artImg = id => spriteImg('art-' + id, A.artifact(id), D.ARTIFACTS[id].name);
     const spellImg = id => spriteImg('spell-' + id, A.spell(id), '');
 
+    // One spell as a card: picture, name, a line of facts and what it does at this Power.
+    // attrs makes it a button; without it the card is only there to be read.
+    function spellCard(id, pow, facts, attrs) {
+        const s = D.SPELLS[id], tag = attrs === undefined ? 'div' : 'button';
+        return `<${tag} class="pick spellcard" ${attrs || ''}>${spellImg(id)}<span><b>${s.name}</b><span class="facts">${facts}</span><span class="what">${s.text(pow)}</span></span></${tag}>`;
+    }
+
     function costHtml(cost, purse) {
         return `<span class="cost">${Object.keys(cost).map(k => `<span class="res ${purse && purse[k] < cost[k] ? 'short' : ''}">${resImg(k)}<span class="num">${cost[k]}</span></span>`).join('') || 'Free'}</span>`;
     }
@@ -128,5 +135,5 @@
     }
     function toggleMute() { muted = !muted; try { localStorage.setItem('chesslords-muted', muted ? '1' : '0'); } catch (e) { /* storage blocked */ } return muted; }
 
-    root.HeroesCommon = { $, esc, wait, spriteImg, pieceImg, creatureImg, leaderImg, heroImg, points, resImg, artImg, spellImg, costHtml, slotsHtml, dialog, dialogOpen, ask, toast, creatureCard, sound, toggleMute, isMuted: () => muted };
+    root.HeroesCommon = { $, esc, wait, spriteImg, pieceImg, creatureImg, leaderImg, heroImg, points, resImg, artImg, spellImg, spellCard, costHtml, slotsHtml, dialog, dialogOpen, ask, toast, creatureCard, sound, toggleMute, isMuted: () => muted };
 })(self);

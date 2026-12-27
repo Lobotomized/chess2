@@ -34,6 +34,8 @@
 
         return new Promise(resolve => {
             // ---- Panels ----
+            const myTurn = () => B.state.turn === ME && B.phase === 'fight' && !busy;
+            const mySpells = () => { const h = meSide.hero; return h ? h.spells.filter(id => D.SPELLS[id].where === 'battle').sort((a, b) => !!C.wisdomFor(h, a) - !!C.wisdomFor(h, b)) : []; };
             const face = (s, color) => {
                 if (s.hero) return U.heroImg(s.hero, color);
                 if (s.led) return U.leaderImg(s.leader, color, 'Captain');
@@ -42,20 +44,22 @@
             const tally = list => Object.entries(list.reduce((o, c) => { o[c] = (o[c] || 0) + 1; return o; }, {}));
             function who(s, color) {
                 const h = s.hero;
-                const line = h ? `Level ${h.level}<br>Power ${C.stat(h, 'pow')}, Mana ${h.mana}` : s.led ? 'A captain leads them.' : 'No hero. They run when two thirds are lost.';
+                const line = h ? `Level ${h.level}<span class="brk"><br></span>Power ${C.stat(h, 'pow')}, Mana ${h.mana}` : s.led ? 'A captain leads them.' : 'No hero. They run when two thirds are lost.';
                 return `<div class="who"><div class="face">${face(s, color)}</div><div><h3>${esc(s.name)}</h3><span class="dim num">${line}</span></div></div>`;
             }
             const fallen = (s, color) => (s.fallen.length ? `<div class="fallen"><span class="dim">Fallen</span><div class="minis">${tally(s.fallen).map(([c, n]) => `<span class="mini gone ${color === 'black' ? 'dark' : ''}">${U.creatureImg(c, color)}${n > 1 ? `<em>${n}</em>` : ''}</span>`).join('')}</div></div>` : '');
             function panels() {
-                const deploying = B.phase === 'deploy', h = meSide.hero, mine = B.state.turn === ME && B.phase === 'fight' && !busy;
-                const spells = h ? h.spells.filter(id => D.SPELLS[id].where === 'battle').sort((a, b) => !!C.wisdomFor(h, a) - !!C.wisdomFor(h, b)) : [];
+                const deploying = B.phase === 'deploy', h = meSide.hero, mine = myTurn();
+                const spells = mySpells();
                 const res = tally(meSide.waiting);
                 $('#mySide').classList.toggle('turn', mine || deploying);
                 $('#foeSide').classList.toggle('turn', B.state.turn === FOE && B.phase === 'fight');
                 $('#mySide').innerHTML = who(meSide, 'white') + `<div id="bhint">${hint()}</div>` +
                     (deploying ? `<button class="btn big" data-b="start">Start battle</button>` : '') +
-                    (!deploying && spells.length && C.resistOf(B.sides[FOE].hero) ? `<p class="dim">Magic Resistance: your spells cost ${C.resistOf(B.sides[FOE].hero)}% more.</p>` : '') +
+                    (!deploying && spells.length && C.resistOf(B.sides[FOE].hero) ? `<p class="dim resist">Magic Resistance: your spells cost ${C.resistOf(B.sides[FOE].hero)}% more.</p>` : '') +
                     (!deploying && spells.length ? `<div class="spells ${spells.length > 5 ? 'many' : ''}">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(D.SPELLS[id].text(C.stat(h, 'pow')) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}</span><i class="num">${C.wisdomFor(h, id) ? '🔒' : R.costOf(B, ME, id)}</i></button>`; }).join('')}</div>` : '') +
+                    // phones have no room for the list, so there the spells open as a book
+                    (!deploying && spells.length ? `<button class="btn bookbtn ${spell ? 'alt' : ''}" data-b="${spell ? 'cancel' : 'book'}" ${mine ? '' : 'disabled'}>${spell ? 'Cancel spell' : 'Spells'}</button>` : '') +
                     (res.length ? `<div><span class="dim">No room on the board, so they sit this battle out${deploying ? '. Click one, then a piece, to swap them' : ''}</span><div class="minis">${res.map(([c, n]) => `<button class="mini ${spare === c ? 'on' : ''}" data-spare="${c}" data-n="${n}" ${deploying ? '' : 'disabled'}>${U.creatureImg(c)}<em>${n}</em></button>`).join('')}</div></div>` : '') +
                     fallen(meSide, 'white') +
                     `<div class="row push"><button class="btn small alt" data-b="quick">Quick finish</button>` +
@@ -79,7 +83,7 @@
                 const stone = hover && R.stoneAt(B, hover.x, hover.y);
                 if (stone) return `<b>Stone Wall</b>: nothing can enter for ${stone.turns} more ${stone.turns === 1 ? 'turn' : 'turns'}. Pieces that jump can pass over it.`;
                 if (B.phase === 'deploy') return spare ? 'Click the piece that should stay out instead.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in the front rows.';
-                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick one of the marked squares.' : D.SPELLS[spell].target === 'area' ? 'pick where it strikes, or click the spell again to cancel.' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square, or click the spell again to cancel.' : 'pick a target, or click the spell again to cancel.'}`;
+                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick one of the marked squares.' : D.SPELLS[spell].target === 'area' ? 'pick where it strikes' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square' : 'pick a target'}${blinkFrom ? '' : '<span class="again">, or click the spell again to cancel</span>.'}`;
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
                 return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
@@ -286,17 +290,28 @@
                 refresh();
                 if (B.result) over(); else if (r) run();
             }
+            async function spellBook() {
+                const h = meSide.hero, pow = C.stat(h, 'pow'), resist = C.resistOf(foeSide.hero);
+                const id = await U.dialog(`<h2>Spells</h2><p class="dim">${h.mana} mana, Power ${pow}. One spell per turn.${resist ? ` Magic Resistance: your spells cost ${resist}% more.` : ''}</p>
+                    ${mySpells().map(s => { const no = R.canCast(B, ME, s); return U.spellCard(s, pow, `<i class="num">${R.costOf(B, ME, s)} mana</i>${no ? ` <span class="bad">${esc(no)}</span>` : ''}`, `data-close="${s}" ${no ? 'disabled' : ''}`); }).join('')}
+                    <div class="row end"><button class="btn" data-close="">Close</button></div>`, { cls: 'book' }).done;
+                if (id && !closed && myTurn()) pickSpell(id);
+            }
+            function pickSpell(id) {
+                clear();
+                spell = id; hover = null;
+                if (D.SPELLS[id].target === 'none') castNow(); else refresh();
+            }
             box.onclick = async e => {
                 const b = e.target.closest('button');
                 if (!b || b.disabled || B.result) return;
                 if (b.dataset.spare) { const r = b.dataset.spare, on = spare === r; clear(); if (!on && B.phase === 'deploy') spare = r; refresh(); return; }
                 if (b.dataset.spell) {
-                    const s = b.dataset.spell, on = spell === s;
-                    clear();
-                    if (!on) { spell = s; if (D.SPELLS[s].target === 'none') { castNow(); return; } }
-                    refresh();
+                    if (spell === b.dataset.spell) { clear(); refresh(); } else pickSpell(b.dataset.spell);
                     return;
                 }
+                if (b.dataset.b === 'book') { spellBook(); return; }
+                if (b.dataset.b === 'cancel') { clear(); refresh(); return; }
                 if (b.dataset.b === 'start') { clear(); R.start(B); sound('day'); run(); return; }
                 const act = b.dataset.b;
                 if (busy && act) { U.toast('Wait for the enemy to move.'); return; }
