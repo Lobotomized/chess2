@@ -425,6 +425,7 @@
         if (h.mana < C.spellCost(h, id)) return 'Not enough mana';
         if (id === 'rally' && !rallyPick(B, color)) return 'Nobody to bring back';
         if (id === 'march' && s.march) return 'Already marching';
+        if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
         if (id === 'ants' && !antSquares(B, color).length) return 'No empty squares';
         return null;
     }
@@ -457,7 +458,7 @@
         const h = B.sides[color].hero, pow = C.stat(h, 'pow');
         const spots = ps => ps.map(p => ({ x: p.x, y: p.y }));
         if (id === 'bolt') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= D.boltLimit(pow)));
-        if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p)));
+        if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
         if (id === 'meteor') return B.state.board.map(s => ({ x: s.x, y: s.y }));
         if (id === 'blink') {
             const range = D.blinkRange(pow), p = first && at(B, first.x, first.y);
@@ -516,7 +517,22 @@
         return { text, hits };
     }
     // Simple spell sense for computer heroes: get a hero out of danger, bring back
-    // the fallen, shoot or summon, and speed up a piece that is about to promote.
+    // the fallen, speed up a piece that can then threaten a hero, shoot or summon.
+    function hasteThreat(B, p) {
+        const foes = heroPieces(B, other(p.color)), from = { x: p.x, y: p.y };
+        const attacks = () => reach(B, p).some(s => foes.some(k => k.x === s.x && k.y === s.y));
+        const old = reach(B, p), guarded = mine(B, other(p.color)).flatMap(q => reach(B, q));
+        const has = (list, x, y) => list.some(s => s.x === x && s.y === y);
+        let found = attacks();
+        if (found) return false;
+        for (const [dx, dy] of LINES) for (let x = from.x + dx, y = from.y + dy; !found && square(B, x, y) && !at(B, x, y); x += dx, y += dy) {
+            if (has(old, x, y) || has(guarded, x, y)) continue;
+            p.x = x; p.y = y;
+            found = attacks();
+            p.x = from.x; p.y = from.y;
+        }
+        return found;
+    }
     function aiCast(B, color) {
         const s = B.sides[color], h = s.hero;
         if (!h) return null;
@@ -534,10 +550,7 @@
         }
         if (has('rally')) return cast(B, color, 'rally');
         if (has('haste')) {
-            const goal = lastRow(color), t = mine(B, color).find(p => /(Pawn|Cyborg)\.png$/.test(p.icon) && !hasteLeft(B, p) && LINES.some(([dx, dy]) => {
-                for (let x = p.x + dx, y = p.y + dy; square(B, x, y) && !at(B, x, y); x += dx, y += dy) if (y === goal) return true;
-                return false;
-            }));
+            const t = targets(B, color, 'haste').find(q => !hasteLeft(B, at(B, q.x, q.y)) && hasteThreat(B, at(B, q.x, q.y)));
             if (t) return cast(B, color, 'haste', { x: t.x, y: t.y });
         }
         const shot = has('bolt') && targets(B, color, 'bolt').sort((a, b) => worth(b) - worth(a))[0];

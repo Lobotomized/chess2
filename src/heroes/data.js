@@ -224,7 +224,7 @@
 
     const SPELLS = {
         bolt: { name: 'Magic Bolt', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(boltLimit(p))}. Heroes are immune.` },
-        haste: { name: 'Haste', level: 1, mana: 10, where: 'battle', target: 'ally', text: p => `For ${hasteTurns(p)} of your turns, this one included, one of your pieces can also move like a queen, without capturing. Not for heroes.` },
+        haste: { name: 'Haste', level: 1, mana: 10, where: 'battle', target: 'ally', text: p => `For ${hasteTurns(p)} of your turns, this one included, one of your pieces worth ${HASTE_FROM} points or more can also move like a queen, without capturing. Not for heroes.` },
         ants: { name: 'Myrmecology', level: 1, mana: 10, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Ant on a random empty square. It' : `${antCount(p)} Ants on random empty squares. They`} can move from your next turn on and will fight until the battle ends.` },
         blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'ally-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
         march: { name: 'Double March', level: 2, mana: 12, where: 'battle', target: 'none', text: () => 'After your next move you move once more. The extra move cannot capture.' },
@@ -234,6 +234,7 @@
         portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
     };
     function boltLimit(p) { return (10 + p) / 10; }
+    const HASTE_FROM = 3; // points a piece must be worth to be hasted
     function hasteTurns(p) { return 2 + Math.floor(p / 5); }
     function antCount(p) { return 1 + Math.floor(p / 3); }
     function blinkRange(p) { return 1 + p; }
@@ -320,7 +321,7 @@
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, hasteTurns, antCount, blinkRange, meteorLimit,
+        boltLimit, HASTE_FROM, hasteTurns, antCount, blinkRange, meteorLimit,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

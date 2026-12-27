@@ -585,14 +585,13 @@ describe('battle board', () => {
         test('Haste adds queen moves without captures for 2 turns, plus 1 for every 5 Power', () => {
             for (const [pow, turns] of [[4, 2], [5, 3], [10, 4]]) {
                 const B = duel({ pow });
-                const n = put(B, 'white', 'knight', 0, 4), other = put(B, 'white', 'rook', 7, 7);
+                const n = put(B, 'white', 'horse', 0, 4), other = put(B, 'white', 'rook', 7, 7);
                 put(B, 'black', 'pawn', 0, 1); put(B, 'black', 'rook', 7, 0);
                 const own = n.moves;
                 expect(R.targets(B, 'white', 'haste').some(t => R.at(B, t.x, t.y).cid === 'hero')).toBe(false);
                 expect(R.cast(B, 'white', 'haste', { x: 0, y: 4 })).toBeTruthy();
-                expect(has(R.movesOf(B, n), 0, 2)).toBe(true);
-                expect(has(R.movesOf(B, n), 0, 1)).toBe(false);
-                expect(has(R.movesOf(B, n), 1, 2)).toBe(true);
+                expect(has(R.movesOf(B, n), 4, 4)).toBe(true);
+                expect(own.some(m => m.haste)).toBe(false);
                 let mine = 0;
                 for (let i = 0; i < 2 * turns + 2 && !B.result; i++) {
                     if (B.state.turn === 'white') { if (R.hasteLeft(B, n)) mine++; const y = other.y === 7 ? 6 : 7; expect(R.move(B, { x: 7, y: other.y }, { x: 7, y })).toBeTruthy(); } else R.pass(B);
@@ -600,6 +599,16 @@ describe('battle board', () => {
                 expect(mine).toBe(turns);
                 expect(n.moves).toEqual(own);
             }
+        });
+        test('only a piece worth 3 points or more can be hasted, and it cannot capture with those moves', () => {
+            const B = duel({ pow: 4 });
+            put(B, 'white', 'pawn', 0, 6); put(B, 'white', 'knight', 1, 7); put(B, 'black', 'pawn', 5, 1);
+            const b = put(B, 'white', 'bishop', 5, 6);
+            expect(R.targets(B, 'white', 'haste')).toEqual([{ x: 5, y: 6 }]);
+            expect(R.cast(B, 'white', 'haste', { x: 0, y: 6 })).toBeNull();
+            expect(R.cast(B, 'white', 'haste', { x: 5, y: 6 })).toBeTruthy();
+            expect(has(R.movesOf(B, b), 5, 2)).toBe(true);
+            expect(has(R.movesOf(B, b), 5, 1)).toBe(false);
         });
         test('Myrmecology summons 1 Ant plus 1 for every 3 Power, which wait a turn and never land on their last row', () => {
             for (const [pow, ants] of [[2, 1], [3, 2], [9, 4]]) for (let i = 0; i < 20; i++) {
