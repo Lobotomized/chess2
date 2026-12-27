@@ -1268,7 +1268,7 @@
         for (let i = 0; i < count; i++) {
             const faction = i === 0 && opts.faction ? opts.faction : others.pop() || pick(G, keys);
             const human = i === 0 && !opts.allAi;
-            const s = human ? diff.human : diff.ai;
+            const s = human ? { ...diff.human, ...(D.ECONOMY[opts.economy] && { gold: D.ECONOMY[opts.economy].gold }) } : diff.ai;
             G.players.push({
                 id: i, name: human ? 'You' : D.PLAYER_COLORS[i].name, color: i, faction, human, alive: true, townless: 0,
                 res: { wood: s.wood, ore: s.ore, mercury: s.rare, sulfur: s.rare, crystal: s.rare, gems: s.rare, gold: s.gold },

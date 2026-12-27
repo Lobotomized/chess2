@@ -258,7 +258,7 @@
     function fmt(n) { return String(Math.round(n * 10) / 10); }
 
     // Artifacts that raise properties, sight or income are worth 1, 3, 7, 12 or
-    // 18 steps, by tier. Every kind has one in each tier. A step is what STAT_STEP says, 3 sight or 200 gold a day.
+    // 18 steps, by tier. Every kind has one in each tier. A step is what STAT_STEP says, 1 sight or 200 gold a day.
     // slot: weapon, shield, helm, armor, boots, neck, ring, misc
     const ARTIFACTS = {
         splinter: { name: 'Splinter Sword', slot: 'weapon', tier: 1, lead: 4 },
@@ -274,7 +274,7 @@
         ebony: { name: 'Ebony Plate', slot: 'armor', tier: 3, lead: 24, know: 1 },
         slippers: { name: 'Quick Slippers', slot: 'boots', tier: 1, log: 1 },
         striders: { name: 'L-shaped Boots', slot: 'boots', tier: 2, log: 3 },
-        spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 3 },
+        spyglass: { name: 'Bent Spyglass', slot: 'misc', tier: 1, sight: 1 },
         pouch: { name: 'Coin Pouch', slot: 'misc', tier: 1, gold: 200 },
         purse: { name: 'Bottomless Purse', slot: 'misc', tier: 2, gold: 600 },
         goldboard: { name: 'Golden Chessboard', slot: 'misc', tier: 3, gold: 1400 },
@@ -296,10 +296,10 @@
         spurs: { name: 'Knight\'s Spurs', slot: 'boots', tier: 3, log: 7 },
         roadshield: { name: 'Shield of the Long Road', slot: 'shield', tier: 4, log: 12 },
         farboots: { name: 'Boots of the Whole Rank', slot: 'boots', tier: 5, log: 18 },
-        lantern: { name: 'Watchman\'s Lantern', slot: 'misc', tier: 2, sight: 9 },
-        falconhelm: { name: 'Falcon Helm', slot: 'helm', tier: 3, sight: 21 },
-        queeneye: { name: 'The Queen\'s Eye', slot: 'neck', tier: 4, sight: 36 },
-        boardring: { name: 'Ring of the Whole Board', slot: 'ring', tier: 5, sight: 54 },
+        lantern: { name: 'Watchman\'s Lantern', slot: 'misc', tier: 2, sight: 3 },
+        falconhelm: { name: 'Falcon Helm', slot: 'helm', tier: 3, sight: 7 },
+        queeneye: { name: 'The Queen\'s Eye', slot: 'neck', tier: 4, sight: 12 },
+        boardring: { name: 'Ring of the Whole Board', slot: 'ring', tier: 5, sight: 18 },
         ransom: { name: 'King\'s Ransom', slot: 'misc', tier: 4, gold: 2400 },
         treasury: { name: 'Endless Treasury', slot: 'misc', tier: 5, gold: 3600 },
         whistle: { name: 'Starting Whistle', slot: 'neck', tier: 1, init: 1 },
@@ -333,6 +333,14 @@
         { id: 'orange', name: 'Orange', hex: '#ee8f2d' },
     ];
 
+    // The gold a human player starts with. Without a choice it follows the difficulty.
+    const ECONOMY = {
+        veryeasy: { name: 'Very easy', gold: 20000 },
+        easy: { name: 'Easy', gold: 15000 },
+        normal: { name: 'Normal', gold: 10000 },
+        hard: { name: 'Hard', gold: 7500 },
+        veryhard: { name: 'Very hard', gold: 5000 },
+    };
     const DIFFICULTY = {
         easy: { name: 'Easy', human: { gold: 15000, wood: 20, ore: 20, rare: 8 }, ai: { gold: 7500, wood: 10, ore: 10, rare: 3 }, aiIncome: 0.8, guards: 0.8, chess: 202 },
         normal: { name: 'Normal', human: { gold: 10000, wood: 15, ore: 15, rare: 5 }, ai: { gold: 10000, wood: 15, ore: 15, rare: 5 }, aiIncome: 1, guards: 1, chess: 203 },
@@ -341,7 +349,7 @@
 
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
-        ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
+        ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, ECONOMY, DIFFICULTY, artifactText,
         boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

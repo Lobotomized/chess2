@@ -114,7 +114,7 @@ describe('adventure rules', () => {
         }
     });
     test('artifacts are worth 1, 3, 7, 12 or 18 steps of a property by tier, and every kind has all five', () => {
-        const step = { ...D.STAT_STEP, sight: 3, gold: 200 }, other = ['bandage', 'hourglass'];
+        const step = { ...D.STAT_STEP, sight: 1, gold: 200 }, other = ['bandage', 'hourglass'];
         for (const [id, a] of Object.entries(D.ARTIFACTS)) {
             if (other.includes(id)) continue;
             const { name, slot, tier, ...gives } = a;
@@ -284,6 +284,19 @@ describe('adventure rules', () => {
         const seen = new Set();
         for (let seed = 1; seed <= 40; seed++) seen.add(first(C.newGame({ seed, faction: 'bugs', hero: seed % 2 ? 'random' : 'Aldous' })).name);
         expect([...seen].sort()).toEqual(D.FACTIONS.bugs.heroes.map(q => q.name).sort());
+    });
+    test('Economy sets the starting gold of the human player only', () => {
+        const gold = o => C.newGame({ seed: 3, faction: 'classic', opponents: 2, ...o }).players.map(p => p.res.gold);
+        const wood = o => C.newGame({ seed: 3, faction: 'classic', opponents: 2, ...o }).players[0].res.wood;
+        for (const difficulty of ['easy', 'normal', 'hard']) {
+            const plain = gold({ difficulty });
+            expect(plain[0]).toBe(D.DIFFICULTY[difficulty].human.gold);
+            expect(Object.values(D.ECONOMY).map(e => e.gold)).toContain(plain[0]); // so the menu can show it
+            for (const economy of Object.keys(D.ECONOMY)) {
+                expect(gold({ difficulty, economy })).toEqual([D.ECONOMY[economy].gold, plain[1], plain[2]]);
+                expect(wood({ difficulty, economy })).toBe(wood({ difficulty }));
+            }
+        }
     });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
