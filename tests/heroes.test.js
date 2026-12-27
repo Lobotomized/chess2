@@ -398,16 +398,31 @@ describe('adventure rules', () => {
             }
             expect(R.canCast(B, B.attColor, 'fireball')).toBe(null);
         });
-        test('Kessith knows Myrmecology, which works as for anyone else', () => {
+        test('Kessith knows Myrmecology, and Power counts 25% more for it', () => {
             for (let seed = 1; seed <= 8; seed++) {
                 const [, h] = start('Kessith', { faction: 'bugs', seed });
                 expect(h.spells).toContain('ants');
                 expect(new Set(h.spells).size).toBe(2);
-                expect(C.spellText(h, 'ants')).toBe(C.spellText(lord({ pow: 6 }), 'ants'));
             }
+            const ants = (name, pow, id) => {
+                const B = fight(lord({ name, pow, mana: 99, skills: { wisdom: 2 } }), [{ cid: 'pawn', n: 4 }]), before = B.state.pieces.length;
+                R.cast(B, B.attColor, id);
+                return B.state.pieces.length - before;
+            };
+            const powers = [0, 2, 3, 5, 6, 8, 9, 12];
+            expect(powers.map(p => ants('Nobody', p, 'ants'))).toEqual([1, 1, 2, 2, 3, 3, 4, 5]);
+            expect(powers.map(p => ants('Kessith', p, 'ants'))).toEqual([1, 1, 2, 3, 3, 4, 4, 6]);
+            expect(ants('Kessith', 8, 'swarm')).toBe(3); // only the level 1 spell
+            expect(C.spellText(lord({ name: 'Kessith', pow: 8 }), 'ants')).toContain('4 Ants');
         });
-        test('Pip sees 5 tiles further', () => {
-            expect(C.sightOf(lord({ name: 'Pip' })) - C.sightOf(lord())).toBe(5);
+        test('Pip knows Myrmecology 2 and needs no Wisdom for it', () => {
+            const [, h] = start('Pip', { faction: 'bugs' });
+            expect(h.spells).toEqual(['brood']);
+            expect(C.wisdomFor(h, 'brood')).toBe('');
+            const B = fight({ ...h, mana: 15 }, [{ cid: 'pawn', n: 4 }]), before = B.state.pieces.length;
+            expect(R.canCast(B, B.attColor, 'brood')).toBe(null);
+            R.cast(B, B.attColor, 'brood', R.targets(B, B.attColor, 'brood')[0]);
+            expect(B.state.pieces.length).toBe(before + 1);
         });
         test('some heroes lead one creature for less, and nobody else does', () => {
             for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 2, 3], ['Zzik', 'ant', 0.45, 18], ['Tamsin Threelegs', 'spider', 4, 2]]) {

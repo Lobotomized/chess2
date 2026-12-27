@@ -597,7 +597,7 @@
         else if (id === 'astrology') rewind(B, color, 2);
         else if (id === 'freeze') freeze(B, p);
         else if (id === 'ants' || id === 'swarm') {
-            for (let n = D.antCount(pow); n > 0 && antSquares(B, color).length; n--) {
+            for (let n = D.antCount(pow) + C.spellBonus(h, id); n > 0 && antSquares(B, color).length; n--) {
                 const spot = randomOf(antSquares(B, color), rnd);
                 summon(B, color, id === 'ants' ? 'antFactory' : 'queenbugFactory', spot);
                 hits.push({ x: spot.x, y: spot.y });
@@ -698,7 +698,7 @@
         const best = (id, least) => targets(B, color, id).map(t => ({ id, t, worth: AREAS[id] ? total(id, t) : worth(t) })).filter(q => q.worth >= least);
         const shot = [...Object.keys(KILLS).filter(has).flatMap(id => best(id, killLimit(h, id) * 0.5)), ...Object.keys(AREAS).filter(id => has(id) && !AREAS[id].freezes).flatMap(id => best(id, 2))]
             .sort((a, b) => b.worth - a.worth || costOf(B, color, a.id) - costOf(B, color, b.id))[0];
-        const ants = has('ants') ? D.antCount(pow) * 0.6 : 0, queens = mine(B, color).filter(p => /QueenBug/.test(p.icon)).length;
+        const ants = has('ants') ? (D.antCount(pow) + C.spellBonus(h, 'ants')) * 0.6 : 0, queens = mine(B, color).filter(p => /QueenBug/.test(p.icon)).length;
         if (shot && shot.worth >= ants) return cast(B, color, shot.id, shot.t);
         const cold = has('winter') && best('winter', 6).sort((a, b) => b.worth - a.worth)[0];
         if (cold) return cast(B, color, 'winter', cold.t);

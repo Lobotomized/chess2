@@ -167,7 +167,7 @@
     const leadRoom = h => round2(leadMax(h) - armyPoints(h.army, h));
     // How many more of a creature the hero can lead.
     const roomFor = (h, cid) => (mayLead(cid, h.leader) ? Math.max(0, howMany(cid, leadRoom(h), h)) : 0);
-    function sightOf(h) { return 5 + [0, 3, 6, 9][skillRank(h, 'scouting')] + sumArt(h, 'sight') + (abilityOf(h).sight || 0); }
+    function sightOf(h) { return 5 + [0, 3, 6, 9][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
     function savedPieces(h) { return skillRank(h, 'medic') + sumArt(h, 'saved'); }
     // Opening moves: free quiet moves before the battle starts.
     function openingMoves(h) {
