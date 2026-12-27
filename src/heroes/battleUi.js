@@ -4,7 +4,7 @@
     'use strict';
     const D = root.HeroesData, C = root.HeroesCore, R = root.HeroesBattle, A = root.HeroesArt, U = root.HeroesCommon;
     const { $, esc, wait, ask, sound } = U;
-    const LEVELS = { easy: [202, 202], normal: [202, 203], hard: [203, 201] }; // [neutral creatures, heroes]
+    const LEVELS = { easy: [202, 202], normal: [202, 203], hard: [203, 201], veryhard: [203, 201] }; // [neutral creatures, heroes]
     const FELT = [['#f0dfc6', '#8d7256'], ['#dcd7bd', '#78795a'], ['#f0f3f5', '#8ba3b0'], ['#ddd2cc', '#7d6b66'], ['#f7e7c6', '#b58d57'], ['#e6deea', '#85799a']];
     const ME = 'white', FOE = 'black';
 

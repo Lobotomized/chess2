@@ -338,6 +338,8 @@
         normal: { name: 'Normal', human: { gold: 10000, wood: 15, ore: 15, rare: 5 }, ai: { gold: 10000, wood: 15, ore: 15, rare: 5 }, aiIncome: 1, guards: 1, chess: 203 },
         hard: { name: 'Hard', human: { gold: 7500, wood: 10, ore: 10, rare: 3 }, ai: { gold: 12500, wood: 20, ore: 20, rare: 8 }, aiIncome: 1.3, guards: 1.2, chess: 201 },
     };
+    // As Hard, but the player starts with nothing.
+    DIFFICULTY.veryhard = { ...DIFFICULTY.hard, name: 'Very hard', human: { gold: 0, wood: 0, ore: 0, rare: 0 } };
 
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
