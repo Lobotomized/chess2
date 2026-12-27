@@ -136,6 +136,13 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .faction .crew { display: flex; justify-content: center; gap: 2px; width: 100%; background: #6d8a4f; border-radius: 7px; border: 2px solid var(--ink); padding: 4px 3px; }
 .faction .crew img { width: 15%; height: 30px; object-fit: contain; }
 .opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.herotiles { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 4px; }
+.herotile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 10px; padding: 6px 3px; cursor: pointer; }
+.herotile:hover { border-color: var(--gold); } .herotile.on { border-color: var(--pink); background: var(--wine-2); }
+.herotile img, .herotile .any { width: 46px; height: 46px; object-fit: contain; } .herotile .any { display: grid; place-items: center; font-family: var(--head); font-size: 32px; color: var(--gold); }
+.herotile b { font-weight: 600; font-size: 12.5px; line-height: 1.15; }
+.heroabout { background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; font-size: 14px; }
+.herostart { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .herostart .glyph { font-size: 20px; color: var(--gold); }
 .seg { display: flex; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; margin-top: 4px; }
 .seg button { flex: 1; background: var(--wine-3); border: 0; border-right: 2px solid var(--ink); padding: 7px 4px; cursor: pointer; }
 .seg button:last-child { border: 0; } .seg button.on { background: var(--gold); color: var(--ink); }
@@ -174,6 +181,8 @@ button.mini { cursor: pointer; } button.mini.on { outline: 3px solid var(--pink)
     .bside { overflow: visible; padding: 8px; gap: 7px; }
 }
 @media (max-width: 720px) {
+    .herotiles { grid-template-columns: repeat(4, 1fr); }
+    .heroabout .stats { gap: 4px; } .heroabout .stats div { font-size: 10.5px; padding: 4px 0; }
     #game { grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); }
     #side { grid-row: 2; grid-column: 1; border: 3px solid var(--gold-2); border-top: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); padding: 6px; gap: 6px; }
     #lists { flex-direction: row; overflow-x: auto; min-height: 0; } .lord { width: 142px; flex: none; }

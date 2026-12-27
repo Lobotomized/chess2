@@ -189,18 +189,28 @@
         const f = D.FACTIONS[c.faction], born = bornAs(c);
         const h = {
             id: 'h' + G.nextId++, name: c.name, faction: c.faction, leader: born.leader, owner: null, x: -1, y: -1,
-            level: 1, xp: 0, ...D.LEADERS[born.leader].props,
+            level: 1, xp: 0, ...bornProps(born),
             skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
-        h[born.fav] += D.STAT_STEP[born.fav];
         if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle')));
-        h.army = Object.entries(born.army).map(([cid, n]) => ({ cid, n }));
+        h.army = bornArmy(born);
         h.mana = manaMax(h);
         return h;
     }
     // Every named hero exists once: hired, waiting in a tavern, or in the pool.
     // Saved games can still hold heroes who were since removed: they play on, but are not offered again.
     const bornAs = c => D.FACTIONS[c.faction].heroes.find(q => q.name === c.name);
+    const bornProps = born => { const p = { ...D.LEADERS[born.leader].props }; p[born.fav] += D.STAT_STEP[born.fav]; return p; };
+    const bornArmy = born => Object.entries(born.army).map(([cid, n]) => ({ cid, n }));
+    // A gift for the first hero of a player only.
+    const firstGift = (army, faction) => { addToArmy(army, D.FACTIONS[faction].tiers[2], 2); return army; };
+    // What a hero has on day 1 as the starting hero, for the new game screen.
+    function startingHero(faction, name) {
+        const born = bornAs({ faction, name });
+        const h = { name, leader: born.leader, ...bornProps(born), skills: { [born.skill]: 1 }, worn: [], army: firstGift(bornArmy(born), faction), spell: born.fav === 'pow' || born.fav === 'know' };
+        h.mana = manaMax(h);
+        return h;
+    }
     function drawHero(G, factions) {
         const i = pick(G, G.pool.map((c, k) => k).filter(k => factions.includes(G.pool[k].faction) && bornAs(G.pool[k])));
         return i === undefined ? null : makeHero(G, G.pool.splice(i, 1)[0]);
@@ -1268,8 +1278,10 @@
         generateMap(G, diff);
         for (const p of G.players) {
             const t = townsOf(G, p.id)[0];
-            const h = drawHero(G, [p.faction]);
-            addToArmy(h.army, D.FACTIONS[p.faction].tiers[2], 2); // a gift for the first hero only
+            // the human may have picked one, everyone else gets any hero of their race
+            const i = p.human && opts.hero ? G.pool.findIndex(c => c.faction === p.faction && c.name === opts.hero) : -1;
+            const h = i >= 0 ? makeHero(G, G.pool.splice(i, 1)[0]) : drawHero(G, [p.faction]);
+            firstGift(h.army, p.faction);
             placeHero(G, h, p.id, t.x, t.y);
             visitTown(G, h, t);
             reveal(G, p.id, t.x, t.y, 7);
@@ -1528,7 +1540,7 @@
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, spellCost, resistOf, wisdomFor, heroPower, heroFactor,
+        xpForLevel, startingHero, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, spellCost, resistOf, wisdomFor, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hasSpecial, stockShop, artifactPrice, buyArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,

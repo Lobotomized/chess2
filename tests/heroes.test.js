@@ -271,6 +271,20 @@ describe('adventure rules', () => {
         expect(h.army).toEqual([{ cid: 'rook', n: 3 }, { cid: 'knight', n: 2 }]);
         expect(G.objects[m.id]).toBeUndefined();
     });
+    test('the starting hero can be picked, and starts with what the menu shows', () => {
+        for (const faction of Object.keys(D.FACTIONS)) for (const { name } of D.FACTIONS[faction].heroes) {
+            const G = C.newGame({ seed: 4, faction, hero: name, opponents: 3 }), h = first(G), shown = C.startingHero(faction, name);
+            expect(h.name).toBe(name);
+            for (const k of [...Object.keys(D.STAT_NAMES), 'leader', 'skills', 'army', 'mana']) expect([name, k, h[k]]).toEqual([name, k, shown[k]]);
+            expect(h.spells.length > 0).toBe(shown.spell);
+            const names = [...Object.values(G.heroes), ...Object.values(G.heroes_off), ...G.pool].map(q => q.name);
+            expect(new Set(names).size).toBe(names.length); // nobody exists twice
+        }
+        // random, or a name of another race, gives any hero of the race
+        const seen = new Set();
+        for (let seed = 1; seed <= 40; seed++) seen.add(first(C.newGame({ seed, faction: 'bugs', hero: seed % 2 ? 'random' : 'Aldous' })).name);
+        expect([...seen].sort()).toEqual(D.FACTIONS.bugs.heroes.map(q => q.name).sort());
+    });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
         expect(got).toEqual([100, 120, 140, 160]);

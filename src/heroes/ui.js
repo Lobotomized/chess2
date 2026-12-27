@@ -25,13 +25,30 @@
     function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
 
     // ==== Start menu ====
-    const setup = { faction: 'classic', opponents: 1, size: 36, difficulty: 'easy' };
+    const setup = { faction: 'classic', hero: 'random', opponents: 1, size: 36, difficulty: 'easy' };
+    // The heroes of the chosen race, and what the picked one starts with.
+    function heroChoice() {
+        const f = D.FACTIONS[setup.faction], picked = f.heroes.some(h => h.name === setup.hero) ? setup.hero : 'random';
+        const tile = (v, face, name) => `<button class="herotile ${picked === v ? 'on' : ''}" data-set="hero" data-v="${esc(v)}" aria-pressed="${picked === v}">${face}<b>${esc(name)}</b></button>`;
+        const tiles = tile('random', '<span class="any">?</span>', 'Random') + f.heroes.map(h => tile(h.name, U.leaderImg(h.leader, 'white'), h.name)).join('');
+        const leaders = [...new Set(f.heroes.map(h => h.leader))];
+        let about;
+        if (picked === 'random') about = `<p>Any of these six heroes. The race can be led by:</p><div class="chips">${leaders.map(l => `<div class="chip leader">${U.leaderImg(l, 'white')}<span><b>${D.LEADERS[l].name}</b>${esc(D.LEADERS[l].text)}</span></div>`).join('')}</div>`;
+        else {
+            const h = C.startingHero(setup.faction, picked), [skill] = Object.keys(h.skills), L = D.LEADERS[h.leader];
+            about = `<p><b>${esc(h.name)}, ${L.name}.</b> ${esc(L.text)}</p>
+                <div class="stats">${Object.keys(D.STAT_NAMES).map(k => `<div><b class="num">${h[k]}</b>${D.STAT_NAMES[k]}</div>`).join('')}</div>
+                <div class="herostart"><div class="chip"><span class="glyph">${A.skillIcon(skill)}</span><span><b>${D.SKILL_RANKS[0]} ${D.SKILLS[skill].name}</b><br><span class="dim">${esc(D.SKILLS[skill].text[0])}</span></span></div>
+                <div class="minis">${h.army.map(a => `<span class="mini" title="${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}">${U.creatureImg(a.cid)}<em>${a.n}</em></span>`).join('')}</div></div>
+                <p class="dim">${h.army.map(a => `${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}`).join(', ')}. ${h.mana} mana${h.spell ? ' and a random level 1 battle spell' : ''}.</p>`;
+        }
+        return `<div>Starting hero<div class="herotiles">${tiles}</div></div><div class="heroabout">${about}</div>`;
+    }
     function showMenu() {
         $('#menu').hidden = false; $('#game').hidden = true;
         paintMenuArt();
         const s = load();
         const seg = (key, list) => `<div class="seg">${list.map(([v, l]) => `<button data-set="${key}" data-v="${v}" class="${String(setup[key]) === String(v) ? 'on' : ''}" aria-pressed="${String(setup[key]) === String(v)}">${l}</button>`).join('')}</div>`;
-        const f = D.FACTIONS[setup.faction], leaders = [...new Set(f.heroes.map(h => h.leader))];
         $('#menuBox').innerHTML = `<h1>Chess Lords</h1>
             <p class="lead">Explore the land, claim mines, raise a town and hire an army. When armies meet, you play it out on the chess board.</p>
             ${s ? `<div class="panel"><div class="row apart"><span>Saved game: ${D.FACTIONS[s.players.find(p => p.human).faction].name}, ${C.dateText(s).toLowerCase()}</span><button class="btn big" data-go="continue">Continue</button></div></div>` : outdated() ? '<div class="panel"><p>Your saved game is from before the five races and cannot be opened any more. Starting a new game replaces it.</p></div>' : ''}
@@ -39,7 +56,7 @@
                 <div class="factions">${Object.keys(D.FACTIONS).map(k => `<button class="faction ${setup.faction === k ? 'on' : ''}" data-set="faction" data-v="${k}" aria-pressed="${setup.faction === k}">
                     <span class="art">${U.spriteImg('town' + k, A.town(k, 1), '').replace('<img', '<img style="width:100%"')}</span><b>${D.FACTIONS[k].name}</b>
                     <span class="crew">${D.FACTIONS[k].tiers.map(c => U.creatureImg(c)).join('')}</span></button>`).join('')}</div>
-                <div class="chips">${leaders.map(l => { const L = D.LEADERS[l]; return `<div class="chip leader">${U.leaderImg(l, 'white')}<span><b>${L.name}</b>${esc(L.text)}<br><span class="dim">Starts with ${Object.keys(D.STAT_NAMES).map(k => `${D.STAT_NAMES[k]} ${L.props[k]}`).join(', ')}</span></span></div>`; }).join('')}</div>
+                ${heroChoice()}
                 <div class="opts"><div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']])}</div><div>Map${seg('size', [[36, 'Small'], [48, 'Medium'], [60, 'Large']])}</div><div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']])}</div></div>
                 <div class="row apart"><span class="row"><a class="btn alt" href="/single-player" style="text-decoration:none">Back</a><button class="btn alt" data-go="help">How to play</button></span><button class="btn big" data-go="new">Start</button></div>
             </div>`;
@@ -47,7 +64,7 @@
     $('#menuBox').addEventListener('click', async e => {
         const b = e.target.closest('button');
         if (!b) return;
-        if (b.dataset.set) { const v = b.dataset.v; setup[b.dataset.set] = isNaN(v) ? v : +v; showMenu(); return; }
+        if (b.dataset.set) { const v = b.dataset.v; setup[b.dataset.set] = isNaN(v) ? v : +v; if (b.dataset.set === 'faction') setup.hero = 'random'; showMenu(); return; }
         if (b.dataset.go === 'help') help();
         if (b.dataset.go === 'continue') begin(load());
         if (b.dataset.go === 'new') {
