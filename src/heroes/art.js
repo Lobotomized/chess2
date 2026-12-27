@@ -190,7 +190,7 @@
     // ---- Buildings on the map. All stand on the bottom middle of their sprite ----
     function town(faction, size) {
         const big = size ? 1 : 0;
-        return sprite(`town-${faction}-${big}`, 200, 168, p => {
+        return sprite(`town-${faction}-${big}`, 200, 168, (p, g) => {
             p.shadow(100, 156, 88, 11);
             if (faction === 'classic') {
                 const w = '#efe6d3', r = '#d8475c', s = '#d5c8af';
@@ -200,13 +200,14 @@
                 p.crenel(12, 80, 32, 76, w, 3).cone(12, 74, 32, 38, r).crenel(156, 80, 32, 76, w, 3).cone(156, 74, 32, 38, r);
                 p.door(84, 156, 32, 40).line([[92, 130], [92, 155]], 1.6).line([[100, 124], [100, 155]], 1.6).line([[108, 130], [108, 155]], 1.6);
                 p.win(28, 100, 4).win(172, 100, 4).win(64, 122, 3.5).win(136, 122, 3.5);
-            } else if (faction === 'bugs') {
-                const w = '#b98f63', d = '#9c744c';
-                p.path('M14 156 Q14 96 40 88 Q44 58 62 74 Q70 156 70 156 Z', d).path('M186 156 Q188 104 162 90 Q154 62 138 82 L128 156 Z', d);
-                p.path('M36 156 Q40 104 62 92 Q66 34 98 14 Q132 36 136 90 Q162 104 164 156 Z', w);
-                p.path('M58 96 Q98 112 140 94', null, 2).path('M66 66 Q98 80 132 64', null, 2).path('M50 128 Q98 142 152 126', null, 2);
-                p.oval(98, 44, 9, 11, '#3b2719').oval(78, 82, 7, 9, '#ffd96a').oval(120, 80, 7, 9, '#ffd96a').oval(34, 118, 7, 9, '#3b2719').oval(168, 120, 7, 9, '#ffd96a').oval(66, 114, 6, 8, '#3b2719').oval(134, 113, 6, 8, '#ffd96a');
-                p.door(82, 156, 34, 32, '#3b2719').path('M84 126 q-4 -10 -12 -10 M114 126 q4 -10 12 -10', null, 3).oval(71, 115, 3, 3, PINK, 1.6).oval(127, 115, 3, 3, PINK, 1.6);
+            } else if (faction === 'bugs') { // the same mound and mushroom roofs as in the town, between a ladybug home and an ant hill
+                const k = bugKit(p, g);
+                k.spire(62, 156, 52, 104, MUD2).spire(140, 156, 52, 94, MUD2).lit(60, 100, 4).lit(141, 106, 4, true);
+                k.cap(62, 64, 46, 26, PLUM).cap(140, 74, 42, 24, PLUM);
+                k.spire(100, 156, 92, 128, MUD).lit(82, 104, 4.5).lit(118, 100, 4.5, true).lit(100, 82, 4.5).gate(100, 157, 32, 38);
+                k.cap(100, 46, 74, 38, PINK);
+                g.save(); g.translate(168, 157); g.scale(.52, .52); g.lineWidth = 4.6; BUG_HOMES.ladybug(p, g, k, 0, 0); g.restore();
+                g.save(); g.translate(30, 157); g.scale(.46, .46); g.lineWidth = 5; BUG_HOMES.ant(p, g, k, 0, 0); g.restore();
             } else if (faction === 'medieval') {
                 p.path('M74 156 Q84 110 70 74 L88 70 L100 40 L112 70 L130 74 Q116 110 128 156 Z', '#6b4a38');
                 p.path('M22 74 Q8 48 34 40 Q36 14 66 20 Q84 -2 108 10 Q136 -2 148 24 Q180 22 178 50 Q196 74 166 82 Q150 98 128 84 Q100 98 74 84 Q44 98 22 74 Z', '#4f8577');
@@ -424,13 +425,210 @@
         return c;
     }
 
+    // ---- The Bugs town: earth mounds, mushroom roofs and homes that look like who lives in them ----
+    const MUD = '#b98f63', MUD2 = '#9c744c', DIRT = '#5a3b28', DARK = '#3b2719', GLOW = '#ffd96a', PLUM = '#7d5a8f', WEB = 'rgba(255,255,255,.85)';
+    // Bigger pieces both the town view and the map picture are put together from.
+    function bugKit(p, g) {
+        const o = {
+            // a filled shape with a soft shadow along its right side
+            solid(d, fill, s, line) {
+                const q = new Path2D(d), rest = new Path2D();
+                g.save(); g.fillStyle = fill; g.fill(q); g.clip(q);
+                rest.rect(-2000, -2000, 5000, 5000); rest.addPath(q, new DOMMatrix().translate(-s, -s * .25));
+                g.fillStyle = 'rgba(58,20,48,.2)'; g.fill(rest, 'evenodd'); g.restore();
+                return p.path(d, null, line);
+            },
+            // a mushroom cap whose rim is centred on (x, y)
+            cap(x, y, w, h, fill, line) {
+                const a = w / 2;
+                p.path(`M${x - a * .8} ${y} Q${x} ${y + h * .34} ${x + a * .8} ${y} Z`, '#f3dcc3', line);
+                o.solid(`M${x - a} ${y} Q${x - a * .9} ${y - h * .72} ${x} ${y - h} Q${x + a * .9} ${y - h * .72} ${x + a} ${y} Q${x} ${y + h * .2} ${x - a} ${y} Z`, fill, w * .13, line);
+                for (const [u, v, r] of [[-.5, .3, .1], [-.12, .62, .12], [.34, .36, .1], [.04, .2, .07]]) p.oval(x + a * u, y - h * v, w * r, h * r * 1.15, BONE, 0);
+                return o;
+            },
+            // a mushroom with its foot on (x, y)
+            shroom(x, y, w, h, fill, line) {
+                const s = w * .17;
+                o.solid(`M${x - s * 1.25} ${y} Q${x - s * .6} ${y - h * .4} ${x - s} ${y - h * .62} H${x + s} Q${x + s * .6} ${y - h * .4} ${x + s * 1.25} ${y} Z`, BONE, s * .7, line);
+                return o.cap(x, y - h * .55, w, h * .5, fill, line);
+            },
+            // a spire of baked earth
+            spire(x, y, w, h, fill, line) {
+                const a = w / 2;
+                o.solid(`M${x - a} ${y} Q${x - a * .86} ${y - h * .42} ${x - a * .5} ${y - h * .6} Q${x - a * .42} ${y - h * .9} ${x} ${y - h} Q${x + a * .46} ${y - h * .88} ${x + a * .52} ${y - h * .58} Q${x + a * .9} ${y - h * .4} ${x + a} ${y} Z`, fill, w * .16, line);
+                for (const [u, v, r] of [[-.42, .2, .3], [.1, .34, .32], [-.24, .52, .24], [.02, .74, .16]]) p.path(`M${x + a * (u - r)} ${y - h * v} q${a * r} ${a * r * .5} ${a * r * 2} 0`, null, 1.6);
+                return o;
+            },
+            lit(x, y, r, dark) { p.oval(x, y, r * 1.35, r * 1.7, MUD2, 1.6); return p.oval(x, y, r * .85, r * 1.15, dark ? DARK : GLOW, 1.4), o; },
+            // a round doorway with a warm light inside
+            gate(x, y, w, h) {
+                p.path(`M${x - w * .66} ${y} v${-h * .5} a${w * .66} ${h * .58} 0 0 1 ${w * 1.32} 0 v${h * .5} Z`, MUD2, 2);
+                p.path(`M${x - w / 2} ${y} v${-h * .46} a${w / 2} ${h * .46} 0 0 1 ${w} 0 v${h * .46} Z`, DARK, 2);
+                return p.path(`M${x - w * .3} ${y - 1} v${-h * .28} a${w * .3} ${h * .3} 0 0 1 ${w * .6} 0 v${h * .28} Z`, '#c9793a', 0), o;
+            },
+            feelers(x, y, s, line) { p.path(`M${x - s * .25} ${y} Q${x - s * .3} ${y - s} ${x - s} ${y - s * 1.05} M${x + s * .25} ${y} Q${x + s * .3} ${y - s} ${x + s} ${y - s * 1.05}`, null, line || 2.6); p.oval(x - s, y - s * 1.05, s * .16, s * .16, INK, 0).oval(x + s, y - s * 1.05, s * .16, s * .16, INK, 0); return o; },
+            // threads from (x, y) out to each point, tied together ring by ring
+            web(x, y, ends) {
+                for (const [a, b] of ends) p.line([[x, y], [a, b]], 1.3, WEB);
+                for (const k of [.28, .52, .76, .96]) for (let i = 1; i < ends.length; i++) {
+                    const [a, b] = ends[i - 1], [c, d] = ends[i], m = k * .86;
+                    g.strokeStyle = WEB; p.path(`M${x + (a - x) * k} ${y + (b - y) * k} Q${x + ((a + c) / 2 - x) * m} ${y + ((b + d) / 2 - y) * m} ${x + (c - x) * k} ${y + (d - y) * k}`, null, 1.2); g.strokeStyle = INK;
+                }
+                return o;
+            },
+        };
+        return o;
+    }
+    const BUG_HOMES = {
+        ant(p, g, k, x, y) { // a hill of three round parts, like an ant
+            k.solid(`M${x - 58} ${y} Q${x - 56} ${y - 46} ${x - 26} ${y - 52} Q${x - 30} ${y - 80} ${x - 14} ${y - 86} Q${x - 16} ${y - 112} ${x + 4} ${y - 112} Q${x + 22} ${y - 110} ${x + 18} ${y - 86} Q${x + 34} ${y - 78} ${x + 28} ${y - 52} Q${x + 58} ${y - 44} ${x + 60} ${y} Z`, '#c79a6a', 12);
+            p.path(`M${x - 26} ${y - 52} q27 11 54 0 M${x - 14} ${y - 86} q16 8 32 0`, null, 2); k.feelers(x + 2, y - 111, 17);
+            k.gate(x - 2, y, 28, 32); k.lit(x - 34, y - 24, 5, true).lit(x + 36, y - 26, 5).lit(x - 8, y - 66, 4.5).lit(x + 14, y - 68, 4.5, true).lit(x + 2, y - 98, 4);
+            for (const [a, b] of [[-66, -3], [-54, 2], [66, 0], [54, 3]]) p.oval(x + a, y + b, 5, 3.6, '#c79a6a', 1.6);
+        },
+        queenbug(p, g, k, x, y) { // striped like the queen, with her horns and wings
+            for (const s of [-1, 1]) { p.path(`M${x + s * 38} ${y - 58} Q${x + s * 78} ${y - 98} ${x + s * 72} ${y - 50} Q${x + s * 62} ${y - 26} ${x + s * 40} ${y - 36} Z`, PINK); p.path(`M${x + s * 50} ${y - 56} q${s * 10} -8 ${s * 12} 4`, null, 2); }
+            p.path(`M${x - 22} ${y - 100} Q${x - 34} ${y - 118} ${x - 26} ${y - 130} M${x + 22} ${y - 100} Q${x + 34} ${y - 118} ${x + 26} ${y - 130}`, null, 9);
+            k.solid(`M${x - 40} ${y} Q${x - 58} ${y - 40} ${x - 38} ${y - 72} Q${x - 34} ${y - 112} ${x} ${y - 113} Q${x + 34} ${y - 112} ${x + 38} ${y - 72} Q${x + 58} ${y - 40} ${x + 40} ${y} Z`, '#f4f1ee', 13);
+            for (const [a, b] of [[-46, 26], [-44, 54], [45, 26], [43, 54]]) p.path(`M${x + a} ${y - b} q${a < 0 ? 12 : -12} 3 ${a < 0 ? 15 : -15} -4`, null, 5);
+            for (const [a, b] of [[-20, 48], [2, 54], [20, 46], [-12, 70], [12, 72]]) p.line([[x + a, y - b], [x + a + 7, y - b - 3]], 2.2);
+            k.lit(x - 13, y - 88, 5).lit(x + 13, y - 88, 5); k.gate(x, y, 28, 34);
+            for (const [a, b] of [[-54, 1], [-43, 5], [52, 3]]) p.oval(x + a, y + b - 7, 7.5, 10, BONE, 2);
+        },
+        spider(p, g, k, x, y) { // a hollow with the spider's face, slung in a web between dead trees
+            const l = `M${x - 78} ${y} Q${x - 66} ${y - 60} ${x - 76} ${y - 108} Q${x - 74} ${y - 128} ${x - 54} ${y - 140} Q${x - 62} ${y - 122} ${x - 62} ${y - 108} Q${x - 52} ${y - 58} ${x - 58} ${y} Z`;
+            const r = `M${x + 80} ${y} Q${x + 66} ${y - 56} ${x + 76} ${y - 100} Q${x + 74} ${y - 122} ${x + 50} ${y - 134} Q${x + 60} ${y - 116} ${x + 60} ${y - 100} Q${x + 50} ${y - 56} ${x + 58} ${y} Z`;
+            k.web(x, y - 74, [[x - 60, y - 40], [x - 66, y - 84], [x - 62, y - 124], [x - 24, y - 126], [x + 16, y - 126], [x + 56, y - 122], [x + 66, y - 82], [x + 60, y - 40]]);
+            k.solid(l, '#5f4a5c', 6); k.solid(r, '#5f4a5c', 6);
+            p.line([[x - 73, y - 96], [x - 92, y - 116]], 5).line([[x + 72, y - 90], [x + 92, y - 108]], 5);
+            for (const s of [-1, 1]) for (const [a, b, c] of [[60, 62, 46], [54, 44, 58]]) p.path(`M${x + s * 24} ${y - b + 14} Q${x + s * a} ${y - b - 16} ${x + s * c} ${y}`, null, 5);
+            k.solid(`M${x - 34} ${y} Q${x - 46} ${y - 36} ${x - 24} ${y - 50} Q${x - 36} ${y - 92} ${x} ${y - 94} Q${x + 36} ${y - 92} ${x + 24} ${y - 50} Q${x + 46} ${y - 36} ${x + 34} ${y} Z`, '#f4f1ee', 10);
+            for (const s of [-1, 1]) p.path(`M${x + s * 5} ${y - 66} Q${x + s * 5} ${y - 84} ${x + s * 16} ${y - 82} Q${x + s * 24} ${y - 72} ${x + s * 16} ${y - 62} Z`, PINK, 2.4).path(`M${x + s * 2} ${y - 52} q${s * 9} -9 ${s * 10} 4`, null, 3);
+            k.gate(x, y, 24, 32);
+        },
+        goliath(p, g, k, x, y) { // a black shell as big as a boulder, its beak hanging over the door
+            k.solid(`M${x - 58} ${y} Q${x - 62} ${y - 92} ${x + 6} ${y - 100} Q${x + 66} ${y - 90} ${x + 60} ${y} Z`, '#3a3138', 14);
+            p.path(`M${x - 6} ${y - 86} Q${x + 34} ${y - 88} ${x + 46} ${y - 52} Q${x + 30} ${y - 66} ${x - 2} ${y - 68} Z`, '#6a5c68', 0);
+            k.solid(`M${x - 40} ${y} Q${x - 48} ${y - 58} ${x - 12} ${y - 64} Q${x + 26} ${y - 62} ${x + 24} ${y} Z`, '#f4f1ee', 9);
+            k.gate(x - 8, y, 30, 34); k.solid(`M${x - 26} ${y - 46} Q${x - 50} ${y - 52} ${x - 62} ${y - 70} Q${x - 66} ${y - 36} ${x - 24} ${y - 32} Z`, PINK, 5);
+            p.oval(x + 6, y - 46, 5, 6, INK, 0).oval(x + 7.5, y - 48, 1.7, 2, '#fff', 0); k.lit(x + 42, y - 26, 5);
+            for (const [a, r] of [[-64, 10], [66, 12], [54, 7]]) p.oval(x + a, y - r * .5, r, r * .75, '#93907f', 2);
+        },
+        ladybug(p, g, k, x, y) { // two spotted wings folded over a door
+            k.feelers(x, y - 96, 17, 4); k.solid(`M${x - 24} ${y - 72} Q${x - 24} ${y - 102} ${x} ${y - 102} Q${x + 24} ${y - 102} ${x + 24} ${y - 72} Z`, '#f4f1ee', 7); k.lit(x - 9, y - 84, 3.6).lit(x + 9, y - 84, 3.6);
+            k.solid(`M${x - 52} ${y} Q${x - 60} ${y - 80} ${x} ${y - 82} Q${x + 60} ${y - 80} ${x + 52} ${y} Z`, PINK, 13); p.path(`M${x} ${y - 82} V${y - 30}`, null, 2.6);
+            for (const [a, b, r] of [[-30, 56, 8], [-36, 26, 7], [-13, 43, 5.5], [30, 56, 8], [37, 26, 7], [13, 43, 5.5]]) p.oval(x + a, y - b, r, r * 1.1, INK, 0);
+            k.gate(x, y, 26, 32);
+        },
+    };
+    function bugLand(p, g, k) {
+        const sky = g.createLinearGradient(0, 0, 0, 260); sky.addColorStop(0, '#6f5f9c'); sky.addColorStop(.55, '#c98aa6'); sky.addColorStop(1, '#ffd2a0');
+        g.fillStyle = sky; g.fillRect(0, 0, 1000, 460);
+        for (const [r, a] of [[74, .16], [56, .22], [40, 1]]) { g.fillStyle = `rgba(255,240,200,${a})`; g.beginPath(); g.arc(806, 86, r, 0, 7); g.fill(); }
+        for (const [x, y, s] of [[150, 58, 1], [610, 46, .8], [930, 150, .7]]) { g.fillStyle = 'rgba(255,236,226,.5)'; for (const [a, b, r] of [[0, 0, 22], [26, -8, 28], [54, 0, 20]]) { g.beginPath(); g.ellipse(x + a * s, y + b * s, r * s, r * .6 * s, 0, 0, 7); g.fill(); } }
+        // far away: mounds and giant mushrooms, in the haze
+        const haze = (x, y, w, h, c) => { p.path(`M${x - w * .1} ${y} Q${x - w * .03} ${y - h * .4} ${x - w * .06} ${y - h * .66} H${x + w * .06} Q${x + w * .03} ${y - h * .4} ${x + w * .1} ${y} Z`, c, 0).path(`M${x - w / 2} ${y - h * .6} Q${x - w * .42} ${y - h} ${x} ${y - h} Q${x + w * .42} ${y - h} ${x + w / 2} ${y - h * .6} Q${x} ${y - h * .5} ${x - w / 2} ${y - h * .6} Z`, c, 0); };
+        for (const [x, w, h] of [[60, 120, 160], [340, 90, 120], [670, 100, 130], [940, 140, 150]]) haze(x, 250, w, h, '#a97a9e');
+        p.path('M0 214 Q30 176 60 200 Q88 120 118 196 Q150 150 186 214 Q250 190 300 216 Q330 160 352 206 Q376 116 408 204 Q440 170 470 216 Q600 196 700 214 Q728 148 752 200 Q780 104 812 198 Q840 160 868 212 Q940 188 1000 208 V460 H0 Z', '#8f6f8c', 0);
+        for (const [x, w, h] of [[196, 110, 128], [470, 80, 92], [604, 70, 84], [892, 100, 112]]) haze(x, 256, w, h, '#79597c');
+        p.path('M0 250 Q200 206 420 238 T1000 228 V460 H0 Z', '#66714c', 2.5).path('M0 330 Q260 290 520 322 T1000 306 V460 H0 Z', '#7d8a5e', 2.5);
+        for (const [x, y, r] of [[210, 300, 30], [700, 292, 26], [930, 330, 34], [370, 440, 30], [30, 440, 26]]) p.oval(x, y, r * 1.7, r * .32, 'rgba(143,156,108,.8)', 0);
+        // the way in, and a pond beside it
+        p.path('M446 460 Q478 384 500 334 Q508 306 500 284 L526 284 Q536 312 552 342 Q584 400 632 460 Z', '#c9a877', 2);
+        for (const [x, y] of [[520, 360], [508, 392], [548, 408], [520, 436], [570, 446]]) p.oval(x, y, 9, 4, '#b08f60', 0);
+        p.oval(388, 392, 62, 17, '#4d6b63', 2.5).oval(388, 394, 52, 11, '#6f9a8a', 0);
+        p.oval(364, 396, 13, 4.5, '#a5c96a', 1.8).oval(412, 390, 11, 4, '#a5c96a', 1.8).oval(412, 386, 4, 4, PINK, 1.6);
+        for (const [x, h] of [[330, 46], [338, 34], [446, 40]]) { p.line([[x, 396], [x + 2, 396 - h]], 2.4).round(x - 1.6, 396 - h - 14, 7, 16, 3.5, '#8a5f3a', 1.8); }
+    }
+    // Grass, little mushrooms and fireflies in front of everything.
+    function bugFront(p, g, k) {
+        for (const [x, s] of [[6, 1], [330, .9], [470, .6], [634, .9], [812, .7], [992, 1]]) for (const d of [-14, -7, 0, 8, 15]) p.path(`M${x + d * s - 3} 462 Q${x + d * s} ${446 - 12 * s} ${x + d * 1.7 * s} ${444 - (26 - Math.abs(d) * .7) * s} Q${x + d * s + 5} ${446 - 8 * s} ${x + d * s + 4} 462 Z`, d % 2 ? '#5d7a3e' : '#7f9f4e', 1.8);
+        k.shroom(24, 458, 26, 30, PINK, 2).shroom(352, 458, 22, 24, PLUM, 2).shroom(972, 459, 28, 32, PLUM, 2).shroom(612, 459, 20, 22, PINK, 2);
+        for (const [x, y] of [[164, 312], [268, 286], [420, 350], [584, 262], [640, 384], [742, 330], [850, 262], [964, 300], [100, 280]]) { g.fillStyle = 'rgba(255,230,120,.28)'; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.fill(); }
+    }
+    function bugTown(g, W, H, t, C, opts) {
+        const f = D.FACTIONS.bugs, p = pen(g), k = bugKit(p, g), spots = [], has = id => C.hasBuilding(t, id);
+        const spot = (id, x, y, w, h) => spots.push({ id, x: x * W / 1000, y: y * H / 460, w: w * W / 1000, h: h * H / 460 });
+        g.save(); g.scale(W / 1000, H / 460); g.lineJoin = g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = 3;
+        bugLand(p, g, k);
+        // walls first, behind everything: a bank of earth grown over with thorns, between mushroom towers
+        const wl = C.wallLevel(t);
+        if (wl) {
+            const hh = [0, 32, 44, 56][wl], y = 264; let d = `M116 ${y}`;
+            for (let x = 116; x < 884; x += 32) d += ` L${x} ${y - hh} Q${x + 16} ${y - hh - 13} ${x + 32} ${y - hh}`;
+            k.solid(d + ` L884 ${y} Z`, MUD2, 5);
+            for (let x = 132; x < 880; x += 32) p.poly([[x - 5, y - hh - 5], [x + 1, y - hh - 20 - wl * 2], [x + 6, y - hh - 5]], BONE, 2);
+            for (let x = 124; x < 876; x += 64) p.path(`M${x} ${y - 6} q16 ${-hh * .8} 32 ${-hh * .42} t30 ${-hh * .2}`, null, 3.4).path(`M${x + 15} ${y - 6 - hh * .5} l-4 -8 M${x + 34} ${y - 6 - hh * .42} l5 -8 M${x + 50} ${y - 6 - hh * .5} l2 8`, null, 2);
+            for (const x of [[], [126, 874], [126, 372, 650, 874], [126, 262, 398, 626, 742, 874]][wl]) {
+                k.solid(`M${x - 23} ${y + 5} Q${x - 15} ${y - hh * .6} ${x - 17} ${y - hh - 20} H${x + 17} Q${x + 15} ${y - hh * .6} ${x + 23} ${y + 5} Z`, MUD, 8); k.lit(x, y - hh + 2, 5);
+                k.cap(x, y - hh - 16, 58, 32 + wl * 3, PLUM);
+            }
+            spot(['', 'fort', 'citadel', 'castle'][wl], 100, y - hh - 54, 800, hh + 58);
+        }
+        // the hall: one mound that grows a spire and a roof with every level
+        const hl = has('hall4') ? 4 : has('hall3') ? 3 : has('hall2') ? 2 : 1, y = 296, top = [0, 84, 116, 146, 176][hl];
+        p.shadow(512, y, 74 + hl * 8, 9);
+        if (hl > 2) for (const [x, h] of [[446, 122], [578, 112]]) { k.spire(x, y, 58, h, MUD2); k.lit(x, y - h * .5, 4.5); k.cap(x, y - h + 12, 48, 27, PLUM); }
+        if (hl > 1) for (const [x, h] of [[470, 84], [556, 76]]) { k.spire(x, y, 58, h, '#ab8157'); k.lit(x, y - h * .5, 4.5, x > 500); if (hl === 2) k.cap(x, y - h + 10, 40, 23, PLUM); }
+        k.spire(512, y, 92 + hl * 8, top, MUD); k.gate(512, y, 32, 38);
+        for (const [a, b, d] of [[-24, .42], [22, .46, 1], [0, .6], [-9, .76, 1], [10, .8]].slice(0, hl + 1)) k.lit(512 + a, y - top * b, 5, d);
+        p.flag(512, y - top - 24 - hl * 3, 24, opts.flag); k.cap(512, y - top + 16, 62 + hl * 9, 38 + hl * 3, PINK);
+        if (hl === 4) p.poly([[494, y - top - 28], [490, y - top - 48], [503, y - top - 38], [512, y - top - 52], [521, y - top - 38], [534, y - top - 48], [530, y - top - 28]], '#f7c948', 2.4);
+        spot('hall' + hl, 512 - 48 - hl * 8, y - top - 34, 96 + hl * 16, top + 36);
+        // the spell tower: a glowing mushroom with a cap for every level
+        if (has('mage1')) {
+            const lv = C.mageLevel(t), x = 672, b = 300, h = 66 + lv * 38, cols = ['#7fd0c0', '#8f7fe0', '#7fb8ff'];
+            const glow = g.createRadialGradient(x, b - h, 6, x, b - h, 80); glow.addColorStop(0, 'rgba(190,240,255,.6)'); glow.addColorStop(1, 'rgba(190,240,255,0)'); g.fillStyle = glow; g.fillRect(x - 80, b - h - 80, 160, 160);
+            p.shadow(x, b, 34, 6); k.solid(`M${x - 25} ${b} Q${x - 11} ${b - h * .4} ${x - 13} ${b - h} H${x + 13} Q${x + 11} ${b - h * .4} ${x + 25} ${b} Z`, '#e9dfef', 9); p.door(x - 9, b, 18, 26);
+            for (let i = 0; i < lv; i++) k.cap(x, b - 62 - i * 38, 80 - i * 13, 34 - i * 2, cols[i]);
+            k.cap(x, b - h + 4, 46 - lv * 2, 26, PINK);
+            for (const [a, c] of [[-34, 20], [30, 34], [-22, 50], [40, 4]]) p.oval(x + a, b - h - c + 26, 2.6, 2.6, '#e8fbff', 0);
+            spot('mage' + lv, x - 42, b - h - 26, 84, h + 28);
+        }
+        if (has('tavern')) { // a honey pot, dripping, with a mug on its sign
+            const x = 334, b = 306; p.shadow(x, b, 46, 6);
+            k.solid(`M${x - 28} ${b} Q${x - 54} ${b - 34} ${x - 26} ${b - 60} H${x + 26} Q${x + 54} ${b - 34} ${x + 28} ${b} Z`, '#d98a3a', 10);
+            p.path(`M${x - 32} ${b - 62} H${x + 32} Q${x + 36} ${b - 48} ${x + 28} ${b - 44} Q${x + 24} ${b - 30} ${x + 18} ${b - 44} Q${x + 8} ${b - 50} ${x} ${b - 42} Q${x - 6} ${b - 22} ${x - 13} ${b - 42} Q${x - 24} ${b - 50} ${x - 32} ${b - 46} Q${x - 38} ${b - 54} ${x - 32} ${b - 62} Z`, '#f7c948', 2.4);
+            p.round(x - 34, b - 72, 68, 12, 5, '#b8692c'); k.cap(x, b - 72, 74, 26, PLUM); p.door(x - 21, b, 20, 26).win(x + 18, b - 18, 6);
+            p.line([[x + 40, b - 44], [x + 62, b - 44]], 3).round(x + 46, b - 41, 14, 15, 2, '#f7c948', 2).path(`M${x + 60} ${b - 37} q7 3 0 8`, null, 2).path(`M${x + 45} ${b - 40} q4 -6 8 -1 q5 -4 8 1 Z`, '#fff', 1.6);
+            spot('tavern', x - 46, b - 100, 114, 102);
+        }
+        if (has('market')) { // a stall under a leaf
+            const x = 432, b = 338; p.shadow(x, b, 40, 5); p.line([[x - 27, b], [x - 25, b - 46]], 4).line([[x + 27, b], [x + 25, b - 46]], 4);
+            k.solid(`M${x - 48} ${b - 38} Q${x - 26} ${b - 72} ${x + 14} ${b - 66} Q${x + 40} ${b - 64} ${x + 52} ${b - 44} Q${x + 24} ${b - 38} ${x + 4} ${b - 42} Q${x - 24} ${b - 46} ${x - 48} ${b - 38} Z`, '#8fbf5a', 7);
+            p.path(`M${x - 46} ${b - 39} Q${x} ${b - 62} ${x + 50} ${b - 45} M${x - 16} ${b - 51} l6 -12 M${x + 8} ${b - 53} l8 -9 M${x - 2} ${b - 53} l-2 9`, null, 1.8);
+            p.round(x - 34, b - 20, 68, 20, 4, '#a8713f'); [PINK, '#f7c948', PLUM, '#a5c96a', PINK].forEach((c, i) => p.oval(x - 25 + i * 12.5, b - 23, 6, 5.5, c, 1.8));
+            spot('market', x - 50, b - 72, 104, 74);
+        }
+        if (has('silo')) { // cells of honeycomb
+            const x = 768, b = 306, r = 15; p.shadow(x, b, 44, 6);
+            const cell = (cx, cy, c) => p.poly([0, 1, 2, 3, 4, 5].map(i => [cx + r * Math.sin(i * 1.0472), cy - r * Math.cos(i * 1.0472)]), c, 2.6);
+            [[-26, 15, '#e8a93a'], [0, 15, '#f7c948'], [26, 15, '#d98a3a'], [-13, 37.5, '#f7c948'], [13, 37.5, '#e8a93a'], [0, 60, '#f7c948']].forEach(([a, c, col]) => { cell(x + a, b - c, col); p.path(`M${x + a - 6} ${b - c - 4} q3 -5 8 -4`, null, 1.4); });
+            g.drawImage(resource(f.rare).c, x - 15, b - 32, 30, 30); spot('silo', x - 42, b - 78, 84, 80);
+        }
+        if (has('special')) { specialArt(p, g, 'bugs', 584, 366); spot('special', 574, 326, 92, 56); }
+        // homes of the creatures, each with one of them outside, the farthest first
+        const at = { ant: [72, 406], queenbug: [246, 438], spider: [722, 440], goliath: [908, 356], ladybug: [866, 448] };
+        f.tiers.map((c, i) => ({ c, id: 'dwell' + (i + 1), at: at[c] })).filter(q => has(q.id)).sort((a, b) => a.at[1] - b.at[1]).forEach(({ c, id, at: [x, b] }) => {
+            const s = { spider: .88, ladybug: .84 }[c] || 1, w = { ant: 60, queenbug: 60, spider: 80, goliath: 62, ladybug: 52 }[c] * s;
+            p.shadow(x, b, w + 8, 8); g.save(); g.translate(x, b); g.scale(s, s); BUG_HOMES[c](p, g, k, 0, 0); g.restore();
+            drawPiece(g, D.CREATURES[c].icon, 'white', x + w + 10, b + 8, 44, 48); spot(id, x - w, b - 128 * s, w * 2 + 30, 136 * s);
+        });
+        // ants carry leaves home
+        if (has('dwell1')) for (const [x, b] of [[372, 436], [404, 440], [436, 435]]) { drawPiece(g, 'Ant', 'white', x, b, 20, 22); p.path(`M${x - 13} ${b - 22} Q${x} ${b - 38} ${x + 14} ${b - 24} Q${x} ${b - 18} ${x - 13} ${b - 22} Z`, '#a5c96a', 1.8); }
+        bugFront(p, g, k);
+        g.restore();
+        return spots;
+    }
+
     // ---- The view of a town. `spots` collects clickable areas ----
     function townView(g, W, H, t, C, opts) {
+        if (t.faction === 'bugs') return bugTown(g, W, H, t, C, opts);
         const L = LAND[D.FACTIONS[t.faction].terrain];
         const f = D.FACTIONS[t.faction], p = pen(g);
         const spots = [];
         g.save(); g.scale(W / 1000, H / 460); g.lineJoin = g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = 3;
-        const sky = { classic: ['#8fc7e8', '#fdeccb'], bugs: ['#8f7fae', '#f0b99a'], medieval: ['#5b7fae', '#dbe9f2'], cyborgs: ['#7a5a5a', '#f0a070'], promoters: ['#6f7fb0', '#f3d3dc'] }[t.faction];
+        const sky = { classic: ['#8fc7e8', '#fdeccb'], medieval: ['#5b7fae', '#dbe9f2'], cyborgs: ['#7a5a5a', '#f0a070'], promoters: ['#6f7fb0', '#f3d3dc'] }[t.faction];
         const gr = g.createLinearGradient(0, 0, 0, 260); gr.addColorStop(0, sky[0]); gr.addColorStop(1, sky[1]);
         g.fillStyle = gr; g.fillRect(0, 0, 1000, 460);
         p.oval(840, 66, 32, 32, '#fff3c9', 0);
@@ -441,9 +639,9 @@
         p.path('M430 460 Q470 380 500 330 Q506 300 498 268 L526 268 Q540 310 552 340 Q580 400 640 460 Z', '#d3b283', 2);
         const has = id => C.hasBuilding(t, id);
         const wood = '#a8713f';
-        const pal = { classic: { w: '#efe6d3', r: '#d8475c', s: '#cdbfa5' }, bugs: { w: '#b98f63', r: '#7d5a8f', s: '#9c744c' }, medieval: { w: '#8c6a4c', r: '#f3f8fa', s: '#6b4a38' }, cyborgs: { w: '#8b8f99', r: '#d9764a', s: '#6d717c' }, promoters: { w: '#aeb4c4', r: '#3f5a86', s: '#8a90a3' } }[t.faction];
-        const body = (x, y, w, h) => (t.faction === 'bugs' ? p.path(`M${x - 6} ${y} Q${x - 4} ${y - h} ${x + w / 2} ${y - h - 10} Q${x + w + 4} ${y - h} ${x + w + 6} ${y} Z`, pal.w) : p.rect(x, y - h, w, h, pal.w));
-        const top = (x, y, w, h) => { if (t.faction === 'classic') p.cone(x, y, w, h, pal.r); else if (t.faction === 'bugs') p.path(`M${x - 4} ${y} Q${x + w / 2} ${y - h * 1.5} ${x + w + 4} ${y} Z`, pal.r); else if (t.faction === 'medieval' || t.faction === 'promoters') p.roof(x, y, w, h, pal.r); else p.rect(x - 4, y - 10, w + 8, 12, pal.r); };
+        const pal = { classic: { w: '#efe6d3', r: '#d8475c', s: '#cdbfa5' }, medieval: { w: '#8c6a4c', r: '#f3f8fa', s: '#6b4a38' }, cyborgs: { w: '#8b8f99', r: '#d9764a', s: '#6d717c' }, promoters: { w: '#aeb4c4', r: '#3f5a86', s: '#8a90a3' } }[t.faction];
+        const body = (x, y, w, h) => p.rect(x, y - h, w, h, pal.w);
+        const top = (x, y, w, h) => { if (t.faction === 'classic') p.cone(x, y, w, h, pal.r); else if (t.faction === 'medieval' || t.faction === 'promoters') p.roof(x, y, w, h, pal.r); else p.rect(x - 4, y - 10, w + 8, 12, pal.r); };
         const spot = (id, x, y, w, h) => spots.push({ id, x: x * W / 1000, y: y * H / 460, w: w * W / 1000, h: h * H / 460 });
 
         // walls first, behind everything
@@ -458,10 +656,10 @@
         const hl = has('hall4') ? 4 : has('hall3') ? 3 : has('hall2') ? 2 : 1;
         { const w = 70 + hl * 22, h = 40 + hl * 18, x = 512 - w / 2, y = 292;
             if (hl > 2) for (const q of [x - 20, x + w - 12]) { body(q, y, 32, h + 26); top(q, y - h - 26, 32, 34); }
-            body(x, y, w, h); if (t.faction !== 'bugs') top(x, y - h, w, 30 + hl * 6);
+            body(x, y, w, h); top(x, y - h, w, 30 + hl * 6);
             if (hl === 4) { body(495, y - h - 6, 34, 44); top(495, y - h - 48, 34, 40); }
             p.door(500, y, 24, 32); for (let q = x + 14; q < x + w - 8; q += 24) if (Math.abs(q - 512) > 18) p.win(q, y - h * .55, 4.5);
-            p.flag(512, y - h - (hl === 4 ? (t.faction === 'cyborgs' ? 58 : 86) : t.faction === 'bugs' ? 8 : t.faction === 'cyborgs' ? 10 : 26 + hl * 6), 26, opts.flag); spot('hall' + hl, x - 20, y - h - 60, w + 40, h + 60); }
+            p.flag(512, y - h - (hl === 4 ? (t.faction === 'cyborgs' ? 58 : 86) : t.faction === 'cyborgs' ? 10 : 26 + hl * 6), 26, opts.flag); spot('hall' + hl, x - 20, y - h - 60, w + 40, h + 60); }
         if (has('mage1')) { const lv = C.mageLevel(t), h = 60 + lv * 34, x = 640, y = 296; p.path(`M${x} ${y} L${x + 7} ${y - h} H${x + 41} L${x + 48} ${y} Z`, t.faction === 'cyborgs' ? '#8b8f99' : '#cfc5dc'); p.cone(x + 2, y - h, 44, 46, '#7a5b8f'); for (let i = 0; i <= lv; i++) p.win(x + 24, y - 24 - i * 32, 5); p.oval(x + 24, y - h - 48, 6, 6, '#7fd0e8', 2); spot('mage' + lv, x, y - h - 50, 48, h + 50); }
         if (has('tavern')) { const x = 300, y = 304; p.rect(x, y - 44, 74, 44, '#e8d7b5'); p.roof(x, y - 44, 74, 34, wood); p.door(x + 12, y, 18, 28).win(x + 52, y - 24, 6); p.line([[x + 74, y - 40], [x + 94, y - 40]], 3).round(x + 80, y - 38, 18, 16, 2, PINK, 2); spot('tavern', x - 4, y - 80, 100, 82); }
         if (has('market')) { const x = 402, y = 322; p.rect(x, y - 24, 62, 24, wood); p.line([[x + 3, y - 24], [x + 3, y - 52]], 4).line([[x + 59, y - 24], [x + 59, y - 52]], 4); for (let i = 0; i < 4; i++) p.path(`M${x - 6 + i * 18.5} ${y - 50} l4 -16 h16 l-2 16 q-9 8 -18 0 Z`, i % 2 ? '#fff' : PINK, 2); for (let i = 0; i < 4; i++) p.oval(x + 10 + i * 14, y - 27, 6, 5, ['#f7c948', '#e2506b', '#3fbf8e', '#a8713f'][i], 1.8); spot('market', x - 8, y - 70, 78, 72); }
@@ -474,8 +672,7 @@
             const id = 'dwell' + (i + 1);
             if (!has(id)) return;
             const w2 = w * .66;
-            if (t.faction === 'bugs') p.path(`M${x} ${y} Q${x + 2} ${y - h} ${x + w2 / 2} ${y - h - 12} Q${x + w2 - 2} ${y - h} ${x + w2} ${y} Z`, pal.w).path(`M${x + 8} ${y - h * .5} Q${x + w2 / 2} ${y - h * .3} ${x + w2 - 8} ${y - h * .5}`, null, 2).door(x + w2 / 2 - 11, y, 22, 26, '#3b2719');
-            else { p.rect(x + 4, y - h * .62, w2 - 8, h * .62, pal.w); if (t.faction === 'cyborgs') p.poly([[x, y - h * .6], [x, y - h], [x + w2 / 2, y - h * .72], [x + w2 / 2, y - h], [x + w2, y - h * .72], [x + w2, y - h * .6]], cols[i]); else p.roof(x + 4, y - h * .6, w2 - 8, h * .55, cols[i]); p.door(x + w2 / 2 - 10, y, 20, h * .4); if (i > f.tiers.length - 3) p.flag(x + w2 / 2, y - h * (t.faction === 'cyborgs' ? .72 : 1.12), 18, cols[i]); }
+            p.rect(x + 4, y - h * .62, w2 - 8, h * .62, pal.w); if (t.faction === 'cyborgs') p.poly([[x, y - h * .6], [x, y - h], [x + w2 / 2, y - h * .72], [x + w2 / 2, y - h], [x + w2, y - h * .72], [x + w2, y - h * .6]], cols[i]); else p.roof(x + 4, y - h * .6, w2 - 8, h * .55, cols[i]); p.door(x + w2 / 2 - 10, y, 20, h * .4); if (i > f.tiers.length - 3) p.flag(x + w2 / 2, y - h * (t.faction === 'cyborgs' ? .72 : 1.12), 18, cols[i]);
             drawPiece(g, D.CREATURES[f.tiers[i]].icon, 'white', x + w - 14, y + 6, 48, 52);
             spot(id, x, y - h - 10, w + 12, h + 18);
         });
