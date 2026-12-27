@@ -551,7 +551,7 @@
         if (id === 'freeze') return upTo(D.freezeLimit(pow)).filter(t => !frozenLeft(B, at(B, t.x, t.y)));
         if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
         if (id === 'polymorph') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !/Knight\.png$/.test(p.icon)));
-        if (id === 'stone') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
+        if (id === 'stone' || id === 'brood') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
         if (id === 'storm') return spots(B.state.board.filter(s => stormHits(B, color, s).length));
         if (id === 'meteor') return B.state.board.map(s => ({ x: s.x, y: s.y }));
         if (id === 'blink' || id === 'flash') {
@@ -564,6 +564,13 @@
         B.state.pieces.splice(B.state.pieces.indexOf(p), 1);
         if (p.cid && p.cid !== 'hero') B.sides[p.color].fallen.push(p.cid);
         B.sinceCapture = 0;
+    }
+    // A piece that joins from the caster's next turn on and is gone after the battle.
+    function summon(B, color, name, spot) {
+        const p = factory(name)(color, spot.x, spot.y);
+        p.uid = B.nextUid++; p.cid = null;
+        B.resting[p.uid] = B.ply;
+        B.state.pieces.push(p);
     }
     // Returns {text, hits: [{x, y}]} or null.
     function cast(B, color, id, target, second, rnd) {
@@ -589,13 +596,10 @@
             const free = antSquares(B, color);
             for (let n = D.antCount(pow); n > 0 && free.length; n--) {
                 const [spot] = free.splice(Math.floor((rnd || Math.random)() * free.length), 1);
-                const ant = factory('antFactory')(color, spot.x, spot.y);
-                ant.uid = B.nextUid++; ant.cid = null; // summoned, gone after the battle
-                B.resting[ant.uid] = B.ply;
-                B.state.pieces.push(ant);
+                summon(B, color, 'antFactory', spot);
                 hits.push({ x: spot.x, y: spot.y });
             }
-        }
+        } else if (id === 'brood') summon(B, color, 'queenbugFactory', target);
         else if (id === 'blink' || id === 'flash') {
             if (!second || !targets(B, color, id, target).some(t => t.x === second.x && t.y === second.y)) return null;
             p.x = second.x; p.y = second.y; hits.push(second);
@@ -696,6 +700,12 @@
         const storm = has('storm') && targets(B, color, 'storm').map(t => ({ t, worth: total(t) })).sort((a, b) => b.worth - a.worth)[0];
         if (storm && storm.worth >= 2 && storm.worth >= ants && (!shot || storm.worth > shot.worth)) return cast(B, color, 'storm', storm.t);
         if (shot && shot.worth >= ants) return cast(B, color, shot.id, shot.t);
+        // a Queen Bug in the middle of the board, safe and with room for her Ants to march
+        if (has('brood') && ants < 2.5 && mine(B, color).filter(p => /QueenBug/.test(p.icon)).length < 2) {
+            const [y, dy] = color === 'white' ? [4, -1] : [3, 1], hit = mine(B, other(color)).flatMap(p => reach(B, p));
+            const spot = targets(B, color, 'brood').find(t => t.y === y && square(B, t.x, y + dy) && !at(B, t.x, y + dy) && !hit.some(q => q.x === t.x && q.y === y));
+            if (spot) return cast(B, color, 'brood', spot);
+        }
         return ants ? cast(B, color, 'ants') : null;
     }
 

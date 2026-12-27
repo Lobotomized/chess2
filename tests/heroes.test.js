@@ -746,8 +746,8 @@ describe('battle board', () => {
             expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();
             expect(R.heroPieces(B, 'white')).toHaveLength(2);
         });
-        test('the level 2 spells are the six of the design', () => {
-            expect(Object.values(D.SPELLS).filter(q => q.level === 2).map(q => [q.name, q.mana])).toEqual([['Fireball', 20], ['Magic Sword', 10], ['Magic Storm', 20], ['Freeze', 10], ['Flash', 10], ['Astrology', 30]]);
+        test('the level 2 spells are the seven of the design', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.level === 2).map(q => [q.name, q.mana])).toEqual([['Fireball', 20], ['Magic Sword', 10], ['Magic Storm', 20], ['Freeze', 10], ['Flash', 10], ['Myrmecology 2', 15], ['Astrology', 30]]);
         });
         test('Fireball, Magic Sword and Freeze reach as far as their formulas say', () => {
             for (const [id, pow, below, above] of [['fireball', 19, 'bishop', 'rook'], ['fireball', 20, 'rook', 'horse'], ['sword', 19, 'fencer', 'rook'], ['sword', 20, 'rook', 'horse'], ['freeze', 14, 'fencer', 'rook'], ['freeze', 15, 'rook', 'horse']]) {
@@ -797,6 +797,32 @@ describe('battle board', () => {
             expect(R.movesOf(B, q).length).toBeGreaterThan(0);
             R.pass(B);
             expect(has(R.movesOf(B, r), 4, 4)).toBe(true);
+        });
+        test('Myrmecology 2 puts a Queen Bug on any empty square, who waits a turn and never joins the army', () => {
+            const B = duel({ pow: 9 }), k = R.heroPieces(B, 'black')[0];
+            put(B, 'white', 'rook', 7, 7); put(B, 'black', 'rook', 0, 0);
+            expect(R.targets(B, 'white', 'brood')).toHaveLength(60);
+            expect(R.cast(B, 'white', 'brood', { x: k.x, y: k.y })).toBeNull();
+            expect(R.cast(B, 'white', 'brood', { x: 4, y: 5 })).toBeTruthy();
+            const q = R.at(B, 4, 5);
+            expect(q).toMatchObject({ icon: 'whiteQueenBug.png', cid: null });
+            expect(R.movesOf(B, q)).toEqual([]);
+            expect(R.boardValue(B, 'white')).toBe(5);
+            R.pass(B); R.pass(B);
+            expect(R.move(B, { x: 4, y: 5 }, { x: 4, y: 4 })).toBeTruthy();
+            expect(has(R.reach(B, R.at(B, 4, 4)), 4, 2)).toBe(true);
+        });
+        test('a Queen Bug right next to the enemy hero cannot threaten him, as her Ants march away', () => {
+            const k0 = R.heroPieces(duel({}), 'black')[0];
+            for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [-1, 1], [1, 1], [0, 2]]) for (const [ax, ay] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+                const B = duel({});
+                put(B, 'white', 'rook', 0, 7); put(B, 'black', 'pawn', 0, 1);
+                const x = k0.x + dx, y = k0.y + dy;
+                R.cast(B, 'white', 'brood', { x, y });
+                for (let i = 0; i < 4; i++) R.pass(B);
+                if (!R.move(B, { x, y }, { x: x + ax, y: y + ay })) continue;
+                expect(R.heroInDanger(B, 'black')).toBe(false);
+            }
         });
         test('Astrology goes two of your turns back, and needs both', () => {
             const B = duel({ pow: 1 });
