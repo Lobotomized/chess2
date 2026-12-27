@@ -239,11 +239,19 @@
         brood: { name: 'Myrmecology 2', level: 2, mana: 15, where: 'battle', target: 'empty', text: () => 'Summons a Queen Bug on an empty square of your choice. She can lay Ants from your next turn on and fights until the battle ends. Ants she lays on the enemy half march back toward your side.' },
         astrology: { name: 'Astrology', level: 2, mana: 30, where: 'battle', target: 'none', text: () => 'Takes the battle two of your turns back, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
+        apocalypse: { name: 'Magicopalypse', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(boltLimit(p))} in a 4 by 4 area. Heroes are immune.` },
+        death: { name: 'Death', level: 3, mana: 30, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(deathLimit(p))}. Heroes are immune.` },
+        swarm: { name: 'Myrmecology 3', level: 3, mana: 30, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Queen Bug on a random empty square. She' : `${antCount(p)} Queen Bugs on random empty squares. They`} can lay Ants from your next turn on and will fight until the battle ends.` },
+        winter: { name: 'Winter in a Bottle', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Every enemy piece worth up to ${fmt(freezeLimit(p))} in a 3 by 3 area cannot move for ${turns(FREEZE_TURNS)}. Heroes are immune.` },
+        incinerate: { name: 'Incinerate', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(fireLimit(p))} in a 2 by 2 area. Heroes are immune.` },
+        revive: { name: 'Revive', level: 3, mana: 40, where: 'battle', target: 'none', text: () => 'Your strongest fallen piece returns on a random empty square. It can move from your next turn on.' },
+        swords: { name: 'Storm of Swords', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(swordLimit(p))} in a 2 by 2 area. Heroes are immune.` },
         portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
     };
     function boltLimit(p) { return (10 + p) / 10; }
     function fireLimit(p) { return (30 + p) / 10; }
     function swordLimit(p) { return (5 + p) / 5; }
+    function deathLimit(p) { return (2 + p) / 2; }
     function freezeLimit(p) { return (10 + p) / 5; }
     const FREEZE_TURNS = 3;
     const HASTE_FROM = 3; // points a piece must be worth to be hasted
@@ -335,7 +343,7 @@
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, fireLimit, swordLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns,
+        boltLimit, fireLimit, swordLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

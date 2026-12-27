@@ -983,10 +983,10 @@
     // ---- Spells ----
     // Games saved before the spells were redone still hold the old ones.
     function renewSpells(G) {
-        const now = { ward: 'haste', frost: 'ants', march: 'freeze' };
+        const now = { ward: 'haste', frost: 'ants', march: 'freeze', rally: 'revive', meteor: 'apocalypse' };
         const swap = list => [...new Set(list.map(s => now[s] || s).filter(s => D.SPELLS[s]))];
         for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) h.spells = swap(h.spells);
-        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), [...new Set([...swap(t.spells[1]), 'fireball'])].filter(q => q !== 'blink').slice(0, 2), swap([...t.spells[2], 'portal'])];
+        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), [...new Set([...swap(t.spells[1]), 'fireball'])].filter(q => q !== 'blink').slice(0, 2), swap([...t.spells[2], 'revive', 'apocalypse']).slice(0, 2)];
         for (const o of Object.values(G.objects)) if (o.type === 'shrine') o.spell = now[o.spell] || o.spell;
         return G;
     }

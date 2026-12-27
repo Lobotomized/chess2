@@ -223,6 +223,7 @@
         B.wards[p.uid] = { until, orig: p.afterThisPieceTaken };
         p.afterThisPieceTaken = neverTaken;
     }
+    function freeze(B, p) { B.frozen[p.uid] = B.ply + 2 * D.FREEZE_TURNS; }
     function haste(B, p, until) {
         B.hasted[p.uid] = { until };
         keepHasted(B);
@@ -497,7 +498,8 @@
         if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
         if (id === 'clairvoyance' && !earlier(B, 1)) return 'You have no earlier turn yet';
         if (id === 'astrology' && !earlier(B, 2)) return 'You need two earlier turns';
-        if (id === 'ants' && !antSquares(B, color).length) return 'No empty squares';
+        if (id === 'revive' && !B.sides[color].fallen.length) return 'Nobody to bring back';
+        if ((id === 'ants' || id === 'swarm' || id === 'revive') && !antSquares(B, color).length) return 'No empty squares';
         return null;
     }
     // Summoned and promoted pieces count as what they are on the board.
@@ -507,7 +509,7 @@
         return c && p.icon.includes(c.icon) ? c.pts : p.value;
     };
     const lastRow = color => (color === 'white' ? 0 : SIZE - 1);
-    // An Ant on its last row would be stuck there.
+    // Where pieces may appear at random: not on their last row, where many would be stuck.
     const antSquares = (B, color) => B.state.board.filter(s => s.y !== lastRow(color) && !at(B, s.x, s.y));
     // Up to `range` squares along a queen's lines, over anything. Blink alone cannot
     // promote a piece or leave one stuck at the end of its road, nor carry a king who wins by arriving into the enemy half.
@@ -522,10 +524,21 @@
         return out;
     }
     // Spells that destroy one enemy piece, and up to what worth
-    const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit };
-    // The 2 by 2 squares a storm covers when aimed at x, y. It always fits on the board.
-    const stormArea = (x, y) => [0, 1, 2, 3].map(i => ({ x: Math.min(SIZE - 2, x) + i % 2, y: Math.min(SIZE - 2, y) + (i >> 1) }));
-    const stormHits = (B, color, t) => mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= D.boltLimit(C.stat(B.sides[color].hero, 'pow')) && stormArea(t.x, t.y).some(s => s.x === p.x && s.y === p.y));
+    const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit, death: D.deathLimit };
+    // Spells that strike every enemy piece up to a worth in a square of `size` by `size`
+    const AREAS = {
+        storm: { size: 2, limit: D.boltLimit }, incinerate: { size: 2, limit: D.fireLimit }, swords: { size: 2, limit: D.swordLimit },
+        apocalypse: { size: 4, limit: D.boltLimit }, winter: { size: 3, limit: D.freezeLimit, freezes: true },
+    };
+    // The squares such a spell covers when aimed at x, y. The area always fits on the board.
+    function areaOf(id, x, y) {
+        const n = AREAS[id].size, from = v => Math.min(SIZE - n, Math.max(0, v - ((n - 1) >> 1)));
+        return Array.from({ length: n * n }, (_, i) => ({ x: from(x) + i % n, y: from(y) + Math.floor(i / n) }));
+    }
+    function areaHits(B, color, id, t) {
+        const a = AREAS[id], limit = a.limit(C.stat(B.sides[color].hero, 'pow')), area = areaOf(id, t.x, t.y);
+        return mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= limit && !(a.freezes && frozenLeft(B, p)) && area.some(s => s.x === p.x && s.y === p.y));
+    }
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
     function targets(B, color, id, first) {
         const h = B.sides[color].hero, pow = C.stat(h, 'pow');
@@ -536,7 +549,7 @@
         if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
         if (id === 'polymorph') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !/Knight\.png$/.test(p.icon)));
         if (id === 'stone' || id === 'brood') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
-        if (id === 'storm') return spots(B.state.board.filter(s => stormHits(B, color, s).length));
+        if (AREAS[id]) return spots(B.state.board.filter(s => areaHits(B, color, id, s).length));
         if (id === 'blink' || id === 'flash') {
             const range = D.blinkRange(pow), p = first && at(B, first.x, first.y);
             return first ? (p ? blinkSquares(B, p, range) : []) : spots(B.state.pieces.filter(q => (q.color === color || (id === 'flash' && q.cid !== 'hero')) && blinkSquares(B, q, range).length));
@@ -548,6 +561,8 @@
         if (p.cid && p.cid !== 'hero') B.sides[p.color].fallen.push(p.cid);
         B.sinceCapture = 0;
     }
+    const randomOf = (list, rnd) => list[Math.floor((rnd || Math.random)() * list.length)];
+    const strongestFallen = (B, color) => B.sides[color].fallen.slice().sort((a, b) => D.CREATURES[b].pts - D.CREATURES[a].pts)[0];
     // A piece that joins from the caster's next turn on and is gone after the battle.
     function summon(B, color, name, spot) {
         const p = factory(name)(color, spot.x, spot.y);
@@ -564,9 +579,9 @@
         const p = target && at(B, target.x, target.y);
         let hits = target ? [{ x: target.x, y: target.y }] : [];
         if (KILLS[id]) kill(B, p);
-        else if (id === 'storm') {
-            stormHits(B, color, target).forEach(q => kill(B, q));
-            hits = stormArea(target.x, target.y);
+        else if (AREAS[id]) {
+            areaHits(B, color, id, target).forEach(q => { if (AREAS[id].freezes) freeze(B, q); else kill(B, q); });
+            hits = areaOf(id, target.x, target.y);
         } else if (id === 'haste') haste(B, p, B.ply + 2 * D.hasteTurns(pow) - 1);
         else if (id === 'polymorph') morph(B, p, B.ply + 2 * D.morphTurns(pow));
         else if (id === 'stone') {
@@ -574,14 +589,21 @@
             B.stones.push({ x: target.x, y: target.y, until: B.ply + 2 * D.wallTurns(pow) });
         } else if (id === 'clairvoyance') rewind(B, color, 1);
         else if (id === 'astrology') rewind(B, color, 2);
-        else if (id === 'freeze') B.frozen[p.uid] = B.ply + 2 * D.FREEZE_TURNS;
-        else if (id === 'ants') {
-            const free = antSquares(B, color);
-            for (let n = D.antCount(pow); n > 0 && free.length; n--) {
-                const [spot] = free.splice(Math.floor((rnd || Math.random)() * free.length), 1);
-                summon(B, color, 'antFactory', spot);
+        else if (id === 'freeze') freeze(B, p);
+        else if (id === 'ants' || id === 'swarm') {
+            for (let n = D.antCount(pow); n > 0 && antSquares(B, color).length; n--) {
+                const spot = randomOf(antSquares(B, color), rnd);
+                summon(B, color, id === 'ants' ? 'antFactory' : 'queenbugFactory', spot);
                 hits.push({ x: spot.x, y: spot.y });
             }
+        } else if (id === 'revive') {
+            const cid = strongestFallen(B, color), spot = randomOf(antSquares(B, color), rnd);
+            s.fallen.splice(s.fallen.indexOf(cid), 1);
+            const back = makePiece(B, color, cid, spot.x, spot.y);
+            B.state.pieces.push(back);
+            B.resting[back.uid] = B.ply;
+            catchUp(B, color, back);
+            hits = [{ x: spot.x, y: spot.y }];
         } else if (id === 'brood') summon(B, color, 'queenbugFactory', target);
         else if (id === 'blink' || id === 'flash') {
             if (!second || !targets(B, color, id, target).some(t => t.x === second.x && t.y === second.y)) return null;
@@ -664,16 +686,19 @@
             const t = targets(B, color, 'haste').find(q => !hasteLeft(B, at(B, q.x, q.y)) && hasteThreat(B, at(B, q.x, q.y)));
             if (t) return cast(B, color, 'haste', { x: t.x, y: t.y });
         }
-        // the best target any of the killing spells reaches, for the least mana
-        const shot = Object.keys(KILLS).filter(has).flatMap(id => targets(B, color, id).map(t => ({ id, t, worth: worth(t) })).filter(q => q.worth >= KILLS[id](pow) * 0.5))
+        if (has('revive') && D.CREATURES[strongestFallen(B, color)].pts >= 5) return cast(B, color, 'revive');
+        // the most any of the killing spells can take, for the least mana
+        const total = (id, t) => areaHits(B, color, id, t).reduce((n, p) => n + pieceValue(p), 0);
+        const best = (id, least) => targets(B, color, id).map(t => ({ id, t, worth: AREAS[id] ? total(id, t) : worth(t) })).filter(q => q.worth >= least);
+        const shot = [...Object.keys(KILLS).filter(has).flatMap(id => best(id, KILLS[id](pow) * 0.5)), ...Object.keys(AREAS).filter(id => has(id) && !AREAS[id].freezes).flatMap(id => best(id, 2))]
             .sort((a, b) => b.worth - a.worth || C.spellCost(h, a.id) - C.spellCost(h, b.id))[0];
-        const ants = has('ants') ? D.antCount(pow) * 0.6 : 0;
-        const total = t => stormHits(B, color, t).reduce((n, p) => n + pieceValue(p), 0);
-        const storm = has('storm') && targets(B, color, 'storm').map(t => ({ t, worth: total(t) })).sort((a, b) => b.worth - a.worth)[0];
-        if (storm && storm.worth >= 2 && storm.worth >= ants && (!shot || storm.worth > shot.worth)) return cast(B, color, 'storm', storm.t);
+        const ants = has('ants') ? D.antCount(pow) * 0.6 : 0, queens = mine(B, color).filter(p => /QueenBug/.test(p.icon)).length;
         if (shot && shot.worth >= ants) return cast(B, color, shot.id, shot.t);
+        const cold = has('winter') && best('winter', 6).sort((a, b) => b.worth - a.worth)[0];
+        if (cold) return cast(B, color, 'winter', cold.t);
+        if (has('swarm') && queens < 2) return cast(B, color, 'swarm');
         // a Queen Bug in the middle of the board, safe and with room for her Ants to march
-        if (has('brood') && ants < 2.5 && mine(B, color).filter(p => /QueenBug/.test(p.icon)).length < 2) {
+        if (has('brood') && ants < 2.5 && queens < 2) {
             const [y, dy] = color === 'white' ? [4, -1] : [3, 1], hit = mine(B, other(color)).flatMap(p => reach(B, p));
             const spot = targets(B, color, 'brood').find(t => t.y === y && square(B, t.x, y + dy) && !at(B, t.x, y + dy) && !hit.some(q => q.x === t.x && q.y === y));
             if (spot) return cast(B, color, 'brood', spot);
@@ -719,7 +744,7 @@
     const api = {
         SIZE, create, start, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, mayStand,
         heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, hasteLeft, frozenLeft, morphOf, stoneAt, isResting, pieceValue, boardValue, retreat, surrender, quickFinish,
-        canCast, targets, stormArea, cast, aiCast, aiRequest, aiPlay, other,
+        canCast, targets, areaOf, cast, aiCast, aiRequest, aiPlay, other,
     };
     if (node) module.exports = api;
     else root.HeroesBattle = api;
