@@ -218,6 +218,7 @@
         learning: { name: 'Learning', text: ['+20% experience', '+40% experience', '+60% experience'] },
         wisdom: { name: 'Wisdom', text: ['Can cast level 2 spells', 'Can cast level 2 and 3 spells', 'Can cast every spell, and all spells cost 20% less mana'] },
         mysticism: { name: 'Mysticism', text: ['+10 mana a day', '+20 mana a day', '+40 mana a day'] },
+        resistance: { name: 'Magic Resistance', text: ['Enemy spells cost 20% more mana in battle', 'Enemy spells cost 50% more mana in battle', 'Enemy spells cost 100% more mana in battle'] },
         intelligence: { name: 'Intelligence', text: ['+25% mana', '+50% mana', '+100% mana'] },
         diplomacy: { name: 'Diplomacy', text: ['Some neutral creatures join you, but never Bugs', 'More neutral creatures join you, but never Bugs', 'Many neutral creatures join you, but never Bugs'] },
         medic: { name: 'First Aid', text: ['Save a random fallen piece after a battle', 'Save 2 random fallen pieces', 'Save 3 random fallen pieces'] },

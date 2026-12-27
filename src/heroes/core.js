@@ -168,7 +168,9 @@
     function openingMoves(h) {
         return h ? sumArt(h, 'opening') : 0;
     }
-    function spellCost(h, id) { return Math.round(D.SPELLS[id].mana * (skillRank(h, 'wisdom') >= 3 ? 0.8 : 1)); }
+    const resistOf = foe => (foe ? [0, 20, 50, 100][skillRank(foe, 'resistance')] : 0); // in percent
+    // `foe` is the enemy hero in a battle, whose Magic Resistance raises the cost.
+    function spellCost(h, id, foe) { return Math.round(D.SPELLS[id].mana * (skillRank(h, 'wisdom') >= 3 ? 80 : 100) * (100 + resistOf(foe)) / 10000); }
     // Any hero can learn any spell, but level 2 and 3 can only be cast with enough
     // Wisdom. Returns what is missing, or an empty string.
     function wisdomFor(h, id) {
@@ -1511,7 +1513,7 @@
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, spellCost, wisdomFor, heroPower, heroFactor,
+        xpForLevel, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, spellCost, resistOf, wisdomFor, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hasSpecial, stockShop, artifactPrice, buyArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,

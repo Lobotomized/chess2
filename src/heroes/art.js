@@ -377,7 +377,7 @@
         });
     }
     function skillIcon(id) {
-        const m = { pathfinding: '⛰', marching: '➤', scouting: '◉', estates: '¤', tradesman: '⚒', learning: '✎', wisdom: '✦', mysticism: '☾', intelligence: '✺', medic: '✚', diplomacy: '❦' };
+        const m = { pathfinding: '⛰', marching: '➤', scouting: '◉', estates: '¤', tradesman: '⚒', learning: '✎', wisdom: '✦', mysticism: '☾', intelligence: '✺', resistance: '⛨', medic: '✚', diplomacy: '❦' };
         return m[id];
     }
 

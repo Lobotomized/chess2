@@ -210,6 +210,21 @@ describe('adventure rules', () => {
         expect(mood(3, [{ cid: 'ant', n: 7 }])).toBe('fight');
         expect(mood(3, [{ cid: 'pawn', n: 4 }, { cid: 'queenbug', n: 1 }])).toBe('fight');
     });
+    test('Magic Resistance makes enemy spells dearer in battle, on top of Wisdom', () => {
+        const foe = rank => lord({ skills: rank ? { resistance: rank } : {} });
+        const cost = (wisdom, id) => [0, 1, 2, 3].map(r => C.spellCost(lord({ skills: { wisdom } }), id, foe(r)));
+        expect(cost(2, 'bolt')).toEqual([10, 12, 15, 20]);
+        expect(cost(3, 'bolt')).toEqual([8, 10, 12, 16]);
+        expect(cost(3, 'blink')).toEqual([4, 5, 6, 8]);
+        const army = [{ cid: 'pawn', n: 6 }];
+        const start = mana => R.start(R.create({ name: 'A', hero: lord({ mana }), led: true, human: true, army }, { name: 'D', hero: foe(3), led: true, army }));
+        const poor = start(19);
+        expect(R.canCast(poor, poor.attColor, 'bolt')).toBe('Not enough mana');
+        const B = start(25), me = B.attColor, pawn = R.targets(B, me, 'bolt')[0];
+        expect(R.canCast(B, me, 'bolt')).toBeFalsy();
+        R.cast(B, me, 'bolt', pawn);
+        expect(B.sides[me].hero.mana).toBe(5);
+    });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
         expect(got).toEqual([100, 120, 140, 160]);

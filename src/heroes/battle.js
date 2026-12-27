@@ -488,6 +488,8 @@
     }
 
     // ---- Spells: one per side and round, cast before moving ----
+    const foeHero = (B, color) => B.sides[other(color)].hero;
+    const costOf = (B, color, id) => C.spellCost(B.sides[color].hero, id, foeHero(B, color));
     function canCast(B, color, id) {
         const s = B.sides[color], h = s.hero;
         if (!h) return 'No hero';
@@ -495,7 +497,7 @@
         if (B.quiet) return 'Not during extra moves';
         if (s.castPly === B.ply) return 'One spell per turn';
         if (C.wisdomFor(h, id)) return C.wisdomFor(h, id);
-        if (h.mana < C.spellCost(h, id)) return 'Not enough mana';
+        if (h.mana < costOf(B, color, id)) return 'Not enough mana';
         if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
         if (id === 'clairvoyance' && !earlier(B, 1)) return 'You have no earlier turn yet';
         if (id === 'astrology' && !earlier(B, 2)) return 'You need two earlier turns';
@@ -613,7 +615,7 @@
             if (p.color === color) B.resting[p.uid] = B.ply; else ward(B, p, B.ply + 1);
             catchUp(B, p.color); // kings who advance wake their army
         }
-        h.mana -= C.spellCost(h, id);
+        h.mana -= costOf(B, color, id);
         s.castPly = B.ply;
         const text = `${s.name} casts ${spell.name}.`;
         say(B, text);
@@ -692,7 +694,7 @@
         const total = (id, t) => areaHits(B, color, id, t).reduce((n, p) => n + pieceValue(p), 0);
         const best = (id, least) => targets(B, color, id).map(t => ({ id, t, worth: AREAS[id] ? total(id, t) : worth(t) })).filter(q => q.worth >= least);
         const shot = [...Object.keys(KILLS).filter(has).flatMap(id => best(id, KILLS[id](pow) * 0.5)), ...Object.keys(AREAS).filter(id => has(id) && !AREAS[id].freezes).flatMap(id => best(id, 2))]
-            .sort((a, b) => b.worth - a.worth || C.spellCost(h, a.id) - C.spellCost(h, b.id))[0];
+            .sort((a, b) => b.worth - a.worth || costOf(B, color, a.id) - costOf(B, color, b.id))[0];
         const ants = has('ants') ? D.antCount(pow) * 0.6 : 0, queens = mine(B, color).filter(p => /QueenBug/.test(p.icon)).length;
         if (shot && shot.worth >= ants) return cast(B, color, shot.id, shot.t);
         const cold = has('winter') && best('winter', 6).sort((a, b) => b.worth - a.worth)[0];
@@ -743,7 +745,7 @@
         return { passed: true, breach: pass(B), over: !!B.result };
     }
     const api = {
-        SIZE, create, start, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, mayStand,
+        SIZE, create, start, costOf, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, mayStand,
         heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, hasteLeft, frozenLeft, morphOf, stoneAt, isResting, pieceValue, boardValue, retreat, surrender, quickFinish,
         canCast, targets, areaOf, cast, aiCast, aiRequest, aiPlay, other,
     };
