@@ -301,13 +301,14 @@ describe('adventure rules', () => {
         }
     });
     test.each([
-        ['Bram', { pow: 0, know: 1, lead: 34, log: 0, init: 0 }],
-        ['Ferrow', { pow: 0, know: 1, lead: 18, log: 4, init: 0 }],
-        ['Nettle', { pow: 2, know: 3, lead: 18, log: 0, init: 0 }],
-    ])('%s has its own starting properties', (hero, props) => {
-        const G = C.newGame({ seed: 3, faction: 'medieval', opponents: 1, hero });
+        ['medieval', 'Bram', { pow: 0, know: 1, lead: 34, log: 0, init: 0 }],
+        ['medieval', 'Ferrow', { pow: 0, know: 1, lead: 18, log: 4, init: 0 }],
+        ['medieval', 'Nettle', { pow: 2, know: 3, lead: 18, log: 0, init: 0 }],
+        ['classic', 'Petra', { pow: 6, know: 3, lead: 28, log: 1, init: 1 }],
+    ])('%s: %s has its own starting properties', (faction, hero, props) => {
+        const G = C.newGame({ seed: 3, faction, opponents: 1, hero });
         expect(C.heroesOf(G, 0)[0]).toMatchObject({ name: hero, ...props });
-        expect(C.startingHero('medieval', hero)).toMatchObject(props);
+        expect(C.startingHero(faction, hero)).toMatchObject(props);
     });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });

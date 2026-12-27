@@ -89,7 +89,7 @@
             towns: ['Ivory Gate', 'Castling Hill', 'Eight Ranks', 'Fianchetto'],
             heroes: [
                 { name: 'Aldous', leader: 'king', fav: 'lead', skill: 'diplomacy', army: { pawn: 11 } },
-                { name: 'Petra', leader: 'king', fav: 'know', skill: 'wisdom', army: { pawn: 5, bishop: 2 } },
+                { name: 'Petra', leader: 'king', fav: 'know', props: { pow: 6, log: 1, init: 1 }, skill: 'wisdom', army: { pawn: 5, bishop: 2 } },
                 { name: 'Ruy', leader: 'king', fav: 'log', skill: 'marching', army: { pawn: 3, knight: 3 } },
                 { name: 'Caissa', leader: 'king', fav: 'pow', skill: 'intelligence', army: { pawn: 8, bishop: 1 } },
                 { name: 'Gideon', leader: 'king', fav: 'lead', skill: 'medic', army: { pawn: 6, knight: 2 } },
