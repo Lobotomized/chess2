@@ -305,6 +305,7 @@ describe('adventure rules', () => {
         ['medieval', 'Ferrow', { pow: 0, know: 1, lead: 18, log: 4, init: 0 }],
         ['medieval', 'Nettle', { pow: 2, know: 3, lead: 18, log: 0, init: 0 }],
         ['classic', 'Gideon', { pow: 1, know: 1, lead: 32, log: 4, init: 4 }],
+        ['bugs', 'Kessith', { pow: 6, know: 6, lead: 43, log: 1, init: 1 }],
         ['classic', 'Ruy', { pow: 1, know: 1, lead: 28, log: 7, init: 2 }],
         ['classic', 'Petra', { pow: 6, know: 3, lead: 28, log: 1, init: 1 }],
     ])('%s: %s has its own starting properties', (faction, hero, props) => {
