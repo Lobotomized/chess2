@@ -240,7 +240,7 @@
         astrology: { name: 'Astrology', level: 2, mana: 30, where: 'battle', target: 'none', text: () => 'Takes the battle two of your turns back, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
         apocalypse: { name: 'Magicopalypse', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(boltLimit(p))} in a 4 by 4 area. Heroes are immune.` },
-        death: { name: 'Death', level: 3, mana: 30, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(deathLimit(p))}. Heroes are immune.` },
+        death: { name: 'Death', level: 3, mana: 50, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(deathLimit(p))}. Heroes are immune.` },
         swarm: { name: 'Myrmecology 3', level: 3, mana: 30, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Queen Bug on a random empty square. She' : `${antCount(p)} Queen Bugs on random empty squares. They`} can lay Ants from your next turn on and will fight until the battle ends.` },
         winter: { name: 'Winter in a Bottle', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Every enemy piece worth up to ${fmt(freezeLimit(p))} in a 3 by 3 area cannot move for ${turns(FREEZE_TURNS)}. Heroes are immune.` },
         incinerate: { name: 'Incinerate', level: 3, mana: 30, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(burnLimit(p))}. Heroes are immune.` },

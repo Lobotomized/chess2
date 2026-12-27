@@ -835,7 +835,7 @@ describe('battle board', () => {
             expect([B.sides.white.hero.mana, B.sides.black.hero.mana]).toEqual([20, 50]);
         });
         test('the level 3 spells are the seven of the design', () => {
-            expect(Object.values(D.SPELLS).filter(q => q.level === 3 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Magicopalypse', 30], ['Death', 30], ['Myrmecology 3', 30], ['Winter in a Bottle', 30], ['Incinerate', 30], ['Revive', 40], ['Storm of Swords', 30]]);
+            expect(Object.values(D.SPELLS).filter(q => q.level === 3 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Magicopalypse', 30], ['Death', 50], ['Myrmecology 3', 30], ['Winter in a Bottle', 30], ['Incinerate', 30], ['Revive', 40], ['Storm of Swords', 30]]);
         });
         test('Incinerate reaches 4.5 plus a tenth of Power, on one piece', () => {
             for (const [pow, n] of [[4, 1], [5, 2]]) {
