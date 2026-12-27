@@ -186,7 +186,7 @@
 
     // `c` is a hero of the pool: {name, faction}. The rest is in data.js.
     function makeHero(G, c) {
-        const f = D.FACTIONS[c.faction], born = f.heroes.find(q => q.name === c.name);
+        const f = D.FACTIONS[c.faction], born = bornAs(c);
         const h = {
             id: 'h' + G.nextId++, name: c.name, faction: c.faction, leader: born.leader, owner: null, x: -1, y: -1,
             level: 1, xp: 0, ...D.LEADERS[born.leader].props,
@@ -194,13 +194,16 @@
         };
         h[born.fav] += D.STAT_STEP[born.fav];
         if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle')));
-        h.army = [{ cid: f.tiers[0], n: rint(G, 6, 8) }, { cid: f.tiers[1], n: rint(G, 1, 2) }];
+        // some heroes always bring the same army, the others a few of the first two tiers
+        h.army = born.army ? Object.entries(born.army).map(([cid, n]) => ({ cid, n })) : [{ cid: f.tiers[0], n: rint(G, 6, 8) }, { cid: f.tiers[1], n: rint(G, 1, 2) }];
         h.mana = manaMax(h);
         return h;
     }
     // Every named hero exists once: hired, waiting in a tavern, or in the pool.
+    // Saved games can still hold heroes who were since removed: they play on, but are not offered again.
+    const bornAs = c => D.FACTIONS[c.faction].heroes.find(q => q.name === c.name);
     function drawHero(G, factions) {
-        const i = pick(G, G.pool.map((c, k) => k).filter(k => factions.includes(G.pool[k].faction)));
+        const i = pick(G, G.pool.map((c, k) => k).filter(k => factions.includes(G.pool[k].faction) && bornAs(G.pool[k])));
         return i === undefined ? null : makeHero(G, G.pool.splice(i, 1)[0]);
     }
     // The first seat is for a hero of the player's own race, the second for one
@@ -1254,7 +1257,7 @@
         for (const p of G.players) {
             const t = townsOf(G, p.id)[0];
             const h = drawHero(G, [p.faction]);
-            h.army.push({ cid: D.FACTIONS[p.faction].tiers[2], n: 2 });
+            addToArmy(h.army, D.FACTIONS[p.faction].tiers[2], 2); // a gift for the first hero only
             placeHero(G, h, p.id, t.x, t.y);
             visitTown(G, h, t);
             reveal(G, p.id, t.x, t.y, 7);

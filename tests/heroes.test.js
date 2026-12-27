@@ -225,6 +225,35 @@ describe('adventure rules', () => {
         R.cast(B, me, 'bolt', pawn);
         expect(B.sides[me].hero.mana).toBe(5);
     });
+    test('Classic, Medieval and Bugs have six heroes each, with an army of their own they can lead', () => {
+        for (const f of ['classic', 'medieval', 'bugs']) {
+            expect(D.FACTIONS[f].heroes.length).toBe(6);
+            for (const q of D.FACTIONS[f].heroes) {
+                const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
+                expect(C.leadRoom(hero)).toBeGreaterThan(0);
+                for (const a of army) { expect(D.FACTIONS[f].tiers).toContain(a.cid); expect(C.canUse(a.cid, q.leader)).toBeTruthy(); }
+                expect(Math.abs(C.armyPoints(army) - 10.8)).toBeLessThan(1);
+            }
+        }
+        // the first hero gets two more of the third creature on top
+        for (let seed = 1; seed <= 12; seed++) {
+            const h = first(game({ faction: 'bugs', seed })), has = {};
+            for (const a of C.stacks(h.army)) { expect(has[a.cid]).toBeUndefined(); has[a.cid] = a.n; }
+            const own = D.FACTIONS.bugs.heroes.find(q => q.name === h.name).army;
+            expect(has).toEqual({ ...own, spider: (own.spider || 0) + 2 });
+            expect(C.leadRoom(h)).toBeGreaterThan(0);
+        }
+    });
+    test('a saved game with a removed hero goes on, and does not offer that hero again', () => {
+        const G = game(), h = first(G);
+        h.name = 'Capablanco';
+        G.pool = [{ name: 'Capablanco', faction: 'classic' }, { name: 'Morel', faction: 'bugs' }];
+        C.renewSpells(G);
+        for (let i = 0; i < 40; i++) C.endTurn(G);
+        const names = [...Object.values(G.heroes_off)].map(q => q.name);
+        expect(names).not.toContain('Capablanco');
+        expect(names).not.toContain('Morel');
+    });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
         expect(got).toEqual([100, 120, 140, 160]);
