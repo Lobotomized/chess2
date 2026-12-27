@@ -92,7 +92,7 @@
                 { name: 'Petra', leader: 'king', fav: 'know', props: { pow: 6, log: 1, init: 1 }, skill: 'wisdom', army: { pawn: 5, bishop: 2 } },
                 { name: 'Ruy', leader: 'king', fav: 'log', props: { pow: 1, know: 1, log: 7, init: 2 }, skill: 'marching', army: { pawn: 3, knight: 3 } },
                 { name: 'Caissa', leader: 'king', fav: 'pow', skill: 'intelligence', army: { pawn: 8, bishop: 1 } },
-                { name: 'Gideon', leader: 'king', fav: 'lead', skill: 'medic', army: { pawn: 6, knight: 2 } },
+                { name: 'Gideon', leader: 'king', fav: 'lead', props: { pow: 1, know: 1, log: 4, init: 4 }, skill: 'medic', army: { pawn: 6, knight: 2 } },
                 { name: 'Maud', leader: 'king', fav: 'log', skill: 'scouting', army: { pawn: 5, rook: 1 } },
             ],
         },
