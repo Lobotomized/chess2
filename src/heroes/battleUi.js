@@ -18,7 +18,7 @@
 
     function fight(G, ctx) {
         const [att, def] = sides(G, ctx);
-        const B = R.create(att, def, { walls: ctx.walls || 0, terrain: ctx.terrain });
+        const B = R.create(att, def, { walls: ctx.walls || 0, terrain: ctx.terrain, first: C.playsFirst(G, ctx) });
         const level = LEVELS[G.difficulty][ctx.kind === 'monster' || ctx.kind === 'vault' ? 0 : 1];
         const box = $('#battle');
         const worker = new Worker(root.HEROES_WORKER_URL || '/src/webworker.js');
@@ -48,13 +48,13 @@
             const fallen = (s, color) => (s.fallen.length ? `<div class="fallen"><span class="dim">Fallen</span><div class="minis">${tally(s.fallen).map(([c, n]) => `<span class="mini gone ${color === 'black' ? 'dark' : ''}">${U.creatureImg(c, color)}${n > 1 ? `<em>${n}</em>` : ''}</span>`).join('')}</div></div>` : '');
             function panels() {
                 const deploying = B.phase === 'deploy', h = meSide.hero, mine = B.state.turn === ME && B.phase === 'fight' && !busy;
-                const spells = h ? h.spells.filter(id => D.SPELLS[id].where === 'battle') : [];
+                const spells = h ? h.spells.filter(id => D.SPELLS[id].where === 'battle').sort((a, b) => !!C.wisdomFor(h, a) - !!C.wisdomFor(h, b)) : [];
                 const res = tally(meSide.waiting);
                 $('#mySide').classList.toggle('turn', mine || deploying);
                 $('#foeSide').classList.toggle('turn', B.state.turn === FOE && B.phase === 'fight');
                 $('#mySide').innerHTML = who(meSide, 'white') + `<div id="bhint">${hint()}</div>` +
                     (deploying ? `<button class="btn big" data-b="start">Start battle</button>` : '') +
-                    (!deploying && spells.length ? `<div class="spells ${spells.length > 5 ? 'many' : ''}">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(D.SPELLS[id].text(C.stat(h, 'pow')) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}</span><i class="num">${C.spellCost(h, id)}</i></button>`; }).join('')}</div>` : '') +
+                    (!deploying && spells.length ? `<div class="spells ${spells.length > 5 ? 'many' : ''}">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(D.SPELLS[id].text(C.stat(h, 'pow')) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}</span><i class="num">${C.wisdomFor(h, id) ? '🔒' : C.spellCost(h, id)}</i></button>`; }).join('')}</div>` : '') +
                     (res.length ? `<div><span class="dim">No room on the board, so they sit this battle out${deploying ? '. Click one, then a piece, to swap them' : ''}</span><div class="minis">${res.map(([c, n]) => `<button class="mini ${spare === c ? 'on' : ''}" data-spare="${c}" data-n="${n}" ${deploying ? '' : 'disabled'}>${U.creatureImg(c)}<em>${n}</em></button>`).join('')}</div></div>` : '') +
                     fallen(meSide, 'white') +
                     `<div class="row push"><button class="btn small alt" data-b="quick">Quick finish</button>` +

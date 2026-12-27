@@ -76,7 +76,7 @@
         opts = opts || {};
         const attColor = def.human ? 'black' : 'white';
         const B = {
-            state: { board: [], pieces: [], turn: attColor, white: 'player1', black: 'player2' },
+            state: { board: [], pieces: [], turn: opts.first === 'def' ? other(attColor) : attColor, white: 'player1', black: 'player2' },
             sides: {}, attColor, phase: 'deploy', ply: 0, nextUid: 1, wards: {}, hasted: {}, frozen: {}, resting: {}, morphs: {}, stones: [], history: [], rewound: {}, walls: [], breaches: 0, attMoves: 0,
             sinceCapture: 0, quiet: 0, result: null, log: [], terrain: opts.terrain || 0,
         };
@@ -127,7 +127,7 @@
         for (const row of [s.backRows - 1, 0, 1, 2]) fill(row, front);
         s.waiting = [...heavy, ...front].sort((a, b) => valueOf(b) - valueOf(a));
         const used = cells.reduce((n, c, i) => (c.length ? i + 1 : n), shielded.length ? 2 : 1);
-        s.rows = Math.max(used, C.deployRows(s.hero));
+        s.rows = Math.max(used, 2);
         if (s.led) placeLeaders(B, color);
         const rows = homeRows(B, color, MAX_ROWS);
         for (const x of shielded) B.state.pieces.push(makePiece(B, color, 'ant', x, rows[1]));
@@ -205,7 +205,7 @@
         for (const color of ['white', 'black']) B.sides[color].startValue = boardValue(B, color);
         // nobody can lose their hero in the first two rounds
         for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, SAFE_PLIES); }
-        B.quiet = B.sides[B.attColor].opening;
+        B.quiet = B.sides[B.state.turn].opening;
         announceOpening(B);
         remember(B);
         return B;
@@ -494,6 +494,7 @@
         if (B.phase !== 'fight' || B.state.turn !== color) return 'Not your turn';
         if (B.quiet) return 'Not during extra moves';
         if (s.castPly === B.ply) return 'One spell per turn';
+        if (C.wisdomFor(h, id)) return C.wisdomFor(h, id);
         if (h.mana < C.spellCost(h, id)) return 'Not enough mana';
         if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
         if (id === 'clairvoyance' && !earlier(B, 1)) return 'You have no earlier turn yet';

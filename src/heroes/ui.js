@@ -72,7 +72,7 @@
             <p><b>Battles.</b> Your hero is the piece, or the two pieces, with a crown. Beat the enemy hero or destroy the whole army to win. There is no check warning rule, only a red square when you are in danger. Neutral creatures have no leader and run when two thirds are lost.</p>
             <p><b>Heroes.</b> ${['king', 'hats', 'shrooms', 'twokings', 'twocrystals'].map(l => `<b>${D.LEADERS[l].name}:</b> ${D.LEADERS[l].text}`).join(' ')} Promoters and Cyborgs can also be led by just one of their two pieces, who then starts with better properties.</p>
             <p><b>Army.</b> Each creature is one piece and takes Leadership points: the same as its value in the normal game, so a Pawn 1, a Queen 9. Hover any creature to see its points. Only frontline pieces start in front: ${Object.values(D.CREATURES).filter(c => c.front).map(c => c.plural).join(', ')}. Everyone else starts behind them, next to the hero. The whole army stands on the board, on up to three rows. Only pieces beyond those three rows sit the battle out. Spiders, Goliath Bugs and Ladybugs only follow a hero with Shrooms. Fallen pieces are gone for good, but the First Aid skill saves your best ones after a battle you survive.</p>
-            <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 75 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Each level brings a skill to pick and one of these: 1 Power, 1 Knowledge, 1 Logistics or 4 Leadership. The Tactics skill lets frontline pieces of an army on two rows start one row further ahead and, at higher ranks, free moves without captures before the battle starts.</p>
+            <p><b>Properties.</b> Leadership is how big an army a hero can lead. Logistics gives 75 movement a day per point. Power makes spells stronger. Knowledge gives 10 mana per point. Every hero can learn every spell, but casting level 2 spells takes Basic Wisdom and level 3 spells Advanced Wisdom. The side with more Initiative plays first in a battle, and the attacker does on a tie. Creatures without a hero have 1 Initiative for every 10 points of army. Each level brings a skill to pick and one of these: 1 Power, 1 Knowledge, 1 Logistics, 1 Initiative or 4 Leadership.</p>
             <p class="dim">Keys: E ends the turn, N picks the next hero, T opens your town, H opens the hero, B opens the spells, arrow keys move the view.</p>`, [['ok', 'Close']], { cls: 'wide' });
     }
 
@@ -529,10 +529,7 @@
             }
             case 'battle': {
                 const mood = C.neutralMood(G, ev.ctx);
-                if (mood === 'join') {
-                    const m = G.objects[ev.ctx.monster];
-                    if (await ask('They want to join', `<p>The creatures would rather serve ${esc(h.name)} than fight.</p>${U.slotsHtml(m.army, { dark: true })}`, [['no', 'Fight them', 'alt'], ['yes', 'Take them in']]) !== 'no') { if (!C.joinArmy(G, ev.ctx)) toast(`${esc(h.name)} could not lead all of them.`); return true; }
-                } else if (mood === 'flee' && await ask('They are running', `<p>${esc(C.defenderName(G, ev.ctx))} see your army and scatter. Let them go?</p>`, [['fight', 'Chase them', 'alt'], ['go', 'Let them go']]) !== 'fight') { C.letFlee(G, ev.ctx); return true; }
+                if (mood === 'flee' && await ask('They are running', `<p>${esc(C.defenderName(G, ev.ctx))} see your army and scatter. Let them go?</p>`, [['fight', 'Chase them', 'alt'], ['go', 'Let them go']]) !== 'fight') { C.letFlee(G, ev.ctx); return true; }
                 const r = await battle(ev.ctx, !ev.zone);
                 if (r && r.winner === 'att' && ev.ctx.town && G.heroes[h.id]) { // the winner marches into the town
                     const t = G.towns[ev.ctx.town], next = C.stepHero(G, h, t.x, t.y);
@@ -549,10 +546,11 @@
         const att = G.heroes[c.att], mine = att.owner === me.id, def = c.def && G.heroes[c.def];
         const power = [C.attackerPower(G, c), C.defenderPower(G, c)];
         const [word, cl] = threat(mine ? power[0] / Math.max(.1, power[1]) : power[1] / Math.max(.1, power[0]));
-        const info = (h, name, army, dark) => `<div><h3>${esc(name)}</h3><p class="dim">${h ? `Level ${h.level}. Power ${C.stat(h, 'pow')}, Knowledge ${C.stat(h, 'know')}. ${D.LEADERS[h.leader].name}` : c.town ? `Led by a captain (${D.LEADERS[D.FACTIONS[G.towns[c.town].faction].captain].name})` : 'No leader'}</p>${U.slotsHtml(army, { dark })}</div>`;
+        const init = C.initiatives(G, c), first = C.playsFirst(G, c), meFirst = (first === 'att') === mine, num = n => +n.toFixed(1);
+        const info = (h, name, army, dark) => `<div><h3>${esc(name)}</h3><p class="dim">${h ? `Level ${h.level}. Power ${C.stat(h, 'pow')}, Knowledge ${C.stat(h, 'know')}. ${D.LEADERS[h.leader].name}` : c.town ? `Led by a captain (${D.LEADERS[D.FACTIONS[G.towns[c.town].faction].captain].name})` : 'No leader'}. Initiative ${num(h === att ? init.att : init.def)}</p>${U.slotsHtml(army, { dark })}</div>`;
         sound('take');
         const v = await ask(mine ? 'Battle' : 'You are under attack', `<div class="versus">${info(att, att.name, att.army, !mine)}${info(def, C.defenderName(G, c), C.defenderArmy(G, c), mine)}</div>
-            <p class="tagline"><span class="${cl}">${word}.</span>${c.walls ? ' The town walls stand between you.' : ''}</p>`,
+            <p class="tagline"><span class="${cl}">${word}.</span>${c.walls ? ' The town walls stand between you.' : ''} ${meFirst ? 'You play first' : 'They play first'}${init.att === init.def ? ', because the attacker does on a tie' : ''}.</p>`,
             [...(canCancel ? [['cancel', 'Back off', 'alt']] : []), ['quick', 'Quick battle', 'alt'], ['board', 'Play on the board']], { cls: 'wide', fixed: true });
         if (v === 'cancel') return null;
         const xpBefore = {}; for (const h of [att, def]) if (h) xpBefore[h.id] = h.level;
@@ -704,7 +702,7 @@
     async function spellBook(h) {
         const pow = C.stat(h, 'pow');
         const v = await dialog(`<h2>${esc(h.name)}'s spells</h2><p class="dim">${h.mana} of ${C.manaMax(h)} mana, Power ${pow}. Battle spells are cast from the battle screen.</p>
-            ${h.spells.map(id => { const s = D.SPELLS[id], ok = s.where === 'map' && h.mana >= C.spellCost(h, id); return `<button class="pick" ${s.where === 'map' ? `data-close="${id}"` : ''} ${ok || s.where === 'battle' ? '' : 'disabled'} ${s.where === 'battle' ? 'style="cursor:default"' : ''}>${U.spellImg(id)}<span><b>${s.name}</b><span>${s.text(pow)} ${C.spellCost(h, id)} mana.${s.where === 'map' ? ' <span class="good">Click to cast now.</span>' : ''}</span></span></button>`; }).join('') || '<p>No spells yet. Spell towers and shrines teach them.</p>'}
+            ${h.spells.map(id => { const s = D.SPELLS[id], lock = C.wisdomFor(h, id), ok = !lock && s.where === 'map' && h.mana >= C.spellCost(h, id); return `<button class="pick" ${s.where === 'map' ? `data-close="${id}"` : ''} ${ok || (s.where === 'battle' && !lock) ? '' : 'disabled'} ${s.where === 'battle' ? 'style="cursor:default"' : ''}>${U.spellImg(id)}<span><b>${s.name}</b><span>${s.text(pow)} ${C.spellCost(h, id)} mana.${lock ? ` <span class="bad">${lock}.</span>` : s.where === 'map' ? ' <span class="good">Click to cast now.</span>' : ''}</span></span></button>`; }).join('') || '<p>No spells yet. Spell towers and shrines teach them.</p>'}
             <div class="row end"><button class="btn" data-close="">Close</button></div>`).done;
         if (!v) return;
         const r = C.castMapSpell(G, h, v);

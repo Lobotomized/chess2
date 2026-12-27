@@ -9,7 +9,7 @@ const { createContext } = require('../tools/ai/harness');
 const game = (o) => C.newGame({ seed: 7, faction: 'classic', opponents: 1, difficulty: 'normal', ...o });
 const first = G => C.heroesOf(G, 0)[0];
 const side = (army, o) => ({ name: 'Side', army, led: true, hero: null, ...o });
-const lord = o => ({ name: 'Lord', leader: 'king', pow: 2, know: 5, lead: 60, log: 1, mana: 50, skills: {}, worn: [], pack: [], spells: Object.keys(D.SPELLS), ...o });
+const lord = o => ({ name: 'Lord', leader: 'king', pow: 2, know: 5, lead: 60, log: 1, mana: 50, skills: { wisdom: 2 }, worn: [], pack: [], spells: Object.keys(D.SPELLS), ...o });
 const clearBoard = B => { B.state.pieces = B.state.pieces.filter(p => p.cid === 'hero'); };
 const put = (B, color, cid, x, y) => {
     const p = pieces[D.CREATURES[cid].factory](color, x, y);
@@ -63,8 +63,8 @@ describe('adventure rules', () => {
         expect(C.hallIncome(t)).toBe(1000);
         expect(C.hasBuilding(t, 'hall1')).toBe(true); // upgraded, so still counts
     });
-    test('heroes have four properties, and a level adds 1 to one of them, or 4 Leadership', () => {
-        expect(Object.keys(D.STAT_NAMES)).toEqual(['pow', 'know', 'lead', 'log']);
+    test('heroes have five properties, and a level adds 1 to one of them, or 4 Leadership', () => {
+        expect(Object.keys(D.STAT_NAMES)).toEqual(['pow', 'know', 'lead', 'log', 'init']);
         const keys = Object.keys(D.STAT_NAMES), seen = new Set();
         for (let seed = 1; seed <= 40; seed++) {
             const G = game({ seed }), h = first(G), was = keys.map(k => h[k]);
@@ -73,8 +73,45 @@ describe('adventure rules', () => {
             expect(keys.map((k, i) => h[k] - was[i])).toEqual(keys.map(k => (k !== up.stat ? 0 : k === 'lead' ? 4 : 1)));
             seen.add(up.stat);
         }
-        expect(seen.size).toBe(4);
+        expect(seen.size).toBe(5);
         for (const id of Object.keys(D.ARTIFACTS)) expect(D.artifactText(id)).toMatch(/\d/);
+    });
+    test('the higher Initiative plays first, and the attacker on a tie', () => {
+        const G = game({ seed: 5 }), h = first(G), foe = C.heroesOf(G, 1)[0];
+        const guard = Object.values(G.objects).find(o => o.type === 'monster');
+        const ctx = C.battleContext(G, h, { monster: guard });
+        guard.army = [{ cid: 'pawn', n: 30 }];
+        h.init = 3;
+        expect(C.initiatives(G, ctx)).toEqual({ att: 3, def: 3 });
+        expect(C.playsFirst(G, ctx)).toBe('att');
+        guard.army = [{ cid: 'pawn', n: 31 }];
+        expect(C.playsFirst(G, ctx)).toBe('def');
+        const duelCtx = C.battleContext(G, h, { hero: foe });
+        foe.init = 4;
+        expect(C.playsFirst(G, duelCtx)).toBe('def');
+        h.worn = ['drum'];
+        expect(C.playsFirst(G, duelCtx)).toBe('att');
+        h.worn = [];
+        h.init = 5;
+        expect(C.playsFirst(G, duelCtx)).toBe('att');
+        // a town without a hero goes by its captain
+        const town = Object.values(G.towns)[0];
+        expect(C.initiatives(G, { att: h.id, town: town.id }).def).toBe(D.LEADERS[D.FACTIONS[town.faction].captain].props.init);
+        // heroes saved before Initiative existed
+        delete h.init;
+        C.renewSpells(G);
+        expect(h.init).toBe(D.LEADERS[h.leader].props.init);
+    });
+    test('a defender who plays first gets the first turn, their own opening moves and safe heroes', () => {
+        const army = [{ cid: 'pawn', n: 8 }, { cid: 'rook', n: 2 }];
+        for (const human of [false, true]) {
+            const B = R.create({ name: 'A', hero: lord({ skills: {} }), led: true, army, human: !human }, { name: 'D', hero: lord({ worn: ['hourglass'] }), led: true, army, human }, { first: 'def' });
+            R.start(B);
+            const def = B.attColor === 'white' ? 'black' : 'white';
+            expect(B.state.turn).toBe(def);
+            expect(B.quiet).toBe(1);
+            expect(Object.keys(B.wards).length).toBe(2);
+        }
     });
     test('artifacts are worth 1, 3, 7, 12 or 18 steps of a property by tier, and every kind has all five', () => {
         const step = { ...D.STAT_STEP, sight: 3, gold: 200 }, other = ['bandage', 'hourglass'];
@@ -86,6 +123,57 @@ describe('adventure rules', () => {
         const pure = Object.values(D.ARTIFACTS).map(a => [a.tier, Object.keys(a).filter(k => step[k])]).filter(a => a[1].length === 1).map(a => a[1][0] + a[0]);
         for (const k of Object.keys(step)) for (let tier = 1; tier <= 5; tier++) expect(pure).toContain(k + tier);
         expect(D.ARTIFACTS.hourglass.tier).toBe(5);
+    });
+    test('Scouting doubles, and removed skills become others at the same rank', () => {
+        const G = game(), h = first(G);
+        h.worn = [];
+        expect([0, 1, 2, 3].map(r => { h.skills = r ? { scouting: r } : {}; return C.sightOf(h); })).toEqual([5, 7, 9, 13]);
+        h.skills = { tactics: 3, diplomacy: 2, medic: 1 };
+        C.renewSpells(G);
+        expect(h.skills).toEqual({ learning: 3, estates: 2, medic: 1 });
+        h.skills = { learning: 1, tactics: 2 };
+        C.renewSpells(G);
+        expect(h.skills.learning).toBe(1);
+        expect(Object.keys(h.skills).length).toBe(2);
+        expect(Object.values(h.skills)).toContain(2);
+        for (const f of Object.values(D.FACTIONS)) for (const q of f.heroes) expect(D.SKILLS[q.skill]).toBeTruthy();
+    });
+    test('Wisdom opens level 2 and 3 spells, then makes all of them 20% cheaper', () => {
+        const at = rank => lord({ skills: rank ? { wisdom: rank } : {} });
+        expect([0, 1, 2, 3].map(r => ['bolt', 'fireball', 'death', 'portal'].map(s => !C.wisdomFor(at(r), s)))).toEqual([
+            [true, false, false, false], [true, true, false, false], [true, true, true, true], [true, true, true, true],
+        ]);
+        expect(C.wisdomFor(at(0), 'fireball')).toBe('Needs Basic Wisdom');
+        expect(C.wisdomFor(at(1), 'death')).toBe('Needs Advanced Wisdom');
+        expect(['bolt', 'blink', 'death', 'portal', 'sight'].map(s => [C.spellCost(at(2), s), C.spellCost(at(3), s)])).toEqual([[10, 8], [5, 4], [50, 40], [14, 11], [4, 3]]);
+        // learning is open to all, casting is not
+        const G = game(), h = first(G);
+        h.skills = {}; h.spells = ['fleet']; h.mana = 30;
+        expect(C.castMapSpell(G, h, 'fleet')).toEqual({ ok: false, text: 'Needs Basic Wisdom.' });
+        expect(h.mana).toBe(30);
+        h.skills = { wisdom: 1 };
+        expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
+        const B = R.start(R.create({ name: 'A', hero: lord({ skills: {} }), led: true, human: true, army: [{ cid: 'pawn', n: 4 }] }, { name: 'D', army: [{ cid: 'pawn', n: 4 }] }));
+        expect(R.canCast(B, B.attColor, 'fireball')).toBe('Needs Basic Wisdom');
+        expect(R.canCast(B, B.attColor, 'bolt')).toBeFalsy();
+    });
+    test('Mysticism brings back 10, 20 or 40 more mana a day, up to the maximum', () => {
+        const next = (rank, mana) => {
+            const G = game(), h = first(G);
+            h.skills = rank ? { mysticism: rank } : {}; h.worn = []; h.know = 10; h.mana = mana; h.x = 1; h.y = 1;
+            for (let i = 0; i < G.players.length; i++) C.endTurn(G);
+            return h.mana;
+        };
+        expect([0, 1, 2, 3].map(r => next(r, 0))).toEqual([6, 16, 26, 46]);
+        expect(next(3, 90)).toBe(100);
+    });
+    test('Marching adds 10% movement a rank, counted on the total', () => {
+        const h = lord({ log: 4, worn: ['striders'], army: [] }); // 1300 + 75 * 7
+        expect([0, 1, 2, 3].map(r => C.moveMax({ ...h, skills: r ? { marching: r } : {} }))).toEqual([1825, 2008, 2190, 2373]);
+    });
+    test('Learning adds 20% experience a rank', () => {
+        const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
+        expect(got).toEqual([100, 120, 140, 160]);
     });
     test('gold artifacts pay every day, and the Chess Clock gives one opening move only', () => {
         const G = game(), h = first(G);
@@ -335,7 +423,6 @@ describe('battle board', () => {
         expect(rows([{ cid: 'pawn', n: 20 }, { cid: 'queen', n: 1 }])).toEqual([[8, 8, 6, 0], 0]);
         expect(rows([{ cid: 'knight', n: 12 }], { led: false })).toEqual([[8, 4, 0, 0], 0]);
         expect(rows([{ cid: 'knight', n: 12 }, { cid: 'pawn', n: 6 }])).toEqual([[8, 5, 6, 0], 0]);
-        expect(rows([{ cid: 'knight', n: 12 }, { cid: 'pawn', n: 6 }], { hero: lord({ skills: { tactics: 3 } }) })).toEqual([[8, 5, 6, 0], 0]);
         // only more than three rows leave anybody out, the weakest first
         expect(rows([{ cid: 'pawn', n: 30 }, { cid: 'queen', n: 1 }])).toEqual([[8, 8, 8, 0], 8]);
     });
@@ -368,13 +455,13 @@ describe('battle board', () => {
                 expect(before([{ cid: 'spider', n: 3 }], color)).toEqual([undefined, undefined]);
             }
         });
-        test('when the player arranges or swaps pieces, also with Tactics', () => {
-            const B = R.create(side([{ cid: 'pawn', n: 2 }, { cid: 'rook', n: 5 }], { human: true, hero: lord({ skills: { tactics: 1 } }) }), side([{ cid: 'pawn', n: 3 }]));
+        test('when the player arranges or swaps pieces', () => {
+            const B = R.create(side([{ cid: 'pawn', n: 2 }, { cid: 'rook', n: 5 }], { human: true }), side([{ cid: 'pawn', n: 3 }]));
             const rook = R.mine(B, 'white').find(p => p.cid === 'rook'), pawn = R.mine(B, 'white').find(p => p.cid === 'pawn'), king = R.heroPieces(B, 'white')[0];
             for (const p of [rook, king]) for (const y of [5, 6]) expect(R.deployMove(B, 'white', p, { x: 0, y })).toBe(false);
             expect(R.deployMove(B, 'white', pawn, { x: rook.x, y: rook.y })).toBe(false); // would push the rook forward
-            expect(R.deployMove(B, 'white', pawn, { x: 0, y: 5 })).toBe(true);
-            expect(R.deployMove(B, 'white', pawn, { x: 0, y: 4 })).toBe(false);
+            expect(R.deployMove(B, 'white', pawn, { x: 0, y: 6 })).toBe(true);
+            expect(R.deployMove(B, 'white', pawn, { x: 0, y: 5 })).toBe(false);
             R.start(B);
         });
         test('pieces that need a second row may stand there, but the hero stays behind them', () => {
@@ -933,9 +1020,9 @@ describe('battle board', () => {
         });
     });
     test('opening moves cannot capture and do not pass the turn', () => {
-        const B = R.start(R.create(side([{ cid: 'knight', n: 2 }], { human: true, hero: lord({ skills: { tactics: 3 } }) }), side([{ cid: 'pawn', n: 5 }])));
-        expect(B.quiet).toBe(2);
-        for (let i = 0; i < 2; i++) { const m = R.allMoves(B, 'white')[0]; R.move(B, m.from, m.to); expect(B.state.turn).toBe('white'); }
+        const B = R.start(R.create(side([{ cid: 'knight', n: 2 }], { human: true, hero: lord({ worn: ['hourglass'] }) }), side([{ cid: 'pawn', n: 5 }])));
+        expect(B.quiet).toBe(1);
+        for (let i = 0; i < 1; i++) { const m = R.allMoves(B, 'white')[0]; R.move(B, m.from, m.to); expect(B.state.turn).toBe('white'); }
         const m = R.allMoves(B, 'white')[0]; R.move(B, m.from, m.to);
         expect(B.state.turn).toBe('black');
     });

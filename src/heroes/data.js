@@ -51,18 +51,18 @@
     };
 
     // The pieces a hero is on the board. `slots` are the back-row columns they
-    // start on, `props` the four properties of a level 1 hero, and `worth` what
+    // start on, `props` the five properties of a level 1 hero, and `worth` what
     // they add to an army when a battle is settled without a board.
     const LEADERS = {
-        king: { name: 'King', factories: ['simpleKingFactory'], icons: ['King'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 28, log: 3 }, text: 'One King. Capture him and the battle is over.' },
-        hats: { name: 'Two Hats', factories: ['hatFactory', 'hatFactory'], icons: ['Hat', 'Hat'], slots: [3, 4], worth: 8, props: { pow: 1, know: 1, lead: 18, log: 1 }, text: 'Two Hats that move like rooks and also step diagonally. Losing either one loses the battle.' },
-        shrooms: { name: 'Two Shrooms', factories: ['shroomFactory', 'shroomFactory'], icons: ['Shroom', 'Shroom'], slots: [0, 7], worth: 0, props: { pow: 3, know: 3, lead: 43, log: 5 }, text: 'Two Shrooms that cannot move. If one falls, your big bugs become weaker. If both fall, the battle is lost.' },
-        doctor: { name: 'Plague Doctor', factories: ['plagueDoctor'], icons: ['PlagueDoctor'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 33, log: 2 }, text: 'Moves like a king and brings Gargoyles to life by advancing. He wins at once if he reaches the last row.' },
-        northking: { name: 'Northern King', factories: ['northernKing'], icons: ['NorthernKing'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 34, log: 2 }, text: 'Moves like a king and brings Fencers to life by advancing. He wins at once if he reaches the last row.' },
-        twokings: { name: 'Doctor and King', factories: ['plagueDoctor', 'northernKing'], icons: ['PlagueDoctor', 'NorthernKing'], slots: [3, 4], worth: 3, props: { pow: 1, know: 1, lead: 30, log: 1 }, text: 'A Plague Doctor and a Northern King. Both must be captured to beat them, and either one wins at once on the last row.' },
-        crystal: { name: 'Crystal', factories: ['crystalFactory'], icons: ['Crystal'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 23, log: 2 }, text: 'Moves like a king and can swap with a friendly neighbour.' },
-        empowered: { name: 'Empowered Crystal', factories: ['empoweredCrystalFactory'], icons: ['CrystalEmpowered'], slots: [4], worth: 3, props: { pow: 2, know: 1, lead: 22, log: 1 }, text: 'Slides like a queen but lands only on every second square, and can swap with a friendly neighbour.' },
-        twocrystals: { name: 'Two Crystals', factories: ['crystalFactory', 'empoweredCrystalFactory'], icons: ['Crystal', 'CrystalEmpowered'], slots: [1, 6], worth: 5, props: { pow: 1, know: 1, lead: 18, log: 1 }, text: 'A Crystal and an Empowered Crystal. Both must be captured to beat them.' },
+        king: { name: 'King', factories: ['simpleKingFactory'], icons: ['King'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 28, log: 3, init: 3 }, text: 'One King. Capture him and the battle is over.' },
+        hats: { name: 'Two Hats', factories: ['hatFactory', 'hatFactory'], icons: ['Hat', 'Hat'], slots: [3, 4], worth: 8, props: { pow: 1, know: 1, lead: 18, log: 1, init: 1 }, text: 'Two Hats that move like rooks and also step diagonally. Losing either one loses the battle.' },
+        shrooms: { name: 'Two Shrooms', factories: ['shroomFactory', 'shroomFactory'], icons: ['Shroom', 'Shroom'], slots: [0, 7], worth: 0, props: { pow: 3, know: 3, lead: 43, log: 5, init: 3 }, text: 'Two Shrooms that cannot move. If one falls, your big bugs become weaker. If both fall, the battle is lost.' },
+        doctor: { name: 'Plague Doctor', factories: ['plagueDoctor'], icons: ['PlagueDoctor'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 33, log: 2, init: 2 }, text: 'Moves like a king and brings Gargoyles to life by advancing. He wins at once if he reaches the last row.' },
+        northking: { name: 'Northern King', factories: ['northernKing'], icons: ['NorthernKing'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 34, log: 2, init: 2 }, text: 'Moves like a king and brings Fencers to life by advancing. He wins at once if he reaches the last row.' },
+        twokings: { name: 'Doctor and King', factories: ['plagueDoctor', 'northernKing'], icons: ['PlagueDoctor', 'NorthernKing'], slots: [3, 4], worth: 3, props: { pow: 1, know: 1, lead: 30, log: 1, init: 1 }, text: 'A Plague Doctor and a Northern King. Both must be captured to beat them, and either one wins at once on the last row.' },
+        crystal: { name: 'Crystal', factories: ['crystalFactory'], icons: ['Crystal'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 23, log: 2, init: 2 }, text: 'Moves like a king and can swap with a friendly neighbour.' },
+        empowered: { name: 'Empowered Crystal', factories: ['empoweredCrystalFactory'], icons: ['CrystalEmpowered'], slots: [4], worth: 3, props: { pow: 2, know: 1, lead: 22, log: 1, init: 1 }, text: 'Slides like a queen but lands only on every second square, and can swap with a friendly neighbour.' },
+        twocrystals: { name: 'Two Crystals', factories: ['crystalFactory', 'empoweredCrystalFactory'], icons: ['Crystal', 'CrystalEmpowered'], slots: [1, 6], worth: 5, props: { pow: 1, know: 1, lead: 18, log: 1, init: 1 }, text: 'A Crystal and an Empowered Crystal. Both must be captured to beat them.' },
     };
 
     // terrain ids: 0 grass, 1 mire, 2 snow, 3 ash, 4 sand, 5 heath
@@ -88,7 +88,7 @@
             special: { name: 'Royal Stables', text: 'Heroes who visit gain 400 movement until the end of the week.', effect: 'stables' },
             towns: ['Ivory Gate', 'Castling Hill', 'Eight Ranks', 'Fianchetto'],
             heroes: [
-                { name: 'Aldous', leader: 'king', fav: 'lead', skill: 'tactics' },
+                { name: 'Aldous', leader: 'king', fav: 'lead', skill: 'learning' },
                 { name: 'Petra', leader: 'king', fav: 'know', skill: 'wisdom' },
                 { name: 'Ruy', leader: 'king', fav: 'log', skill: 'pathfinding' },
                 { name: 'Caissa', leader: 'king', fav: 'pow', skill: 'intelligence' },
@@ -107,14 +107,14 @@
             special: { name: 'Moon Pool', text: 'Heroes who start the day here have their mana filled to double the maximum.', effect: 'moonpool', req: ['mage1'] },
             towns: ['Frosthollow', 'Lantern Wood', 'Pale Antler', 'Winterden'],
             heroes: [
-                { name: 'Bram', leader: 'hats', fav: 'lead', skill: 'tactics' },
+                { name: 'Bram', leader: 'hats', fav: 'lead', skill: 'learning' },
                 { name: 'Isolde', leader: 'hats', fav: 'pow', skill: 'wisdom' },
                 { name: 'Ferrow', leader: 'hats', fav: 'log', skill: 'pathfinding' },
                 { name: 'Nettle', leader: 'hats', fav: 'know', skill: 'intelligence' },
                 { name: 'Oswin', leader: 'hats', fav: 'lead', skill: 'medic' },
                 { name: 'Little Mab', leader: 'hats', fav: 'pow', skill: 'learning' },
                 { name: 'Corvin', leader: 'hats', fav: 'log', skill: 'scouting' },
-                { name: 'Tilda', leader: 'hats', fav: 'know', skill: 'diplomacy' },
+                { name: 'Tilda', leader: 'hats', fav: 'know', skill: 'estates' },
             ],
         },
         bugs: {
@@ -128,7 +128,7 @@
             special: { name: 'Brood Pit', text: 'Adds 6 Ants to the weekly growth.', grow: { ant: 6 }, cost: { gold: 1500, wood: 5, ore: 5 } },
             towns: ['Skitterdeep', 'Molt', 'Chitin Hollow', 'Underleaf'],
             heroes: [
-                { name: 'Zzik', leader: 'shrooms', fav: 'lead', skill: 'tactics' },
+                { name: 'Zzik', leader: 'shrooms', fav: 'lead', skill: 'learning' },
                 { name: 'Tamsin Threelegs', leader: 'shrooms', fav: 'log', skill: 'pathfinding' },
                 { name: 'Orb', leader: 'shrooms', fav: 'pow', skill: 'wisdom' },
                 { name: 'Kessith', leader: 'shrooms', fav: 'know', skill: 'intelligence' },
@@ -155,13 +155,13 @@
             },
             towns: ['Northwatch', 'Stormhold', 'Blackvial', 'Sleeping Peak'],
             heroes: [
-                { name: 'Hakon', leader: 'northking', fav: 'lead', skill: 'tactics' },
+                { name: 'Hakon', leader: 'northking', fav: 'lead', skill: 'learning' },
                 { name: 'Dr. Marrow', leader: 'doctor', fav: 'pow', skill: 'wisdom' },
                 { name: 'Sigrid and Dr. Pall', leader: 'twokings', fav: 'lead', skill: 'medic' },
                 { name: 'Dr. Vesper', leader: 'doctor', fav: 'know', skill: 'intelligence' },
                 { name: 'Eirik', leader: 'northking', fav: 'log', skill: 'pathfinding' },
                 { name: 'Yrsa and Dr. Crake', leader: 'twokings', fav: 'pow', skill: 'learning' },
-                { name: 'Torvald', leader: 'northking', fav: 'lead', skill: 'diplomacy' },
+                { name: 'Torvald', leader: 'northking', fav: 'lead', skill: 'estates' },
                 { name: 'Dr. Quill', leader: 'doctor', fav: 'log', skill: 'scouting' },
             ],
         },
@@ -173,7 +173,7 @@
             special: { name: 'Assembly Line', text: 'Adds 1 Juggernaut to the weekly growth.', grow: { juggernaut: 1 }, cost: { gold: 10000, gems: 5 }, req: ['dwell4'] },
             towns: ['Cogsworth', 'Slagheap', 'Boilerton', 'Ninth Furnace'],
             heroes: [
-                { name: 'Rivet', leader: 'crystal', fav: 'lead', skill: 'tactics' },
+                { name: 'Rivet', leader: 'crystal', fav: 'lead', skill: 'learning' },
                 { name: 'Ada Coil', leader: 'empowered', fav: 'pow', skill: 'wisdom' },
                 { name: 'Brunt and Bolt', leader: 'twocrystals', fav: 'lead', skill: 'medic' },
                 { name: 'Sprocket', leader: 'crystal', fav: 'log', skill: 'pathfinding' },
@@ -211,14 +211,14 @@
 
     const SKILLS = {
         pathfinding: { name: 'Pathfinding', text: ['Rough ground costs a little less', 'Rough ground costs much less', 'Rough ground costs nothing extra'] },
-        scouting: { name: 'Scouting', text: ['+1 sight', '+2 sight', '+4 sight'] },
+        marching: { name: 'Marching', text: ['+10% movement on the map', '+20% movement on the map', '+30% movement on the map'] },
+        scouting: { name: 'Scouting', text: ['+2 sight', '+4 sight', '+8 sight'] },
         estates: { name: 'Estates', text: ['+125 gold a day', '+250 gold a day', '+500 gold a day'] },
-        learning: { name: 'Learning', text: ['+10% experience', '+20% experience', '+30% experience'] },
-        wisdom: { name: 'Wisdom', text: ['Can learn level 3 spells', 'Level 3 spells, all spells cost 1 less mana', 'Level 3 spells, all spells cost 2 less mana'] },
+        learning: { name: 'Learning', text: ['+20% experience', '+40% experience', '+60% experience'] },
+        wisdom: { name: 'Wisdom', text: ['Can cast level 2 spells', 'Can cast level 2 and 3 spells', 'Can cast every spell, and all spells cost 20% less mana'] },
+        mysticism: { name: 'Mysticism', text: ['+10 mana a day', '+20 mana a day', '+40 mana a day'] },
         intelligence: { name: 'Intelligence', text: ['+25% mana', '+50% mana', '+100% mana'] },
         medic: { name: 'First Aid', text: ['Save your best fallen piece after a battle', 'Save your 2 best fallen pieces', 'Save your 3 best fallen pieces'] },
-        tactics: { name: 'Tactics', text: ['Frontline pieces may start one row further ahead', 'Frontline one row ahead and 1 opening move', 'Frontline one row ahead and 2 opening moves'] },
-        diplomacy: { name: 'Diplomacy', text: ['Some neutral creatures join you', 'More neutral creatures join you', 'Many neutral creatures join you'] },
     };
     const SKILL_RANKS = ['Basic', 'Advanced', 'Expert'];
 
@@ -309,18 +309,23 @@
         boardring: { name: 'Ring of the Whole Board', slot: 'ring', tier: 5, sight: 54 },
         ransom: { name: 'King\'s Ransom', slot: 'misc', tier: 4, gold: 2400 },
         treasury: { name: 'Endless Treasury', slot: 'misc', tier: 5, gold: 3600 },
+        whistle: { name: 'Starting Whistle', slot: 'neck', tier: 1, init: 1 },
+        gloves: { name: 'Opening Gloves', slot: 'misc', tier: 2, init: 3 },
+        drum: { name: 'Tempo Drum', slot: 'shield', tier: 3, init: 7 },
+        firstbanner: { name: 'Banner of the First Move', slot: 'weapon', tier: 4, init: 12 },
+        whiterobe: { name: 'White King\'s Robe', slot: 'armor', tier: 5, init: 18 },
     };
     // What the Relic Shop asks in gold for an artifact of each tier.
     const ARTIFACT_PRICES = { 1: 2500, 2: 5000, 3: 10000, 4: 25000, 5: 45000 };
     const SLOTS = { helm: 1, neck: 1, weapon: 1, shield: 1, armor: 1, ring: 2, boots: 1, misc: 3 };
-    const STAT_NAMES = { pow: 'Power', know: 'Knowledge', lead: 'Leadership', log: 'Logistics' };
+    const STAT_NAMES = { pow: 'Power', know: 'Knowledge', lead: 'Leadership', log: 'Logistics', init: 'Initiative' };
     // How much one step of a property is: level-ups, training sites, favourites.
-    const STAT_STEP = { pow: 1, know: 1, lead: 4, log: 1 };
+    const STAT_STEP = { pow: 1, know: 1, lead: 4, log: 1, init: 1 };
 
     function artifactText(id) {
         const a = ARTIFACTS[id];
         const out = [];
-        for (const k of ['pow', 'know', 'lead', 'log']) if (a[k]) out.push(`+${a[k]} ${STAT_NAMES[k]}`);
+        for (const k of Object.keys(STAT_NAMES)) if (a[k]) out.push(`+${a[k]} ${STAT_NAMES[k]}`);
         if (a.sight) out.push(`+${a.sight} sight`);
         if (a.gold) out.push(`+${a.gold} gold a day`);
         if (a.opening) out.push(`+${a.opening} opening move`);
