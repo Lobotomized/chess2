@@ -151,6 +151,7 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .herotile img, .herotile .any { width: 46px; height: 46px; object-fit: contain; } .herotile .any { display: grid; place-items: center; font-family: var(--head); font-size: 32px; color: var(--gold); }
 .herotile b { font-weight: 600; font-size: 12.5px; line-height: 1.15; }
 .heroabout { background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; font-size: 14px; }
+.ability { border-left: 3px solid var(--gold); padding-left: 9px; } .ability b { color: var(--gold); margin-right: 4px; }
 .herostart { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .herostart .glyph { font-size: 20px; color: var(--gold); }
 .seg { display: flex; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; margin-top: 4px; }
 .seg button { flex: 1; background: var(--wine-3); border: 0; border-right: 2px solid var(--ink); padding: 7px 4px; cursor: pointer; }

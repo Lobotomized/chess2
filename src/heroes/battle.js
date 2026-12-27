@@ -528,6 +528,7 @@
     }
     // Spells that destroy one enemy piece, and up to what worth
     const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit, incinerate: D.burnLimit, death: D.deathLimit };
+    const killLimit = (h, id) => KILLS[id](C.stat(h, 'pow')) + C.spellBonus(h, id);
     // Spells that strike every enemy piece up to a worth in a square of `size` by `size`
     const AREAS = {
         storm: { size: 2, limit: D.boltLimit }, swords: { size: 2, limit: D.swordLimit },
@@ -547,7 +548,7 @@
         const h = B.sides[color].hero, pow = C.stat(h, 'pow');
         const spots = ps => ps.map(p => ({ x: p.x, y: p.y }));
         const upTo = limit => spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= limit));
-        if (KILLS[id]) return upTo(KILLS[id](pow));
+        if (KILLS[id]) return upTo(killLimit(h, id));
         if (id === 'freeze') return upTo(D.freezeLimit(pow)).filter(t => !frozenLeft(B, at(B, t.x, t.y)));
         if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
         if (id === 'polymorph') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !/Knight\.png$/.test(p.icon)));
@@ -693,7 +694,7 @@
         // the most any of the killing spells can take, for the least mana
         const total = (id, t) => areaHits(B, color, id, t).reduce((n, p) => n + pieceValue(p), 0);
         const best = (id, least) => targets(B, color, id).map(t => ({ id, t, worth: AREAS[id] ? total(id, t) : worth(t) })).filter(q => q.worth >= least);
-        const shot = [...Object.keys(KILLS).filter(has).flatMap(id => best(id, KILLS[id](pow) * 0.5)), ...Object.keys(AREAS).filter(id => has(id) && !AREAS[id].freezes).flatMap(id => best(id, 2))]
+        const shot = [...Object.keys(KILLS).filter(has).flatMap(id => best(id, killLimit(h, id) * 0.5)), ...Object.keys(AREAS).filter(id => has(id) && !AREAS[id].freezes).flatMap(id => best(id, 2))]
             .sort((a, b) => b.worth - a.worth || costOf(B, color, a.id) - costOf(B, color, b.id))[0];
         const ants = has('ants') ? D.antCount(pow) * 0.6 : 0, queens = mine(B, color).filter(p => /QueenBug/.test(p.icon)).length;
         if (shot && shot.worth >= ants) return cast(B, color, shot.id, shot.t);

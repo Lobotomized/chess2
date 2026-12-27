@@ -59,9 +59,11 @@
     // Leadership points: a Pawn takes 1, a Queen 9, a Ghost 0.6. Sums are rounded
     // to hundredths, so that fractions add up exactly.
     const round2 = n => Math.round(n * 100) / 100;
-    const pointsOf = (cid, n) => round2(n * D.CREATURES[cid].pts);
-    const howMany = (cid, points) => Math.floor(round2(points) / D.CREATURES[cid].pts + 1e-9);
-    const armyPoints = army => round2(stacks(army).reduce((s, a) => s + pointsOf(a.cid, a.n), 0));
+    // Some heroes lead certain creatures for less, so pass the hero `h` in charge.
+    const ptsFor = (cid, h) => (abilityOf(h).points || {})[cid] || D.CREATURES[cid].pts;
+    const pointsOf = (cid, n, h) => round2(n * ptsFor(cid, h));
+    const howMany = (cid, points, h) => Math.floor(round2(points) / ptsFor(cid, h) + 1e-9);
+    const armyPoints = (army, h) => round2(stacks(army).reduce((s, a) => s + pointsOf(a.cid, a.n, h), 0));
     // Promoters' pieces that need a certain king are dead weight without it.
     function canUse(cid, leader) {
         const need = D.CREATURES[cid].needs;
@@ -102,10 +104,10 @@
         const take = (front, limit, points) => {
             for (const a of order) {
                 if (isFront(a.cid) !== front) continue;
-                const n = Math.min(a.n, roomFor(h, a.cid), limit, howMany(a.cid, points));
+                const n = Math.min(a.n, roomFor(h, a.cid), limit, howMany(a.cid, points, h));
                 if (n < 1 || !addToArmy(h.army, a.cid, n)) continue;
                 removeFromArmy(from, a.cid, n); // empties `a` as well
-                limit -= n; points -= pointsOf(a.cid, n);
+                limit -= n; points -= pointsOf(a.cid, n, h);
             }
         };
         // some frontline first, then the strongest, and what fits on the board before spare pieces
@@ -147,6 +149,9 @@
     // ---- Heroes ----
     const xpForLevel = l => Math.round(1000 * (Math.pow(1.35, l - 1) - 1) / 0.35 / 50) * 50;
     const skillRank = (h, id) => h.skills[id] || 0;
+    // The special ability of a named hero, from data.js. Empty for heroes without one, captains and nobody.
+    const ABILITIES = Object.assign({}, ...Object.values(D.FACTIONS).map(f => Object.fromEntries(f.heroes.filter(q => q.ability).map(q => [q.name, q.ability]))));
+    const abilityOf = h => (h && ABILITIES[h.name]) || {};
     function sumArt(h, key) {
         let s = 0;
         for (const id of h.worn) s += D.ARTIFACTS[id][key] || 0;
@@ -155,13 +160,13 @@
     function stat(h, key) { return (h[key] || 0) + sumArt(h, key); }
     function manaMax(h) { return Math.floor(stat(h, 'know') * 10 * [1, 1.25, 1.5, 2][skillRank(h, 'intelligence')]); }
     function moveMax(h) {
-        const full = Math.round((1300 + 75 * stat(h, 'log') + (h.stables ? 400 : 0)) * (1 + 0.1 * skillRank(h, 'marching')));
+        const full = Math.round((1300 + 75 * stat(h, 'log') + (h.stables ? 400 : 0)) * (100 + 10 * skillRank(h, 'marching') + (abilityOf(h).speed || 0)) / 100);
         return leadRoom(h) < 0 ? Math.round(full / 2) : full; // an army nobody can lead drags its feet
     }
     const leadMax = h => stat(h, 'lead');
-    const leadRoom = h => round2(leadMax(h) - armyPoints(h.army));
+    const leadRoom = h => round2(leadMax(h) - armyPoints(h.army, h));
     // How many more of a creature the hero can lead.
-    const roomFor = (h, cid) => (mayLead(cid, h.leader) ? Math.max(0, howMany(cid, leadRoom(h))) : 0);
+    const roomFor = (h, cid) => (mayLead(cid, h.leader) ? Math.max(0, howMany(cid, leadRoom(h), h)) : 0);
     function sightOf(h) { return 5 + [0, 3, 6, 9][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
     function savedPieces(h) { return skillRank(h, 'medic') + sumArt(h, 'saved'); }
     // Opening moves: free quiet moves before the battle starts.
@@ -174,9 +179,12 @@
     // Any hero can learn any spell, but level 2 and 3 can only be cast with enough
     // Wisdom. Returns what is missing, or an empty string.
     function wisdomFor(h, id) {
-        const need = D.SPELLS[id].level - 1;
+        const need = abilityOf(h).spell === id ? 0 : D.SPELLS[id].level - 1;
         return skillRank(h, 'wisdom') >= need ? '' : `Needs ${D.SKILL_RANKS[need - 1]} Wisdom`;
     }
+    // How much more a piece may be worth when this hero casts the spell, and what the spell does for them.
+    const spellBonus = (h, id) => (abilityOf(h).spell === id ? abilityOf(h).limit : 0);
+    const spellText = (h, id) => D.SPELLS[id].text(h ? stat(h, 'pow') : 1, spellBonus(h, id));
     // What a hero adds to an army when a battle is resolved without a board.
     function heroFactor(h) {
         if (!h) return 1;
@@ -193,10 +201,12 @@
             skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
         if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle')));
+        learnOwnSpell(h);
         h.army = bornArmy(born);
         h.mana = manaMax(h);
         return h;
     }
+    function learnOwnSpell(h) { const own = abilityOf(h).spell; if (own && !h.spells.includes(own)) h.spells.push(own); }
     // Every named hero exists once: hired, waiting in a tavern, or in the pool.
     // Saved games can still hold heroes who were since removed: they play on, but are not offered again.
     const bornAs = c => D.FACTIONS[c.faction].heroes.find(q => q.name === c.name);
@@ -711,7 +721,7 @@
                 const s = D.SPELLS[o.spell];
                 if (h.spells.includes(o.spell)) return again('Shrine', `${h.name} already knows ${s.name}.`);
                 h.spells.push(o.spell);
-                return msg('Shrine', `${h.name} learns ${s.name}. ${s.text(stat(h, 'pow'))}`, { spell: o.spell });
+                return msg('Shrine', `${h.name} learns ${s.name}. ${spellText(h, o.spell)}`, { spell: o.spell });
             }
             case 'hut': {
                 const s = D.SKILLS[o.skill];
@@ -955,7 +965,7 @@
         }
         for (const o of Object.values(G.objects)) if (o.type === 'mine' && o.owner === pid) out[o.res] += MINES[o.res].n;
         for (const h of heroesOf(G, pid)) {
-            out.gold += [0, 125, 250, 500][skillRank(h, 'estates')] + sumArt(h, 'gold');
+            out.gold += [0, 125, 250, 500][skillRank(h, 'estates')] + sumArt(h, 'gold') + (abilityOf(h).gold || 0);
             const trade = skillRank(h, 'tradesman');
             for (const r of ['wood', 'ore']) out[r] += [0, 2, 5, 5][trade];
             if (trade >= 3) for (const r of D.RARE) out[r]++;
@@ -1050,6 +1060,7 @@
         const swap = list => [...new Set(list.map(s => now[s] || s).filter(s => D.SPELLS[s]))];
         for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) {
             h.spells = swap(h.spells);
+            learnOwnSpell(h);
             h.skills = renewSkills(h.skills);
             if (h.init === undefined) h.init = D.LEADERS[h.leader].props.init; // saved before Initiative existed
         }
@@ -1167,7 +1178,7 @@
                     const t = G.towns[o.town], sitting = heroAt(G, o.x, o.y);
                     if (t.owner === p.id) {
                         if (isMain && !sitting) {
-                            const waiting = Math.min(leadRoom(h), armyPoints(t.garrison));
+                            const waiting = Math.min(leadRoom(h), armyPoints(t.garrison, h));
                             if (waiting > 4) consider(o.x, o.y, 4 + 40 * waiting / (armyValue(h.army) + 5));
                         }
                     } else {
@@ -1540,8 +1551,8 @@
     const api = {
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
-        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, startingHero, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, spellCost, resistOf, wisdomFor, heroPower, heroFactor,
+        SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, ptsFor, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
+        xpForLevel, startingHero, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, spellCost, resistOf, wisdomFor, abilityOf, spellBonus, spellText, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hasSpecial, stockShop, artifactPrice, buyArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,

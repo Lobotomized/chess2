@@ -233,7 +233,7 @@ describe('adventure rules', () => {
                 const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
                 expect(C.leadRoom(hero)).toBeGreaterThan(0);
                 for (const a of army) { expect(D.FACTIONS[f].tiers).toContain(a.cid); expect(C.canUse(a.cid, q.leader)).toBeTruthy(); }
-                expect(Math.abs(C.armyPoints(army) - (q.name === 'Corvin' ? 13.2 : 10.8))).toBeLessThan(1); // Corvin's is stronger on purpose
+                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 15.5, Gideon: 15, Maud: 15, Bram: 7.2, Isolde: 8.7 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
             }
         }
         // the first hero gets two more of the third creature on top
@@ -316,6 +316,57 @@ describe('adventure rules', () => {
         const G = C.newGame({ seed: 3, faction, opponents: 1, hero });
         expect(C.heroesOf(G, 0)[0]).toMatchObject({ name: hero, ...props });
         expect(C.startingHero(faction, hero)).toMatchObject(props);
+    });
+    describe('special abilities', () => {
+        const start = (hero, o) => { const G = C.newGame({ seed: 3, faction: 'classic', opponents: 1, hero, ...o }); return [G, C.heroesOf(G, 0)[0]]; };
+        test('every Classic hero has one', () => {
+            for (const q of D.FACTIONS.classic.heroes) expect(C.abilityOf(q).text).toBeTruthy();
+            expect(C.abilityOf(null)).toEqual({});
+        });
+        test('Aldous earns 750 gold a day', () => {
+            const [G, h] = start('Aldous'), now = C.income(G, 0).gold;
+            h.name = 'Nobody';
+            expect(now - C.income(G, 0).gold).toBe(750);
+        });
+        test('Ruy is 15% faster, on top of Marching', () => {
+            const [, h] = start('Ruy');
+            expect(C.moveMax(h)).toBe(Math.round(1825 * 1.25));
+        });
+        test('Petra knows Magic Sword, casts it without Wisdom and kills 1 point more', () => {
+            const [G, h] = start('Petra');
+            expect(h.spells).toContain('sword');
+            h.skills = {};
+            expect(C.wisdomFor(h, 'sword')).toBe('');
+            expect(C.wisdomFor(h, 'fireball')).toBe('Needs Basic Wisdom');
+            const army = [{ cid: 'pawn', n: 4 }, { cid: 'knight', n: 1 }, { cid: 'rook', n: 1 }];
+            const hits = name => {
+                const B = R.start(R.create({ name: 'A', hero: { ...h, name }, led: true, human: true, army }, { name: 'D', hero: lord(), led: true, army }));
+                return R.targets(B, B.attColor, 'sword').map(t => B.state.pieces.find(p => p.x === t.x && p.y === t.y).cid).sort();
+            };
+            expect(hits('Petra')).toEqual(['knight', 'pawn', 'pawn', 'pawn', 'pawn']); // up to 3.2
+            expect(hits('Nobody')).toEqual(['pawn', 'pawn', 'pawn', 'pawn']); // up to 2.2
+            expect(C.spellText(h, 'sword')).toContain('3.2');
+            // a game saved before she had it
+            h.spells = [];
+            C.renewSpells(G);
+            expect(h.spells).toEqual(['sword']);
+        });
+        test('some heroes lead one creature for less, and nobody else does', () => {
+            for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1]]) {
+                const own = Object.values(D.FACTIONS).flatMap(f => f.heroes).find(q => q.name === name).army;
+                expect(own[cid]).toBe(n);
+                const h = lord({ name, lead: 20, army: [] });
+                expect(C.roomFor(h, cid)).toBe(Math.floor(20 / pts));
+                h.army = [{ cid, n: 4 }];
+                expect(C.leadRoom(h)).toBeCloseTo(20 - 4 * pts);
+                h.name = 'Nobody';
+                expect(C.leadRoom(h)).toBeCloseTo(20 - 4 * D.CREATURES[cid].pts);
+                // the computer fills an army by the same rule
+                const g = lord({ name, lead: 20, army: [] });
+                C.fillArmy(g, [{ cid, n: 60 }]);
+                expect(C.armyCount(g.army)).toBe(Math.floor(20 / pts));
+            }
+        });
     });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
@@ -1148,7 +1199,7 @@ describe('battle board', () => {
             expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
         });
         test('games saved with the old spells get the new ones', () => {
-            const G = game(), h = first(G), t = Object.values(G.towns)[0];
+            const G = game({ hero: 'Aldous' }), h = first(G), t = Object.values(G.towns)[0];
             h.spells = ['bolt', 'ward', 'sight', 'blink', 'meteor'];
             t.spells = [['frost', 'sight', 'ward'], ['blink', 'march'], ['portal', 'rally']];
             C.renewSpells(G);
