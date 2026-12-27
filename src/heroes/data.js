@@ -128,7 +128,7 @@
                 { name: 'Tamsin Threelegs', leader: 'shrooms', fav: 'log', skill: 'pathfinding', army: { ant: 1, spider: 2 } },
                 { name: 'Orb', leader: 'shrooms', fav: 'pow', skill: 'resistance', army: { ant: 10, spider: 1 } },
                 { name: 'Kessith', leader: 'shrooms', fav: 'know', props: { pow: 6, know: 6, log: 1, init: 1 }, skill: 'mysticism', army: { ant: 5, queenbug: 3 } },
-                { name: 'Humm', leader: 'shrooms', fav: 'lead', skill: 'tradesman', army: { ant: 10, queenbug: 2 } },
+                { name: 'Humm', leader: 'shrooms', fav: 'lead', props: { lead: 55, log: 3 }, skill: 'tradesman', army: { ant: 10, queenbug: 2 } },
                 { name: 'Pip', leader: 'shrooms', fav: 'log', skill: 'scouting', army: { ant: 5, ladybug: 1 } },
             ],
         },
