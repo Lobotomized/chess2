@@ -171,6 +171,27 @@ describe('adventure rules', () => {
         const h = lord({ log: 4, worn: ['striders'], army: [] }); // 1300 + 75 * 7
         expect([0, 1, 2, 3].map(r => C.moveMax({ ...h, skills: r ? { marching: r } : {} }))).toEqual([1825, 2008, 2190, 2373]);
     });
+    test('First Aid saves random fallen pieces, the Endless Bandage the best one', () => {
+        const saved = (skills, worn, seed) => {
+            const G = game({ seed }), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster');
+            h.skills = skills; h.worn = worn; h.army = [{ cid: 'pawn', n: 10 }, { cid: 'queen', n: 1 }, { cid: 'rook', n: 2 }];
+            const r = C.finishBattle(G, C.battleContext(G, h, { monster: m }), { winner: 'att', attLost: { pawn: 6, queen: 1, rook: 1 }, defLost: {} });
+            const left = C.armyCount(h.army);
+            const n = Object.values(r.saved).reduce((a, b) => a + b, 0);
+            expect(left).toBe(13 - 8 + n);
+            return [r.saved, n];
+        };
+        const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+        const aid = seeds.map(s => saved({ medic: 1 }, [], s));
+        expect(aid.every(a => a[1] === 1)).toBe(true);
+        expect(new Set(aid.map(a => Object.keys(a[0])[0])).size).toBeGreaterThan(1);
+        for (const s of seeds) {
+            expect(saved({}, ['bandage'], s)[0]).toEqual({ queen: 1 });
+            const both = saved({ medic: 2 }, ['bandage'], s);
+            expect(both[0].queen).toBe(1);
+            expect(both[1]).toBe(3);
+        }
+    });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
         expect(got).toEqual([100, 120, 140, 160]);

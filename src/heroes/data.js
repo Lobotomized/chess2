@@ -218,7 +218,7 @@
         wisdom: { name: 'Wisdom', text: ['Can cast level 2 spells', 'Can cast level 2 and 3 spells', 'Can cast every spell, and all spells cost 20% less mana'] },
         mysticism: { name: 'Mysticism', text: ['+10 mana a day', '+20 mana a day', '+40 mana a day'] },
         intelligence: { name: 'Intelligence', text: ['+25% mana', '+50% mana', '+100% mana'] },
-        medic: { name: 'First Aid', text: ['Save your best fallen piece after a battle', 'Save your 2 best fallen pieces', 'Save your 3 best fallen pieces'] },
+        medic: { name: 'First Aid', text: ['Save a random fallen piece after a battle', 'Save 2 random fallen pieces', 'Save 3 random fallen pieces'] },
     };
     const SKILL_RANKS = ['Basic', 'Advanced', 'Expert'];
 
@@ -329,7 +329,7 @@
         if (a.sight) out.push(`+${a.sight} sight`);
         if (a.gold) out.push(`+${a.gold} gold a day`);
         if (a.opening) out.push(`+${a.opening} opening move`);
-        if (a.saved) out.push(`saves ${a.saved} fallen ${a.saved > 1 ? 'pieces' : 'piece'}`);
+        if (a.saved) out.push(a.saved > 1 ? `saves your ${a.saved} best fallen pieces` : 'saves 1 fallen piece, the best one');
         return out.join(', ');
     }
 

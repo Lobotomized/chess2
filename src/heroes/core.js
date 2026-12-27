@@ -801,13 +801,16 @@
 
     const lostValue = lost => Object.keys(lost).reduce((s, c) => s + lost[c] * D.CREATURES[c].value, 0);
 
-    // First aid and armour: the best fallen pieces of the winner come back.
-    function applySaves(lost, n) {
-        const list = [];
+    // Some fallen pieces of the winner come back.
+    function applySaves(G, lost, h) {
+        const list = [], saved = {};
         for (const c in lost) for (let i = 0; i < lost[c]; i++) list.push(c);
-        list.sort((p, q) => D.CREATURES[q].value - D.CREATURES[p].value);
-        const saved = {};
-        for (const c of list.slice(0, n)) { saved[c] = (saved[c] || 0) + 1; if (--lost[c] === 0) delete lost[c]; }
+        list.sort((a, b) => D.CREATURES[b].value - D.CREATURES[a].value);
+        const best = list.splice(0, sumArt(h, 'saved')); // artifacts save the best, First Aid any
+        for (const c of [...best, ...shuffle(G, list).slice(0, skillRank(h, 'medic'))]) {
+            saved[c] = (saved[c] || 0) + 1;
+            if (--lost[c] === 0) delete lost[c];
+        }
         return saved;
     }
 
@@ -820,8 +823,8 @@
         const attOwner = att.owner, defOwner = defenderOwner(G, ctx);
         const report = { winner: result.winner, ups: [], xp: 0, attLost: { ...result.attLost }, defLost: { ...result.defLost }, saved: {}, arts: [], attOwner, defOwner };
         const beatenByAtt = lostValue(result.defLost), beatenByDef = lostValue(result.attLost);
-        if (result.winner !== 'def') report.saved = applySaves(report.attLost, savedPieces(att));
-        else if (def) report.saved = applySaves(report.defLost, savedPieces(def));
+        if (result.winner !== 'def') report.saved = applySaves(G, report.attLost, att);
+        else if (def) report.saved = applySaves(G, report.defLost, def);
 
         for (const c in report.attLost) removeFromArmy(att.army, c, report.attLost[c]);
         for (const c in report.defLost) {
