@@ -341,11 +341,14 @@
         });
     }
     function spell(id) {
-        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', blink: '#b79ad6', march: '#e8c48f', fleet: '#9fd8ec', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
+        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', stone: '#a3a8a8', clairvoyance: '#7fb8ff', polymorph: '#ff9aaa', blink: '#b79ad6', march: '#e8c48f', fleet: '#9fd8ec', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
         return sprite('spell-' + id, 48, 48, p => {
             p.oval(24, 24, 21, 21, col);
             ({
                 bolt: () => p.path('M27 8 L15 26 H23 L20 40 L34 21 H25 Z', '#fff', 2.2),
+                stone: () => p.rect(11, 14, 26, 21, '#e8ecec', 2.2).line([[11, 21], [37, 21]], 2).line([[11, 28], [37, 28]], 2).line([[24, 14], [24, 21]], 2).line([[17, 21], [17, 28]], 2).line([[31, 21], [31, 28]], 2).line([[24, 28], [24, 35]], 2),
+                clairvoyance: () => p.path('M8 25 Q24 9 40 25 Q24 41 8 25 Z', '#fff', 2.2).oval(24, 25, 7, 7, '#b79ad6', 2).line([[24, 25], [24, 20]], 2).line([[24, 25], [21, 27]], 2),
+                polymorph: () => p.path('M15 38 H34 V34 Q34 14 21 11 L20 15 Q12 21 12 27 L16 29 L23 25 Q22 31 16 34 Z', '#fff', 2.2).oval(21, 19, 1.6, 1.6, '#3a2320', 0),
                 haste: () => p.path('M29 10 L19 24 L29 38 M39 10 L29 24 L39 38', null, 4).line([[8, 17], [16, 17]], 2.6).line([[6, 24], [13, 24]], 2.6).line([[8, 31], [16, 31]], 2.6),
                 ants: () => p.line([[13, 15], [35, 33]], 2.2).line([[35, 15], [13, 33]], 2.2).line([[11, 24], [37, 24]], 2.2).line([[21, 12], [17, 6]], 2).line([[27, 12], [31, 6]], 2).oval(24, 34, 6, 8, '#8a5f3a', 2).oval(24, 23, 4.5, 5, '#8a5f3a', 2).oval(24, 14, 5, 5, '#8a5f3a', 2),
                 blink: () => p.oval(16, 30, 6, 6, '#fff', 2).path('M22 24 Q30 10 36 18 M36 18 l-7 -1 M36 18 l1 -7', null, 2.6),

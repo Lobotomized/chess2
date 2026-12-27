@@ -227,6 +227,9 @@
         haste: { name: 'Haste', level: 1, mana: 10, where: 'battle', target: 'ally', text: p => `For ${hasteTurns(p)} of your turns, this one included, one of your pieces worth ${HASTE_FROM} points or more can also move like a queen, without capturing. Not for heroes.` },
         ants: { name: 'Myrmecology', level: 1, mana: 10, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Ant on a random empty square. It' : `${antCount(p)} Ants on random empty squares. They`} can move from your next turn on and will fight until the battle ends.` },
         blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'ally-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
+        stone: { name: 'Stone Wall', level: 1, mana: 5, where: 'battle', target: 'empty', text: p => `Walls off an empty square for ${turns(wallTurns(p))}. Nothing can enter it, but pieces that jump can pass over.` },
+        clairvoyance: { name: 'Clairvoyance', level: 1, mana: 20, where: 'battle', target: 'none', text: () => 'Takes the battle back to the start of your previous turn, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
+        polymorph: { name: 'Polymorph', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Turns one enemy piece into a Knight for ${turns(morphTurns(p))}. Heroes are immune.` },
         march: { name: 'Double March', level: 2, mana: 12, where: 'battle', target: 'none', text: () => 'After your next move you move once more. The extra move cannot capture.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
         rally: { name: 'Second Wind', level: 3, mana: 14, where: 'battle', target: 'none', text: p => `Your best fallen piece worth up to ${fmt(1 + p)} returns to an empty square on your home rows.` },
@@ -237,6 +240,9 @@
     const HASTE_FROM = 3; // points a piece must be worth to be hasted
     function hasteTurns(p) { return 2 + Math.floor(p / 5); }
     function antCount(p) { return 1 + Math.floor(p / 3); }
+    function wallTurns(p) { return 1 + Math.floor(p / 4); }
+    function morphTurns(p) { return 1 + Math.floor(p / 5); }
+    function turns(n) { return n === 1 ? '1 enemy turn' : `${n} enemy turns`; }
     function blinkRange(p) { return 1 + p; }
     function meteorLimit(p) { return 1 + 0.4 * p; }
     function fmt(n) { return String(Math.round(n * 10) / 10); }
@@ -321,7 +327,7 @@
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, HASTE_FROM, hasteTurns, antCount, blinkRange, meteorLimit,
+        boltLimit, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns, meteorLimit,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

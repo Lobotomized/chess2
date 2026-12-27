@@ -558,9 +558,9 @@ describe('battle board', () => {
         const step = B => { const m = R.allMoves(B, B.state.turn).filter(q => !R.at(B, q.to.x, q.to.y)).pop(); R.move(B, m.from, m.to); };
         const has = (list, x, y) => list.some(t => t.x === x && t.y === y);
 
-        test('are the four of the design, with their mana', () => {
+        test('are the seven of the design, with their mana', () => {
             const one = Object.values(D.SPELLS).filter(q => q.level === 1).map(q => [q.name, q.mana]);
-            expect(one).toEqual([['Magic Bolt', 10], ['Haste', 10], ['Myrmecology', 10], ['Blink', 5]]);
+            expect(one).toEqual([['Magic Bolt', 10], ['Haste', 10], ['Myrmecology', 10], ['Blink', 5], ['Stone Wall', 5], ['Clairvoyance', 20], ['Polymorph', 10]]);
         });
         test('Magic Bolt destroys a piece worth up to 1 plus a tenth of Power, once per turn', () => {
             const B = duel({ pow: 9 });
@@ -643,6 +643,108 @@ describe('battle board', () => {
             expect(Math.min(...rows({ x: 0, y: 6 }))).toBe(1);
             const k = R.heroPieces(B, 'white')[0];
             expect(Math.min(...rows({ x: k.x, y: k.y }))).toBe(4);
+        });
+        test('Stone Wall blocks a square for 1 turn plus 1 for every 4 Power, and jumpers pass over it', () => {
+            for (const [pow, turns] of [[3, 1], [4, 2], [8, 3]]) {
+                const B = duel({ pow });
+                const r = put(B, 'black', 'rook', 0, 1), n = put(B, 'black', 'knight', 1, 3); put(B, 'white', 'rook', 7, 6);
+                expect(R.targets(B, 'white', 'stone').some(t => R.at(B, t.x, t.y))).toBe(false);
+                expect(R.cast(B, 'white', 'stone', { x: 0, y: 3 })).toBeTruthy();
+                step(B);
+                expect(has(R.movesOf(B, r), 0, 2)).toBe(true);
+                expect(has(R.movesOf(B, r), 0, 3) || has(R.movesOf(B, r), 0, 4)).toBe(false);
+                expect(has(R.movesOf(B, n), 0, 5)).toBe(true);
+                let blocked = 0;
+                while (R.stoneAt(B, 0, 3)) { if (B.state.turn === 'black') blocked++; R.pass(B); }
+                expect(blocked).toBe(turns);
+                expect(B.state.turn).toBe('white');
+                expect(B.state.board).toHaveLength(64);
+            }
+        });
+        test('a wall on the last row does not make a black Pawn promote early', () => {
+            const B = duel({ pow: 3 });
+            put(B, 'black', 'pawn', 0, 5); put(B, 'white', 'rook', 7, 6);
+            expect(R.cast(B, 'white', 'stone', { x: 0, y: 7 })).toBeTruthy();
+            step(B);
+            expect(R.move(B, { x: 0, y: 5 }, { x: 0, y: 6 })).toBeTruthy();
+            expect(R.at(B, 0, 6).icon).toBe('blackPawn.png');
+            expect(B.state.board).toHaveLength(64);
+        });
+        test('Polymorph makes an enemy a Knight for 1 turn plus 1 for every 5 Power, then it turns back', () => {
+            for (const [pow, turns] of [[4, 1], [5, 2], [10, 3]]) {
+                const B = duel({ pow });
+                const q = put(B, 'black', 'queen', 0, 1); put(B, 'white', 'rook', 7, 6);
+                expect(R.targets(B, 'white', 'polymorph')).toEqual([{ x: 0, y: 1 }]);
+                expect(R.cast(B, 'white', 'polymorph', { x: 0, y: 1 })).toBeTruthy();
+                const k = R.at(B, 0, 1);
+                expect(k).toMatchObject({ icon: 'blackKnight.png', uid: q.uid, cid: 'queen' });
+                expect(R.targets(B, 'white', 'polymorph')).toEqual([]);
+                expect(R.pieceValue(k)).toBe(9);
+                step(B);
+                expect(R.movesOf(B, k)).toHaveLength(3);
+                let n = 0;
+                while (R.at(B, 0, 1) === k) { if (B.state.turn === 'black') n++; R.pass(B); }
+                expect(n).toBe(turns);
+                expect(B.state.turn).toBe('white');
+                expect(R.at(B, 0, 1)).toBe(q);
+            }
+        });
+        test('a piece captured as a Knight is lost as what it was, and a Pawn on its last row promotes when it turns back', () => {
+            const B = duel({ pow: 0 });
+            put(B, 'black', 'queen', 0, 1); put(B, 'black', 'rook', 7, 0); put(B, 'white', 'rook', 0, 6);
+            R.cast(B, 'white', 'polymorph', { x: 0, y: 1 });
+            R.move(B, { x: 0, y: 6 }, { x: 0, y: 1 });
+            expect(B.sides.black.fallen).toEqual(['queen']);
+            const A = duel({ pow: 0 });
+            const p = put(A, 'black', 'pawn', 2, 5); put(A, 'black', 'rook', 7, 0); put(A, 'white', 'rook', 7, 6);
+            R.cast(A, 'white', 'polymorph', { x: 2, y: 5 });
+            R.pass(A);
+            expect(R.move(A, { x: 2, y: 5 }, { x: 1, y: 7 })).toBeTruthy();
+            expect(R.at(A, 1, 7)).toMatchObject({ icon: 'blackQueen.png', uid: p.uid, cid: 'pawn' });
+        });
+        test('Polymorph ends Haste, and a bug weakened meanwhile comes back weak', () => {
+            const B = R.start(R.create(side([{ cid: 'rook', n: 1 }], { human: true, hero: lord({ pow: 0 }) }), side([{ cid: 'pawn', n: 1 }], { hero: lord({ leader: 'shrooms' }) })));
+            clearBoard(B);
+            const s = put(B, 'black', 'spider', 3, 3); put(B, 'white', 'rook', 7, 6);
+            R.pass(B); R.cast(B, 'black', 'haste', { x: 3, y: 3 }); R.pass(B);
+            R.cast(B, 'white', 'polymorph', { x: 3, y: 3 });
+            B.state.pieces.splice(B.state.pieces.indexOf(R.heroPieces(B, 'black')[0]), 1);
+            R.pass(B); R.pass(B);
+            expect(R.at(B, 3, 3)).toBe(s);
+            expect(s.moves).toBe(s.weakMoves);
+        });
+        test('Clairvoyance takes back the last round, fallen pieces and enemy spells included, but not the mana', () => {
+            const B = duel({ pow: 3 });
+            put(B, 'white', 'rook', 0, 6); put(B, 'white', 'bishop', 5, 5); put(B, 'black', 'rook', 0, 1); put(B, 'black', 'pawn', 6, 1);
+            R.pass(B); R.pass(B);
+            const look = () => B.state.pieces.map(p => [p.uid, p.icon, p.x, p.y]).sort((a, b) => a[0] - b[0]);
+            const before = look(), ply = B.ply;
+            expect(R.cast(B, 'white', 'stone', { x: 3, y: 3 })).toBeTruthy();
+            R.move(B, { x: 5, y: 5 }, { x: 6, y: 4 });
+            expect(R.cast(B, 'black', 'ants')).toBeTruthy();
+            expect(R.move(B, { x: 0, y: 1 }, { x: 0, y: 6 })).toBeTruthy();
+            expect(B.sides.white.fallen).toEqual(['rook']);
+            expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();
+            expect(look()).toEqual(before);
+            expect([B.ply, B.state.turn, B.stones.length, B.state.board.length]).toEqual([ply, 'white', 0, 64]);
+            expect(B.sides.white.fallen).toEqual([]);
+            expect(B.sides.white.hero.mana).toBe(25);
+            expect(B.sides.black.hero.mana).toBe(50);
+            expect(R.canCast(B, 'white', 'bolt')).toBe('One spell per turn');
+            expect(R.move(B, { x: 0, y: 6 }, { x: 0, y: 1 })).toBeTruthy();
+            expect(B.sides.black.fallen).toEqual(['rook']);
+        });
+        test('Clairvoyance needs an earlier turn, and brings back a fallen Shroom', () => {
+            const B = R.start(R.create(side([{ cid: 'rook', n: 1 }], { human: true, hero: lord({ leader: 'shrooms' }) }), side([{ cid: 'pawn', n: 1 }])));
+            clearBoard(B);
+            put(B, 'white', 'rook', 4, 6); put(B, 'black', 'queen', 0, 2);
+            expect(R.canCast(B, 'white', 'clairvoyance')).toBeTruthy();
+            for (let i = 0; i < 4; i++) R.pass(B);
+            R.pass(B);
+            expect(R.move(B, { x: 0, y: 2 }, { x: 0, y: 7 })).toBeTruthy();
+            expect(R.heroPieces(B, 'white')).toHaveLength(1);
+            expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();
+            expect(R.heroPieces(B, 'white')).toHaveLength(2);
         });
         test('games saved with the old spells get the new ones', () => {
             const G = game(), h = first(G), t = Object.values(G.towns)[0];

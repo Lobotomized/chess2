@@ -153,6 +153,10 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .spellbtn { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 8px; text-align: left; background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 8px; padding: 3px 8px 3px 4px; cursor: pointer; font-size: 14px; }
 .spellbtn img { width: 32px; height: 32px; } .spellbtn i { font-style: normal; color: #9ccbf5; }
 .spellbtn:hover:not(:disabled) { border-color: var(--gold); } .spellbtn:disabled { opacity: .45; cursor: default; } .spellbtn.on { border-color: var(--pink); background: var(--wine-2); }
+.bside > * { flex: none; }
+.spells.many { grid-template-columns: 1fr 1fr; }
+.spells.many .spellbtn { grid-template-columns: 28px 1fr; gap: 1px 6px; padding: 3px 6px; font-size: 12px; line-height: 1.2; }
+.spells.many .spellbtn img { width: 28px; height: 28px; } .spells.many .spellbtn i { order: 1; font-size: 13px; } .spells.many .spellbtn span { order: 2; grid-column: 1 / -1; }
 .minis { display: flex; flex-wrap: wrap; gap: 4px; }
 .mini { width: 34px; height: 38px; background: #6d8a4f; border: 2px solid var(--ink); border-radius: 6px; padding: 2px; display: grid; place-items: center; position: relative; }
 .mini.dark { background: #a9a08a; } .mini.gone { filter: grayscale(1); opacity: .6; }

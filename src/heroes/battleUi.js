@@ -54,7 +54,7 @@
                 $('#foeSide').classList.toggle('turn', B.state.turn === FOE && B.phase === 'fight');
                 $('#mySide').innerHTML = who(meSide, 'white') + `<div id="bhint">${hint()}</div>` +
                     (deploying ? `<button class="btn big" data-b="start">Start battle</button>` : '') +
-                    (!deploying && spells.length ? `<div class="spells">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(D.SPELLS[id].text(C.stat(h, 'pow')) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}</span><i class="num">${C.spellCost(h, id)}</i></button>`; }).join('')}</div>` : '') +
+                    (!deploying && spells.length ? `<div class="spells ${spells.length > 5 ? 'many' : ''}">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(D.SPELLS[id].text(C.stat(h, 'pow')) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}</span><i class="num">${C.spellCost(h, id)}</i></button>`; }).join('')}</div>` : '') +
                     (res.length ? `<div><span class="dim">No room on the board, so they sit this battle out${deploying ? '. Click one, then a piece, to swap them' : ''}</span><div class="minis">${res.map(([c, n]) => `<button class="mini ${spare === c ? 'on' : ''}" data-spare="${c}" data-n="${n}" ${deploying ? '' : 'disabled'}>${U.creatureImg(c)}<em>${n}</em></button>`).join('')}</div></div>` : '') +
                     fallen(meSide, 'white') +
                     `<div class="row push"><button class="btn small alt" data-b="quick">Quick finish</button>` +
@@ -69,12 +69,16 @@
                         const promoted = p.cid && p.cid !== 'hero' && !p.icon.includes(D.CREATURES[p.cid].icon);
                         const c = p.cid && p.cid !== 'hero' ? D.CREATURES[p.cid] : null;
                         const state = (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.hasteLeft(B, p) ? ` <span class="good">Hasted: also moves like a queen, without capturing, for ${R.hasteLeft(B, p)} more ${R.hasteLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.isResting(B, p) ? ' It can move from the next turn on.' : '');
+                        const m = R.morphOf(B, p);
+                        if (m) return `<b>${c ? c.name : 'Summoned piece'}</b> <span class="pts">${U.points(R.pieceValue(p))}</span>: turned into a Knight by Polymorph for ${m.turns} more ${m.turns === 1 ? 'turn' : 'turns'}.${state}`;
                         if (p.cid === 'hero') return `<b>${esc(B.sides[p.color].name)}</b>: ${esc(D.LEADERS[B.sides[p.color].leader].text)}${state}`;
                         return `<b>${c ? c.name : p.icon.includes('QueenBug') ? 'Summoned Queen Bug' : p.icon.includes('Ant') ? 'Summoned Ant' : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''} <span class="pts">${U.points(R.pieceValue(p))}${c && c.front && !promoted ? ', frontline' : ''}</span>: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
                     }
                 }
+                const stone = hover && R.stoneAt(B, hover.x, hover.y);
+                if (stone) return `<b>Stone Wall</b>: nothing can enter for ${stone.turns} more ${stone.turns === 1 ? 'turn' : 'turns'}. Pieces that jump can pass over it.`;
                 if (B.phase === 'deploy') return spare ? 'Click the piece that should stay out instead.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in the front rows.';
-                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick one of the marked squares.' : 'pick a target, or click the spell again to cancel.'}`;
+                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick one of the marked squares.' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square, or click the spell again to cancel.' : 'pick a target, or click the spell again to cancel.'}`;
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
                 return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
@@ -116,6 +120,7 @@
                 if (om) { tint(om.oldX, om.oldY, 'rgba(213,145,72,.5)'); tint(om.currentX, om.currentY, 'rgba(213,145,72,.5)'); }
                 if (B.phase === 'deploy') for (const y of R.homeRows(B, ME)) for (let x = 0; x < S; x++) if (R.square(B, x, y) && R.mayStand(B, ME, picked(), y)) tint(x, y, 'rgba(120,170,80,.38)');
                 for (const w of B.walls) wall(w.x, w.y);
+                for (const w of B.stones) { wall(w.x, w.y); tint(w.x, w.y, 'rgba(95,160,224,.3)'); }
                 if (sel) tint(sel.x, sel.y, 'rgba(244,88,109,.55)');
                 for (const k of R.heroesInDanger(B, ME)) tint(k.x, k.y, 'rgba(230,40,50,.7)');
 
@@ -168,6 +173,7 @@
                     if (icon === 'Ant' && p.direction && p.direction !== p.color) { g.save(); g.translate(X, (y + .5) * sq); g.rotate(Math.PI); A.drawPiece(g, icon, p.color, 0, sq * .42, sq * .84, sq * .84); g.restore(); } else A.drawPiece(g, icon, p.color, X, Y, sq * .88, sq * .86);
                 }
                 if (R.isWarded(B, p)) { g.strokeStyle = '#5fa0e0'; g.lineWidth = 3; g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); }
+                if (R.morphOf(B, p)) { g.strokeStyle = '#b79ad6'; g.lineWidth = 3; g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); }
                 if (R.hasteLeft(B, p)) { g.strokeStyle = '#f4a340'; g.lineWidth = 3; g.setLineDash([sq * .16, sq * .1]); g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); g.setLineDash([]); }
             }
             const burst = (cells, color, delay) => { for (const c of cells) fx.push({ x: c.x, y: c.y, color, t: performance.now() + (delay || 0), len: 520 }); draw(); };
