@@ -55,7 +55,6 @@
         const add = (i, c) => { piece(i, c); all.push(pieces.get(c + i + '.png').ready); };
         for (const c of Object.values(D.CREATURES)) { add(c.icon, 'white'); add(c.icon, 'black'); }
         for (const l of Object.values(D.LEADERS)) for (const i of l.icons) { add(i, 'white'); add(i, 'black'); }
-        for (const rec of [BUG_LAND, BUG_TOWN]) all.push(load(rec));
         return Promise.all(all);
     }
     // A hero looks like the piece it is on the board; pairs show both.
@@ -78,31 +77,6 @@
             pairs.set(key, c);
         }
         return pairs.get(key);
-    }
-
-    // ---- The Bugs town is cut out of a painting ----
-    // Everything on these two pictures comes from "The Garden of Earthly Delights"
-    // by Hieronymus Bosch, painted around 1500 and in the public domain.
-    const BUG_LAND = { file: 'bugs-land.webp', img: null }, BUG_TOWN = { file: 'bugs-town.webp', img: null };
-    // where each cutout lies on the sheet: x, y, width, height
-    const CUT = {
-        mage3: [0, 0, 233, 806], goliath: [237, 0, 396, 607], hall4: [637, 0, 222, 577], tavern: [0, 810, 404, 542], mage2: [408, 810, 233, 517], spider: [645, 810, 278, 476],
-        ant: [0, 1356, 262, 439], hall3: [266, 1356, 222, 405], queenbug: [492, 1356, 276, 353], ladybug: [772, 1356, 296, 329], hall2: [0, 1799, 222, 322], mage1: [226, 1799, 233, 312],
-        horn: [463, 1799, 75, 184], hall1: [542, 1799, 217, 180], market: [763, 1799, 189, 159], hedge: [956, 1799, 184, 101], silo: [0, 2125, 49, 68], egg: [53, 2125, 81, 59],
-    };
-    // Resolves even when the picture is missing; the town is then drawn like the others.
-    function load(rec) {
-        return new Promise(done => {
-            const img = new Image();
-            img.onload = () => { rec.img = img; done(); };
-            img.onerror = done;
-            img.src = (root.HEROES_ASSETS && root.HEROES_ASSETS[rec.file]) || '/static/heroes/' + rec.file;
-        });
-    }
-    // Draws a cutout standing on (x, y), its bottom middle, k units per pixel.
-    function cut(g, id, x, y, k) {
-        const [sx, sy, w, h] = CUT[id];
-        g.drawImage(BUG_TOWN.img, sx, sy, w, h, x - w * k / 2, y - h * k, w * k, h * k);
     }
 
     // ---- Sprite cache ----
@@ -216,9 +190,8 @@
     // ---- Buildings on the map. All stand on the bottom middle of their sprite ----
     function town(faction, size) {
         const big = size ? 1 : 0;
-        return sprite(`town-${faction}-${big}`, 200, 168, (p, g) => {
+        return sprite(`town-${faction}-${big}`, 200, 168, p => {
             p.shadow(100, 156, 88, 11);
-            if (faction === 'bugs' && BUG_TOWN.img) { paintedMound(g); return; }
             if (faction === 'classic') {
                 const w = '#efe6d3', r = '#d8475c', s = '#d5c8af';
                 p.rect(66, 44, 24, 70, s).cone(66, 44, 24, 34, r).rect(110, 44, 24, 70, s).cone(110, 44, 24, 34, r);
@@ -261,20 +234,6 @@
                 for (let x = 28; x < 180; x += 16) p.oval(x, 148, 1.6, 1.6, INK, 0);
             }
         });
-    }
-    // The Bugs town on the map: its towers huddled together, inked around like the rest.
-    function paintedMound(g) {
-        const c = document.createElement('canvas');
-        c.width = 400; c.height = 336;
-        const q = c.getContext('2d');
-        q.scale(2, 2);
-        cut(q, 'spider', 42, 156, .28); cut(q, 'ladybug', 156, 156, .29); cut(q, 'hall4', 101, 162, .275);
-        const ink = document.createElement('canvas');
-        ink.width = c.width; ink.height = c.height;
-        const i = ink.getContext('2d');
-        i.drawImage(c, 0, 0); i.globalCompositeOperation = 'source-in'; i.fillStyle = INK; i.fillRect(0, 0, 400, 336);
-        for (let a = 0; a < 12; a++) g.drawImage(ink, 1.7 * Math.cos(a * Math.PI / 6), 1.7 * Math.sin(a * Math.PI / 6), 200, 168);
-        g.drawImage(c, 0, 0, 200, 168);
     }
     function mine(k) {
         return sprite('mine-' + k, 104, 100, (p, g) => {
@@ -467,7 +426,6 @@
 
     // ---- The view of a town. `spots` collects clickable areas ----
     function townView(g, W, H, t, C, opts) {
-        if (t.faction === 'bugs' && BUG_LAND.img && BUG_TOWN.img) return paintedTown(g, W, H, t, C, opts);
         const L = LAND[D.FACTIONS[t.faction].terrain];
         const f = D.FACTIONS[t.faction], p = pen(g);
         const spots = [];
@@ -520,46 +478,6 @@
             else { p.rect(x + 4, y - h * .62, w2 - 8, h * .62, pal.w); if (t.faction === 'cyborgs') p.poly([[x, y - h * .6], [x, y - h], [x + w2 / 2, y - h * .72], [x + w2 / 2, y - h], [x + w2, y - h * .72], [x + w2, y - h * .6]], cols[i]); else p.roof(x + 4, y - h * .6, w2 - 8, h * .55, cols[i]); p.door(x + w2 / 2 - 10, y, 20, h * .4); if (i > f.tiers.length - 3) p.flag(x + w2 / 2, y - h * (t.faction === 'cyborgs' ? .72 : 1.12), 18, cols[i]); }
             drawPiece(g, D.CREATURES[f.tiers[i]].icon, 'white', x + w - 14, y + 6, 48, 52);
             spot(id, x, y - h - 10, w + 12, h + 18);
-        });
-        g.restore();
-        return spots;
-    }
-    function paintedTown(g, W, H, t, C, opts) {
-        const f = D.FACTIONS.bugs, p = pen(g), spots = [], has = id => C.hasBuilding(t, id);
-        const spot = (id, x, y, w, h) => spots.push({ id, x: x * W / 1000, y: y * H / 460, w: w * W / 1000, h: h * H / 460 });
-        // a building with its shadow and the area to click
-        const put = (name, id, x, y, k) => {
-            const w = CUT[name][2] * k, h = CUT[name][3] * k;
-            p.shadow(x, y - 2, w * .52, 7); cut(g, name, x, y, k); spot(id, x - w / 2, y - h, w, h);
-        };
-        g.save(); g.scale(W / 1000, H / 460); g.lineJoin = g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = 2;
-        g.imageSmoothingQuality = 'high';
-        g.drawImage(BUG_LAND.img, 0, 0, 1000, 460);
-        // walls first, behind everything: a thick hedge between horn towers
-        const wl = C.wallLevel(t);
-        if (wl) {
-            const hh = [0, 36, 48, 60][wl], y = 264, k = hh / CUT.hedge[3], n = Math.round(748 / (CUT.hedge[2] * k)), step = 748 / n;
-            for (let i = 0; i < n; i++) g.drawImage(BUG_TOWN.img, ...CUT.hedge, 126 + i * step - 1, y - hh, step + 2, hh);
-            for (const x of [[], [124, 876], [124, 372, 646, 876], [124, 282, 430, 594, 732, 876]][wl]) cut(g, 'horn', x, y + 3, (hh + 34) / CUT.horn[3]);
-            spot(['', 'fort', 'citadel', 'castle'][wl], 110, y - hh - 30, 780, hh + 34);
-        }
-        const hl = has('hall4') ? 4 : has('hall3') ? 3 : has('hall2') ? 2 : 1;
-        p.flag(512, 303 - CUT['hall' + hl][3] * .42 + 2, 24, opts.flag);
-        put('hall' + hl, 'hall' + hl, 512, 303, .42);
-        if (has('mage1')) put('mage' + C.mageLevel(t), 'mage' + C.mageLevel(t), 640, 306, .3);
-        if (has('tavern')) put('tavern', 'tavern', 330, 318, .25);
-        if (has('silo')) { put('silo', 'silo', 776, 308, .95); g.drawImage(resource(f.rare).c, 786, 280, 28, 28); }
-        if (has('market')) put('market', 'market', 432, 346, .5);
-        if (has('special')) { // eggs in a warm pit
-            p.oval(604, 352, 44, 14, '#3b2a18', 0).oval(604, 354, 36, 9, '#6b4a22', 0);
-            for (const [x, y] of [[584, 351], [622, 350], [603, 359]]) cut(g, 'egg', x, y, .34);
-            spot('special', 558, 328, 92, 40);
-        }
-        // homes of the creatures, each with one of them outside, the farthest first
-        const at = { ant: [84, 412, .38], queenbug: [238, 446, .42], spider: [712, 450, .34], goliath: [890, 398, .31], ladybug: [832, 452, .38] };
-        f.tiers.map((c, i) => ({ c, id: 'dwell' + (i + 1), at: at[c] })).filter(q => has(q.id)).sort((a, b) => a.at[1] - b.at[1]).forEach(({ c, id, at: [x, y, k] }) => {
-            put(c, id, x, y, k);
-            drawPiece(g, D.CREATURES[c].icon, 'white', x + CUT[c][2] * k / 2 + 8, y + 6, 46, 50);
         });
         g.restore();
         return spots;
