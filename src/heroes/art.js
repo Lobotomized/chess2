@@ -188,53 +188,7 @@
     }
 
     // ---- Buildings on the map. All stand on the bottom middle of their sprite ----
-    function town(faction, size) {
-        const big = size ? 1 : 0;
-        return sprite(`town-${faction}-${big}`, 200, 168, p => {
-            p.shadow(100, 156, 88, 11);
-            if (faction === 'classic') {
-                const w = '#efe6d3', r = '#d8475c', s = '#d5c8af';
-                p.rect(66, 44, 24, 70, s).cone(66, 44, 24, 34, r).rect(110, 44, 24, 70, s).cone(110, 44, 24, 34, r);
-                p.crenel(76, 64, 48, 60, w, 4).cone(88, 40, 24, 36, r).rect(88, 40, 24, 26, w).win(100, 52, 4);
-                p.crenel(24, 104, 152, 50, w, 9);
-                p.crenel(12, 80, 32, 76, w, 3).cone(12, 74, 32, 38, r).crenel(156, 80, 32, 76, w, 3).cone(156, 74, 32, 38, r);
-                p.door(84, 156, 32, 40).line([[92, 130], [92, 155]], 1.6).line([[100, 124], [100, 155]], 1.6).line([[108, 130], [108, 155]], 1.6);
-                p.win(28, 100, 4).win(172, 100, 4).win(64, 122, 3.5).win(136, 122, 3.5);
-            } else if (faction === 'bugs') {
-                const w = '#b98f63', d = '#9c744c';
-                p.path('M14 156 Q14 96 40 88 Q44 58 62 74 Q70 156 70 156 Z', d).path('M186 156 Q188 104 162 90 Q154 62 138 82 L128 156 Z', d);
-                p.path('M36 156 Q40 104 62 92 Q66 34 98 14 Q132 36 136 90 Q162 104 164 156 Z', w);
-                p.path('M58 96 Q98 112 140 94', null, 2).path('M66 66 Q98 80 132 64', null, 2).path('M50 128 Q98 142 152 126', null, 2);
-                p.oval(98, 44, 9, 11, '#3b2719').oval(78, 82, 7, 9, '#ffd96a').oval(120, 80, 7, 9, '#ffd96a').oval(34, 118, 7, 9, '#3b2719').oval(168, 120, 7, 9, '#ffd96a').oval(66, 114, 6, 8, '#3b2719').oval(134, 113, 6, 8, '#ffd96a');
-                p.door(82, 156, 34, 32, '#3b2719').path('M84 126 q-4 -10 -12 -10 M114 126 q4 -10 12 -10', null, 3).oval(71, 115, 3, 3, PINK, 1.6).oval(127, 115, 3, 3, PINK, 1.6);
-            } else if (faction === 'medieval') {
-                p.path('M74 156 Q84 110 70 74 L88 70 L100 40 L112 70 L130 74 Q116 110 128 156 Z', '#6b4a38');
-                p.path('M22 74 Q8 48 34 40 Q36 14 66 20 Q84 -2 108 10 Q136 -2 148 24 Q180 22 178 50 Q196 74 166 82 Q150 98 128 84 Q100 98 74 84 Q44 98 22 74 Z', '#4f8577');
-                p.path('M30 48 Q38 20 66 24 Q84 4 108 14 Q134 4 146 28 Q170 26 172 44 Q150 34 138 44 Q118 28 98 38 Q78 30 62 46 Q46 38 30 48 Z', '#f3f8fa', 1.8);
-                p.round(18, 108, 44, 46, 4, '#8c6a4c').roof(18, 110, 44, 26, '#f3f8fa').door(32, 154, 16, 24).round(140, 112, 42, 42, 4, '#8c6a4c').roof(140, 114, 42, 26, '#f3f8fa').door(153, 154, 16, 22);
-                p.door(86, 156, 28, 38, '#2c1d16').win(92, 96, 5).win(112, 92, 5).line([[62, 86], [62, 98]], 1.6).oval(62, 102, 5, 6, '#ffd96a').line([[142, 86], [142, 96]], 1.6).oval(142, 100, 5, 6, '#ffd96a');
-            } else if (faction === 'promoters') { // a grey keep, half potion shop, with a dragon asleep on the roof
-                const w = '#aeb4c4', d = '#8a90a3', r = '#3f5a86';
-                p.rect(58, 62, 84, 92, w).poly([[48, 64], [70, 34], [130, 34], [152, 64]], r);
-                p.path('M70 36 Q72 16 96 18 Q128 14 134 34 Q138 42 148 36 Q140 50 124 40 Q96 46 70 36 Z', '#6fa06a').path('M88 20 l5 -9 l5 9 M102 18 l5 -9 l5 9 M116 20 l5 -8 l4 10', '#4f7f4c', 2).path('M72 32 q5 4 10 0', null, 2);
-                p.rect(14, 84, 38, 70, d).roof(14, 86, 38, 44, r).rect(148, 84, 38, 70, d).roof(148, 86, 38, 44, r);
-                p.crenel(44, 122, 112, 32, w, 7);
-                p.door(84, 154, 32, 34).win(76, 88, 4.5).win(100, 84, 4.5).win(124, 88, 4.5).win(33, 106, 4).win(167, 106, 4);
-                p.path('M160 154 V140 L152 126 H182 L174 140 V154 Z', '#7fd0a0', 2).rect(159, 121, 16, 5, '#a8713f', 2);
-                p.line([[26, 152], [42, 122]], 3).line([[42, 152], [26, 122]], 3).round(26, 130, 16, 16, 7, PINK, 2);
-            } else {
-                const w = '#8b8f99', d = '#6d717c', c = '#d9764a';
-                p.rect(30, 34, 18, 90, c).rect(26, 28, 26, 10, d).rect(152, 24, 18, 100, c).rect(148, 18, 26, 10, d);
-                p.oval(44, 14, 10, 8, '#e6e0da', 2).oval(56, 6, 7, 6, '#e6e0da', 2).oval(166, 7, 9, 6, '#e6e0da', 2);
-                p.rect(20, 92, 160, 62, w).poly([[52, 92], [52, 62], [78, 78], [78, 62], [104, 78], [104, 62], [130, 78], [130, 62], [150, 78], [150, 92]], d);
-                p.oval(100, 60, 22, 22, '#c9ccd3').oval(100, 60, 13, 13, PINK).oval(100, 60, 5, 5, INK);
-                for (let a = 0; a < 8; a++) p.oval(100 + 25 * Math.cos(a * .785), 60 + 25 * Math.sin(a * .785), 4.5, 4.5, '#c9ccd3', 2);
-                p.door(80, 156, 40, 40, '#3a3d47').line([[80, 138], [120, 138]], 2);
-                for (const x of [34, 56, 136, 158]) p.rect(x - 7, 106, 14, 16, '#ffd96a', 2);
-                for (let x = 28; x < 180; x += 16) p.oval(x, 148, 1.6, 1.6, INK, 0);
-            }
-        });
-    }
+    const town = faction => sprite('town-' + faction, 200, 168, (p, g) => towns.townSprite(faction, p, g));
     function mine(k) {
         return sprite('mine-' + k, 104, 100, (p, g) => {
             p.shadow(52, 92, 44, 7);
@@ -424,76 +378,9 @@
         return c;
     }
 
-    // ---- The view of a town. `spots` collects clickable areas ----
-    function townView(g, W, H, t, C, opts) {
-        const L = LAND[D.FACTIONS[t.faction].terrain];
-        const f = D.FACTIONS[t.faction], p = pen(g);
-        const spots = [];
-        g.save(); g.scale(W / 1000, H / 460); g.lineJoin = g.lineCap = 'round'; g.strokeStyle = INK; g.lineWidth = 3;
-        const sky = { classic: ['#8fc7e8', '#fdeccb'], bugs: ['#8f7fae', '#f0b99a'], medieval: ['#5b7fae', '#dbe9f2'], cyborgs: ['#7a5a5a', '#f0a070'], promoters: ['#6f7fb0', '#f3d3dc'] }[t.faction];
-        const gr = g.createLinearGradient(0, 0, 0, 260); gr.addColorStop(0, sky[0]); gr.addColorStop(1, sky[1]);
-        g.fillStyle = gr; g.fillRect(0, 0, 1000, 460);
-        p.oval(840, 66, 32, 32, '#fff3c9', 0);
-        for (const [x, y] of [[180, 60], [560, 44]]) { g.fillStyle = 'rgba(255,255,255,.65)'; for (const [a, b, r] of [[0, 0, 22], [26, -8, 28], [54, 0, 20]]) { g.beginPath(); g.ellipse(x + a, y + b, r, r * .7, 0, 0, 7); g.fill(); } }
-        p.path('M0 230 L90 120 L170 210 L270 90 L380 220 L480 140 L600 230 L720 110 L820 210 L920 130 L1000 220 V460 H0 Z', L.hill, 2.5);
-        p.path('M0 250 Q200 200 420 236 T1000 226 V460 H0 Z', L.dark, 2.5);
-        p.path('M0 330 Q260 290 520 322 T1000 306 V460 H0 Z', L.base, 2.5);
-        p.path('M430 460 Q470 380 500 330 Q506 300 498 268 L526 268 Q540 310 552 340 Q580 400 640 460 Z', '#d3b283', 2);
-        const has = id => C.hasBuilding(t, id);
-        const wood = '#a8713f';
-        const pal = { classic: { w: '#efe6d3', r: '#d8475c', s: '#cdbfa5' }, bugs: { w: '#b98f63', r: '#7d5a8f', s: '#9c744c' }, medieval: { w: '#8c6a4c', r: '#f3f8fa', s: '#6b4a38' }, cyborgs: { w: '#8b8f99', r: '#d9764a', s: '#6d717c' }, promoters: { w: '#aeb4c4', r: '#3f5a86', s: '#8a90a3' } }[t.faction];
-        const body = (x, y, w, h) => (t.faction === 'bugs' ? p.path(`M${x - 6} ${y} Q${x - 4} ${y - h} ${x + w / 2} ${y - h - 10} Q${x + w + 4} ${y - h} ${x + w + 6} ${y} Z`, pal.w) : p.rect(x, y - h, w, h, pal.w));
-        const top = (x, y, w, h) => { if (t.faction === 'classic') p.cone(x, y, w, h, pal.r); else if (t.faction === 'bugs') p.path(`M${x - 4} ${y} Q${x + w / 2} ${y - h * 1.5} ${x + w + 4} ${y} Z`, pal.r); else if (t.faction === 'medieval' || t.faction === 'promoters') p.roof(x, y, w, h, pal.r); else p.rect(x - 4, y - 10, w + 8, 12, pal.r); };
-        const spot = (id, x, y, w, h) => spots.push({ id, x: x * W / 1000, y: y * H / 460, w: w * W / 1000, h: h * H / 460 });
+    // ---- Towns, inside and on the map: see towns.js ----
+    const towns = root.HeroesTowns({ pen, INK, PINK, BONE, D, piece, drawPiece, resource });
 
-        // walls first, behind everything
-        const wl = C.wallLevel(t);
-        if (wl) {
-            const hh = [0, 34, 48, 62][wl], y = 262;
-            p.crenel(120, y - hh, 760, hh, pal.s, 34);
-            for (const x of wl === 1 ? [110, 840] : wl === 2 ? [110, 350, 620, 840] : [110, 270, 430, 570, 710, 840]) { p.crenel(x, y - hh - 26, 50, hh + 30, pal.w, 3); if (wl > 1) top(x, y - hh - 32, 50, 34); }
-            spot(['', 'fort', 'citadel', 'castle'][wl], 110, y - hh - 50, 780, hh + 40);
-        }
-        // hall: grows with every level
-        const hl = has('hall4') ? 4 : has('hall3') ? 3 : has('hall2') ? 2 : 1;
-        { const w = 70 + hl * 22, h = 40 + hl * 18, x = 512 - w / 2, y = 292;
-            if (hl > 2) for (const q of [x - 20, x + w - 12]) { body(q, y, 32, h + 26); top(q, y - h - 26, 32, 34); }
-            body(x, y, w, h); if (t.faction !== 'bugs') top(x, y - h, w, 30 + hl * 6);
-            if (hl === 4) { body(495, y - h - 6, 34, 44); top(495, y - h - 48, 34, 40); }
-            p.door(500, y, 24, 32); for (let q = x + 14; q < x + w - 8; q += 24) if (Math.abs(q - 512) > 18) p.win(q, y - h * .55, 4.5);
-            p.flag(512, y - h - (hl === 4 ? (t.faction === 'cyborgs' ? 58 : 86) : t.faction === 'bugs' ? 8 : t.faction === 'cyborgs' ? 10 : 26 + hl * 6), 26, opts.flag); spot('hall' + hl, x - 20, y - h - 60, w + 40, h + 60); }
-        if (has('mage1')) { const lv = C.mageLevel(t), h = 60 + lv * 34, x = 640, y = 296; p.path(`M${x} ${y} L${x + 7} ${y - h} H${x + 41} L${x + 48} ${y} Z`, t.faction === 'cyborgs' ? '#8b8f99' : '#cfc5dc'); p.cone(x + 2, y - h, 44, 46, '#7a5b8f'); for (let i = 0; i <= lv; i++) p.win(x + 24, y - 24 - i * 32, 5); p.oval(x + 24, y - h - 48, 6, 6, '#7fd0e8', 2); spot('mage' + lv, x, y - h - 50, 48, h + 50); }
-        if (has('tavern')) { const x = 300, y = 304; p.rect(x, y - 44, 74, 44, '#e8d7b5'); p.roof(x, y - 44, 74, 34, wood); p.door(x + 12, y, 18, 28).win(x + 52, y - 24, 6); p.line([[x + 74, y - 40], [x + 94, y - 40]], 3).round(x + 80, y - 38, 18, 16, 2, PINK, 2); spot('tavern', x - 4, y - 80, 100, 82); }
-        if (has('market')) { const x = 402, y = 322; p.rect(x, y - 24, 62, 24, wood); p.line([[x + 3, y - 24], [x + 3, y - 52]], 4).line([[x + 59, y - 24], [x + 59, y - 52]], 4); for (let i = 0; i < 4; i++) p.path(`M${x - 6 + i * 18.5} ${y - 50} l4 -16 h16 l-2 16 q-9 8 -18 0 Z`, i % 2 ? '#fff' : PINK, 2); for (let i = 0; i < 4; i++) p.oval(x + 10 + i * 14, y - 27, 6, 5, ['#f7c948', '#e2506b', '#3fbf8e', '#a8713f'][i], 1.8); spot('market', x - 8, y - 70, 78, 72); }
-        if (has('silo')) { const x = 726, y = 312; p.rect(x, y - 58, 34, 58, '#c9c0ae').oval(x + 17, y - 58, 17, 12, pal.r).rect(x + 38, y - 42, 28, 42, '#c9c0ae').oval(x + 52, y - 42, 14, 10, pal.r); g.drawImage(resource(f.rare).c, x + 4, y - 34, 30, 30); spot('silo', x, y - 72, 68, 74); }
-        if (has('special')) { const x = 566, y = 340; specialArt(p, g, t.faction, x, y); spot('special', x - 6, y - 60, 84, 64); }
-        // homes of the creatures, each with one of them outside
-        const at = f.tiers.length < 6 ? [[60, 400, 100, 54], [226, 434, 106, 62], [664, 436, 106, 66], [862, 384, 108, 84], [786, 446, 104, 66]].slice(0, f.tiers.length) : [[30, 396, 96, 50], [150, 420, 100, 54], [272, 442, 104, 58], [660, 436, 104, 62], [786, 412, 104, 70], [884, 360, 104, 84]];
-        const cols = ['#c98f5a', '#8fa6b8', '#b98aa6', '#93a86c', '#c9a64a', '#a0607a'];
-        at.forEach(([x, y, w, h], i) => {
-            const id = 'dwell' + (i + 1);
-            if (!has(id)) return;
-            const w2 = w * .66;
-            if (t.faction === 'bugs') p.path(`M${x} ${y} Q${x + 2} ${y - h} ${x + w2 / 2} ${y - h - 12} Q${x + w2 - 2} ${y - h} ${x + w2} ${y} Z`, pal.w).path(`M${x + 8} ${y - h * .5} Q${x + w2 / 2} ${y - h * .3} ${x + w2 - 8} ${y - h * .5}`, null, 2).door(x + w2 / 2 - 11, y, 22, 26, '#3b2719');
-            else { p.rect(x + 4, y - h * .62, w2 - 8, h * .62, pal.w); if (t.faction === 'cyborgs') p.poly([[x, y - h * .6], [x, y - h], [x + w2 / 2, y - h * .72], [x + w2 / 2, y - h], [x + w2, y - h * .72], [x + w2, y - h * .6]], cols[i]); else p.roof(x + 4, y - h * .6, w2 - 8, h * .55, cols[i]); p.door(x + w2 / 2 - 10, y, 20, h * .4); if (i > f.tiers.length - 3) p.flag(x + w2 / 2, y - h * (t.faction === 'cyborgs' ? .72 : 1.12), 18, cols[i]); }
-            drawPiece(g, D.CREATURES[f.tiers[i]].icon, 'white', x + w - 14, y + 6, 48, 52);
-            spot(id, x, y - h - 10, w + 12, h + 18);
-        });
-        g.restore();
-        return spots;
-    }
-    function specialArt(p, g, faction, x, y) {
-        if (faction === 'promoters') { // a market stall with three relics on the counter
-            p.rect(x + 2, y - 44, 5, 44, '#7a4f2c', 2).rect(x + 61, y - 44, 5, 44, '#7a4f2c', 2).rect(x - 2, y - 18, 72, 18, '#a8713f');
-            for (let i = 0; i < 4; i++) p.poly([[x - 6 + i * 20, y - 38], [x + 2 + i * 16, y - 56], [x + 18 + i * 16, y - 56], [x + 14 + i * 20, y - 38]], i % 2 ? '#f6efe2' : '#7f6bb0', 2);
-            p.oval(x + 14, y - 23, 6, 6, '#e8b93e', 2).poly([[x + 34, y - 33], [x + 41, y - 25], [x + 34, y - 18], [x + 27, y - 25]], '#5fb7c9', 2).rect(x + 49, y - 29, 10, 11, '#d8475c', 2);
-        }
-        if (faction === 'classic') { p.rect(x, y - 30, 66, 30, '#a8713f').poly([[x - 6, y - 28], [x + 6, y - 50], [x + 60, y - 50], [x + 72, y - 28]], '#d8475c'); drawPiece(g, 'Horse', 'white', x + 18, y, 22, 28); drawPiece(g, 'Horse', 'white', x + 48, y, 22, 28); }
-        if (faction === 'bugs') { p.oval(x + 34, y - 8, 38, 12, '#5a3b28').oval(x + 34, y - 10, 28, 7, '#8fbf5a', 2); for (const q of [14, 32, 52]) p.oval(x + q, y - 16, 8, 10, '#f6efe2', 2); }
-        if (faction === 'medieval') { p.oval(x + 34, y - 8, 38, 13, '#b4c3ca').oval(x + 34, y - 9, 28, 8, '#4f7fc0', 2).path(`M${x + 40} ${y - 14} a7 7 0 1 0 4 9 a6 6 0 0 1 -4 -9`, '#fff3c9', 1.6); }
-        if (faction === 'cyborgs') { p.rect(x - 2, y - 16, 74, 16, '#6d717c'); for (const q of [8, 28, 48, 66]) p.oval(x + q - 2, y - 4, 5, 5, '#c9ccd3', 2); p.rect(x + 20, y - 54, 30, 30, '#d9764a').rect(x + 30, y - 24, 10, 10, '#c9ccd3', 2); }
-    }
-
-    const api = { T, G_T, INK, LAND, piece, drawPiece, preload, portrait, drawPieces, leaderPic, sprite, pen, tree, mountain, rock, resource, town, mine, site, chest, campfire, artifact, spell, skillIcon, ground, hash, townView, setOnLoad: f => { onLoad = f; } };
+    const api = { T, G_T, INK, LAND, piece, drawPiece, preload, portrait, drawPieces, leaderPic, sprite, pen, tree, mountain, rock, resource, town, mine, site, chest, campfire, artifact, spell, skillIcon, ground, hash, townView: towns.townView, setOnLoad: f => { onLoad = f; } };
     root.HeroesArt = api;
 })(self);
