@@ -25,7 +25,7 @@
     function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
 
     // ==== Start menu ====
-    const setup = { faction: 'classic', hero: 'random', opponents: 1, size: 36, difficulty: 'easy', economy: null }; // no economy picked: as the difficulty has it
+    const setup = { faction: 'classic', hero: 'random', opponents: 1, size: 36, difficulty: 'easy' };
     // The heroes of the chosen race, and what the picked one starts with.
     function heroChoice() {
         const f = D.FACTIONS[setup.faction], picked = f.heroes.some(h => h.name === setup.hero) ? setup.hero : 'random';
@@ -48,7 +48,6 @@
         $('#menu').hidden = false; $('#game').hidden = true;
         paintMenuArt();
         const s = load();
-        const economy = setup.economy || Object.keys(D.ECONOMY).find(k => D.ECONOMY[k].gold === D.DIFFICULTY[setup.difficulty].human.gold);
         const seg = (key, list) => `<div class="seg">${list.map(([v, l]) => `<button data-set="${key}" data-v="${v}" class="${String(setup[key]) === String(v) ? 'on' : ''}" aria-pressed="${String(setup[key]) === String(v)}">${l}</button>`).join('')}</div>`;
         $('#menuBox').innerHTML = `<h1>Chess Lords</h1>
             <p class="lead">Explore the land, claim mines, raise a town and hire an army. When armies meet, you play it out on the chess board.</p>
@@ -59,7 +58,6 @@
                     <span class="crew">${D.FACTIONS[k].tiers.map(c => U.creatureImg(c)).join('')}</span></button>`).join('')}</div>
                 ${heroChoice()}
                 <div class="opts"><div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']])}</div><div>Map${seg('size', [[36, 'Small'], [48, 'Medium'], [60, 'Large']])}</div><div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']])}</div></div>
-                <div>Economy, the gold you start with<div class="economy">${Object.entries(D.ECONOMY).map(([k, q]) => `<button data-set="economy" data-v="${k}" class="${economy === k ? 'on' : ''}" aria-pressed="${economy === k}">${q.name}<span>${U.resImg('gold')}${q.gold}</span></button>`).join('')}</div></div>
                 <div class="row apart"><span class="row"><a class="btn alt" href="/single-player" style="text-decoration:none">Back</a><button class="btn alt" data-go="help">How to play</button></span><button class="btn big" data-go="new">Start</button></div>
             </div>`;
     }

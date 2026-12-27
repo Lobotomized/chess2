@@ -333,14 +333,6 @@
         { id: 'orange', name: 'Orange', hex: '#ee8f2d' },
     ];
 
-    // The gold a human player starts with. Without a choice it follows the difficulty.
-    const ECONOMY = {
-        veryeasy: { name: 'Very easy', gold: 20000 },
-        easy: { name: 'Easy', gold: 15000 },
-        normal: { name: 'Normal', gold: 10000 },
-        hard: { name: 'Hard', gold: 7500 },
-        veryhard: { name: 'Very hard', gold: 5000 },
-    };
     const DIFFICULTY = {
         easy: { name: 'Easy', human: { gold: 15000, wood: 20, ore: 20, rare: 8 }, ai: { gold: 7500, wood: 10, ore: 10, rare: 3 }, aiIncome: 0.8, guards: 0.8, chess: 202 },
         normal: { name: 'Normal', human: { gold: 10000, wood: 15, ore: 15, rare: 5 }, ai: { gold: 10000, wood: 15, ore: 15, rare: 5 }, aiIncome: 1, guards: 1, chess: 203 },
@@ -349,7 +341,7 @@
 
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
-        ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, ECONOMY, DIFFICULTY, artifactText,
+        ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
         boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
