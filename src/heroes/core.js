@@ -200,7 +200,8 @@
     // Every named hero exists once: hired, waiting in a tavern, or in the pool.
     // Saved games can still hold heroes who were since removed: they play on, but are not offered again.
     const bornAs = c => D.FACTIONS[c.faction].heroes.find(q => q.name === c.name);
-    const bornProps = born => { const p = { ...D.LEADERS[born.leader].props }; p[born.fav] += D.STAT_STEP[born.fav]; return p; };
+    // the leader's properties and a step of the favorite one, unless the hero has its own numbers
+    const bornProps = born => { const p = { ...D.LEADERS[born.leader].props }; p[born.fav] += D.STAT_STEP[born.fav]; return { ...p, ...born.props }; };
     const bornArmy = born => Object.entries(born.army).map(([cid, n]) => ({ cid, n }));
     // A gift for the first hero of a player only.
     const firstGift = (army, faction) => { addToArmy(army, D.FACTIONS[faction].tiers[2], 2); return army; };

@@ -300,6 +300,14 @@ describe('adventure rules', () => {
             for (const table of src.match(/\{ easy: .*\}/g)) expect(table).toContain('veryhard:');
         }
     });
+    test.each([
+        ['Ferrow', { pow: 0, know: 1, lead: 18, log: 4, init: 0 }],
+        ['Nettle', { pow: 2, know: 3, lead: 18, log: 0, init: 0 }],
+    ])('%s has its own starting properties', (hero, props) => {
+        const G = C.newGame({ seed: 3, faction: 'medieval', opponents: 1, hero });
+        expect(C.heroesOf(G, 0)[0]).toMatchObject({ name: hero, ...props });
+        expect(C.startingHero('medieval', hero)).toMatchObject(props);
+    });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
         expect(got).toEqual([100, 120, 140, 160]);
