@@ -306,13 +306,37 @@
     const campfire = () => sprite('campfire', 56, 56, p => p.shadow(28, 49, 22, 4).path('M28 6 Q46 24 42 38 Q38 46 28 46 Q18 46 14 38 Q12 28 20 22 Q22 28 26 26 Q30 18 28 6 Z', '#f08a35').path('M28 24 Q38 34 34 42 Q28 46 23 42 Q20 34 28 24 Z', '#ffd96a', 1.6).line([[10, 50], [46, 42]], 7).line([[46, 50], [10, 42]], 7).line([[11, 49.6], [45, 42.4]], 3, '#8a5f3a').line([[45, 49.6], [11, 42.4]], 3, '#8a5f3a'));
 
     function artifact(id) {
-        const a = D.ARTIFACTS[id], c = ['', '#c9ccd3', '#f7c948', PINK][a.tier];
+        const a = D.ARTIFACTS[id], c = ['', '#c9ccd3', '#f7c948', PINK, '#9a7fd6', '#5fd0c0'][a.tier];
         return sprite('art-' + id, 48, 48, p => {
             p.shadow(24, 43, 16, 3.5);
+            if (id === 'goldboard') {
+                p.round(6, 6, 36, 36, 4, '#f7c948');
+                for (let i = 0; i < 16; i++) p.rect(10 + (i % 4) * 7, 10 + Math.floor(i / 4) * 7, 7, 7, (i + Math.floor(i / 4)) % 2 ? '#a86a1c' : '#fff0b8', 1);
+                return;
+            }
+            if (id === 'ransom' || id === 'treasury') { // a chest, open and overflowing at tier 5
+                if (a.tier === 5) for (const [x, y] of [[14, 15], [24, 11], [34, 15], [19, 19], [29, 19]]) p.oval(x, y, 5.5, 5.5, '#f7c948', 2);
+                else p.path('M7 22 Q8 9 24 9 Q40 9 41 22 Z', c);
+                p.rect(7, 21, 34, 20, a.tier === 5 ? c : '#8a5f3a').rect(20, 18, 8, 11, '#f7c948', 2);
+                return;
+            }
+            if (id === 'encyclopedia') { p.round(9, 6, 30, 36, 3, c).rect(13, 10, 22, 28, BONE, 2).line([[17, 17], [31, 17]], 2).line([[17, 23], [31, 23]], 2).line([[17, 29], [26, 29]], 2); return; }
+            if (id === 'whistle') { p.path('M8 8 Q24 26 38 10', null, 2.5).oval(18, 29, 11, 11, c).rect(18, 18, 24, 9, c).oval(18, 29, 4, 4, INK, 0); return; }
+            if (id === 'gloves') { for (const x of [5, 25]) p.path(`M${x + 2} 32 L${x} 16 Q${x + 2} 12 ${x + 5} 16 L${x + 5} 10 Q${x + 8} 5 ${x + 11} 10 L${x + 11} 14 Q${x + 15} 10 ${x + 17} 15 L${x + 16} 32 Z`, BONE).rect(x + 1, 31, 16, 9, c); return; }
+            if (id === 'drum') { p.rect(8, 17, 32, 20, c).oval(24, 37, 16, 5, c).rect(9.5, 32, 29, 5, c, 0).oval(24, 17, 16, 6, BONE).line([[9, 22], [16, 38], [24, 24], [32, 38], [39, 22]], 2).line([[8, 5], [21, 16]], 3).line([[40, 5], [27, 16]], 3); return; }
+            if (id === 'firstbanner') { p.line([[11, 4], [11, 44]], 5).path('M13 7 L41 7 L34 17 L41 28 L13 28 Z', c).oval(23, 14, 3.5, 3.5, BONE, 2).poly([[19, 25], [21, 17], [25, 17], [27, 25]], BONE, 2); return; }
+            if (id === 'whiterobe') { p.path('M17 6 L31 6 L43 18 L36 24 L38 43 L10 43 L12 24 L5 18 Z', BONE).path('M17 6 L24 17 L31 6', c).line([[24, 17], [24, 43]], 2.5).rect(12, 26, 24, 5, '#f7c948', 2).rect(20, 35, 8, 3, c, 0); return; }
+            if (id === 'lantern') { p.path('M17 11 Q24 1 31 11', null, 3).rect(14, 11, 20, 5, '#5a3b28', 2).round(15, 16, 18, 20, 3, '#fff0b8').path('M24 19 Q31 27 24 33 Q17 27 24 19 Z', '#f0703a', 2).rect(12, 36, 24, 6, '#5a3b28', 2); return; }
+            if (id === 'spyglass') { p.poly([[5, 34], [11, 42], [25, 31], [19, 23]], '#8a5f3a').poly([[19, 23], [25, 31], [41, 17], [33, 7]], c).line([[25, 18], [32, 26]], 2); return; }
+            if (a.gold) { // a bag of coins, the better one bursting with them
+                if (a.tier > 1) p.oval(17, 11, 5, 5, '#f7c948', 2).oval(31, 11, 5, 5, '#f7c948', 2).oval(24, 8, 5, 5, '#f7c948', 2);
+                p.path('M17 16 Q4 27 9 38 Q13 43 24 43 Q35 43 39 38 Q44 27 31 16 Z', a.tier > 1 ? '#a4506a' : '#b98654').rect(15, 13, 18, 5, '#5a3b28', 2).oval(24, 30, 6.5, 6.5, '#f7c948', 2);
+                return;
+            }
             switch (a.slot) {
                 case 'weapon': p.poly([[24, 3], [29, 10], [28, 30], [20, 30], [19, 10]], c).rect(13, 29, 22, 5, '#8a5f3a').rect(21, 33, 6, 9, '#5a3b28'); break;
                 case 'shield': p.path('M8 9 Q24 2 40 9 Q42 32 24 43 Q6 32 8 9 Z', c).line([[24, 6], [24, 41]], 2.4).line([[9, 21], [39, 21]], 2.4); break;
-                case 'helm': a.tier === 3 ? p.poly([[7, 38], [5, 14], [15, 24], [24, 8], [33, 24], [43, 14], [41, 38]], '#f7c948').oval(24, 31, 3.5, 3.5, PINK, 2) : p.path('M8 36 Q6 8 24 8 Q42 8 40 36 Z', c).rect(5, 33, 38, 7, '#8a5f3a').oval(24, 7, 3.5, 3.5, PINK, 2); break;
+                case 'helm': /crown/.test(id) ? p.poly([[7, 38], [5, 14], [15, 24], [24, 8], [33, 24], [43, 14], [41, 38]], '#f7c948').oval(24, 31, 3.5, 3.5, c, 2) : p.path('M8 36 Q6 8 24 8 Q42 8 40 36 Z', c).rect(5, 33, 38, 7, '#8a5f3a').oval(24, 7, 3.5, 3.5, PINK, 2); break;
                 case 'armor': p.path('M10 8 L18 5 Q24 11 30 5 L38 8 L43 19 L36 23 V42 H12 V23 L5 19 Z', c).line([[24, 12], [24, 41]], 2).line([[13, 30], [35, 30]], 2); break;
                 case 'boots': p.path('M9 7 H21 V28 Q33 28 33 38 V41 H9 Z', c).path('M24 7 H35 V24 Q45 26 44 36 V38 H34', c).line([[9, 14], [21, 14]], 2); break;
                 case 'neck': p.path('M8 7 Q10 30 24 32 Q38 30 40 7', null, 3).poly([[24, 27], [32, 35], [24, 44], [16, 35]], c); break;
@@ -322,20 +346,38 @@
         });
     }
     function spell(id) {
-        const col = { bolt: '#f7c948', ward: '#a3a8a8', frost: '#9fd8ec', sight: '#e8c48f', blink: '#b79ad6', march: '#f4a340', fleet: '#a5c96a', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
+        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', stone: '#a3a8a8', clairvoyance: '#7fb8ff', polymorph: '#ff9aaa', blink: '#b79ad6', sight: '#e8c48f', fleet: '#a5c96a', fireball: '#f0703a', sword: '#a3a8a8', storm: '#8f7fe0', freeze: '#9fd8ec', flash: '#f7e27a', brood: '#6f9a4a', apocalypse: '#6a4fb8', death: '#5c4d49', swarm: '#4d7a3a', winter: '#7fb8ff', incinerate: '#d8432f', revive: '#ff9aaa', swords: '#7d8794', astrology: '#5b6fc0', portal: '#7fd0c0' }[id];
         return sprite('spell-' + id, 48, 48, p => {
             p.oval(24, 24, 21, 21, col);
             ({
-                bolt: () => p.path('M27 8 L15 26 H23 L20 40 L34 21 H25 Z', '#fff', 2.2), ward: () => p.path('M13 14 Q24 8 35 14 Q36 30 24 38 Q12 30 13 14 Z', '#e8ecec', 2.2),
-                frost: () => { for (let a = 0; a < 3; a++) p.line([[24 - 14 * Math.cos(a * 1.047), 24 - 14 * Math.sin(a * 1.047)], [24 + 14 * Math.cos(a * 1.047), 24 + 14 * Math.sin(a * 1.047)]], 3); },
-                sight: () => p.path('M8 24 Q24 9 40 24 Q24 39 8 24 Z', '#fff', 2.2).oval(24, 24, 6, 6, PINK, 2), blink: () => p.oval(16, 30, 6, 6, '#fff', 2).path('M22 24 Q30 10 36 18 M36 18 l-7 -1 M36 18 l1 -7', null, 2.6),
-                march: () => p.path('M12 14 l9 10 l-9 10 M24 14 l9 10 l-9 10', null, 4), fleet: () => p.path('M14 10 h9 v14 q12 1 12 10 h-21 Z', '#fff', 2.2), rally: () => p.path('M24 38 Q6 26 12 15 Q19 8 24 17 Q29 8 36 15 Q42 26 24 38 Z', '#fff', 2.2),
-                meteor: () => p.oval(20, 29, 9, 9, '#5c4d49', 2.2).path('M26 21 L37 8 M29 26 L40 17 M20 18 L27 8', null, 2.6), portal: () => p.path('M14 38 V22 a10 10 0 0 1 20 0 V38 Z', '#fff', 2.2).path('M20 38 V25 a4 4 0 0 1 8 0 V38', null, 2),
+                bolt: () => p.path('M27 8 L15 26 H23 L20 40 L34 21 H25 Z', '#fff', 2.2),
+                stone: () => p.rect(11, 14, 26, 21, '#e8ecec', 2.2).line([[11, 21], [37, 21]], 2).line([[11, 28], [37, 28]], 2).line([[24, 14], [24, 21]], 2).line([[17, 21], [17, 28]], 2).line([[31, 21], [31, 28]], 2).line([[24, 28], [24, 35]], 2),
+                clairvoyance: () => p.path('M8 25 Q24 9 40 25 Q24 41 8 25 Z', '#fff', 2.2).oval(24, 25, 7, 7, '#b79ad6', 2).line([[24, 25], [24, 20]], 2).line([[24, 25], [21, 27]], 2),
+                polymorph: () => p.path('M15 38 H34 V34 Q34 14 21 11 L20 15 Q12 21 12 27 L16 29 L23 25 Q22 31 16 34 Z', '#fff', 2.2).oval(21, 19, 1.6, 1.6, '#3a2320', 0),
+                haste: () => p.path('M29 10 L19 24 L29 38 M39 10 L29 24 L39 38', null, 4).line([[8, 17], [16, 17]], 2.6).line([[6, 24], [13, 24]], 2.6).line([[8, 31], [16, 31]], 2.6),
+                ants: () => p.line([[13, 15], [35, 33]], 2.2).line([[35, 15], [13, 33]], 2.2).line([[11, 24], [37, 24]], 2.2).line([[21, 12], [17, 6]], 2).line([[27, 12], [31, 6]], 2).oval(24, 34, 6, 8, '#8a5f3a', 2).oval(24, 23, 4.5, 5, '#8a5f3a', 2).oval(24, 14, 5, 5, '#8a5f3a', 2),
+                blink: () => p.oval(16, 30, 6, 6, '#fff', 2).path('M22 24 Q30 10 36 18 M36 18 l-7 -1 M36 18 l1 -7', null, 2.6),
+                sight: () => p.path('M8 24 Q24 9 40 24 Q24 39 8 24 Z', '#fff', 2.2).oval(24, 24, 6, 6, PINK, 2), fleet: () => p.path('M14 10 h9 v14 q12 1 12 10 h-21 Z', '#fff', 2.2),
+                fireball: () => p.path('M24 7 Q38 20 35 30 Q32 40 24 40 Q14 40 13 29 Q13 23 18 19 Q19 25 22 24 Q26 17 24 7 Z', '#f7c948', 2.2).oval(24, 32, 5, 6, '#fff', 0),
+                sword: () => p.poly([[33, 8], [39, 9], [40, 15], [23, 32], [16, 25]], '#fff', 2.2).line([[12, 22], [26, 36]], 4).line([[17, 31], [10, 38]], 4),
+                storm: () => p.path('M12 25 Q6 24 8 18 Q10 13 16 15 Q19 7 27 10 Q32 11 33 15 Q41 14 41 20 Q41 25 35 25 Z', '#fff', 2.2).poly([[17, 27], [12, 35], [16, 35], [14, 42], [22, 32], [18, 32], [20, 27]], '#f7c948', 1.6).poly([[31, 27], [26, 35], [30, 35], [28, 42], [36, 32], [32, 32], [34, 27]], '#f7c948', 1.6),
+                freeze: () => { for (let a = 0; a < 3; a++) p.line([[24 - 14 * Math.cos(a * 1.047), 24 - 14 * Math.sin(a * 1.047)], [24 + 14 * Math.cos(a * 1.047), 24 + 14 * Math.sin(a * 1.047)]], 3); },
+                flash: () => p.oval(13, 33, 5, 5, '#fff', 2).poly([[34, 6], [36.5, 13], [43, 15], [36.5, 18], [34, 25], [31, 18], [25, 15], [31, 13]], '#fff', 2).line([[18, 28], [27, 21]], 2.6),
+                brood: () => p.line([[12, 17], [36, 35]], 2.2).line([[36, 17], [12, 35]], 2.2).line([[10, 27], [38, 27]], 2.2).oval(24, 34, 8, 9, '#8a5f3a', 2).oval(24, 22, 5, 5, '#8a5f3a', 2).poly([[17, 15], [15, 6], [20, 10], [24, 5], [28, 10], [33, 6], [31, 15]], '#f7c948', 2),
+                apocalypse: () => { for (const [x, y] of [[13, 9], [23, 13], [33, 9]]) p.poly([[x + 4, y], [x - 3, y + 14], [x + 1, y + 14], [x - 2, y + 25], [x + 7, y + 10], [x + 2, y + 10], [x + 6, y]], '#f7c948', 1.6); },
+                death: () => p.path('M24 9 Q38 9 38 23 Q38 29 33 32 V39 H15 V32 Q10 29 10 23 Q10 9 24 9 Z', '#fff', 2.2).oval(18, 23, 4, 4.5, '#3a2320', 0).oval(30, 23, 4, 4.5, '#3a2320', 0).line([[21, 34], [21, 39]], 2).line([[27, 34], [27, 39]], 2),
+                swarm: () => { for (const [x, y] of [[24, 13], [14, 30], [34, 30]]) p.oval(x, y + 4, 6, 7, '#8a5f3a', 2).oval(x, y - 5, 3.6, 3.6, '#8a5f3a', 2).poly([[x - 5, y - 8], [x - 4, y - 14], [x, y - 10], [x + 4, y - 14], [x + 5, y - 8]], '#f7c948', 1.4); },
+                winter: () => { p.rect(20, 6, 8, 6, '#8a5f3a', 2).path('M20 12 H28 V18 Q37 21 37 31 Q37 41 24 41 Q11 41 11 31 Q11 21 20 18 Z', '#fff', 2.2); for (let a = 0; a < 3; a++) p.line([[24 - 8 * Math.cos(a * 1.047), 30 - 8 * Math.sin(a * 1.047)], [24 + 8 * Math.cos(a * 1.047), 30 + 8 * Math.sin(a * 1.047)]], 2); },
+                incinerate: () => { for (const [x, y] of [[15, 25], [33, 25], [24, 16]]) p.path(`M${x} ${y - 12} Q${x + 9} ${y} ${x + 7} ${y + 7} Q${x + 5} ${y + 13} ${x} ${y + 13} Q${x - 6} ${y + 13} ${x - 7} ${y + 6} Q${x - 7} ${y - 2} ${x} ${y - 12} Z`, '#f7c948', 2); },
+                revive: () => p.path('M24 38 Q6 26 12 15 Q19 8 24 17 Q29 8 36 15 Q42 26 24 38 Z', '#fff', 2.2).line([[24, 18], [24, 30]], 3).line([[18, 24], [30, 24]], 3),
+                swords: () => { for (const [x, y] of [[13, 6], [24, 11], [35, 6]]) p.poly([[x - 3, y + 8], [x + 3, y + 8], [x + 3, y + 24], [x, y + 30], [x - 3, y + 24]], '#fff', 1.8).line([[x - 5, y + 8], [x + 5, y + 8]], 2.6).line([[x, y + 2], [x, y + 8]], 2.6); },
+                astrology: () => p.oval(21, 24, 11, 11, '#f7e9b0', 2.2).oval(26, 21, 9, 9, '#5b6fc0', 0).poly([[34, 12], [35.5, 16], [39, 17], [35.5, 18.5], [34, 22], [32.5, 18.5], [29, 17], [32.5, 16]], '#fff', 1.6).oval(35, 31, 1.8, 1.8, '#fff', 1),
+                portal: () => p.path('M14 38 V22 a10 10 0 0 1 20 0 V38 Z', '#fff', 2.2).path('M20 38 V25 a4 4 0 0 1 8 0 V38', null, 2),
             })[id]();
         });
     }
     function skillIcon(id) {
-        const m = { pathfinding: '⛰', scouting: '◉', estates: '¤', learning: '✎', wisdom: '✦', intelligence: '✺', medic: '✚', tactics: '♜', diplomacy: '❦' };
+        const m = { pathfinding: '⛰', marching: '➤', scouting: '◉', estates: '¤', tradesman: '⚒', learning: '✎', wisdom: '✦', mysticism: '☾', intelligence: '✺', resistance: '⛨', medic: '✚', diplomacy: '❦' };
         return m[id];
     }
 

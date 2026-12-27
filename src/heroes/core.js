@@ -72,17 +72,16 @@
     // Some creatures only follow one kind of hero and never join another's army.
     const mayLead = (cid, leader) => !D.CREATURES[cid].only || D.CREATURES[cid].only === leader;
     function armyValue(army) { return stacks(army).reduce((s, a) => s + a.n * D.CREATURES[a.cid].value, 0); }
-    // Back row seats for pieces that are not frontline, next to the hero pieces.
-    const backSeats = leader => 8 - (leader ? D.LEADERS[leader].slots.length : 0);
-    // Strength counts the pieces that can start on the board fully, and the
-    // reserves a little. `leader` is the kind of hero piece in charge.
+    // How many pieces besides the hero's own fit on the board: three rows of eight.
+    const boardRoom = leader => 24 - (leader ? D.LEADERS[leader].slots.length : 0);
+    // Strength counts the pieces that fit on the board, those behind the frontline
+    // first, as in battle. `leader` is the kind of hero piece in charge.
     function armyPower(army, leader) {
-        const back = [], front = [], seats = backSeats(leader);
-        for (const a of stacks(army)) for (let i = 0; i < a.n; i++) (D.CREATURES[a.cid].front ? front : back).push(D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1));
-        const sum = (list, room) => list.sort((p, q) => q - p).reduce((s, v, i) => s + (i < room ? v : v * 0.15), 0);
-        if (!back.length && !front.length) return 0;
-        // frontline pieces also fill the seats left over in the back
-        return sum(back, seats) + sum(front, 8 + Math.max(0, seats - back.length)) + (leader ? D.LEADERS[leader].worth : 0);
+        const worth = a => D.CREATURES[a.cid].value * (canUse(a.cid, leader) ? 1 : 0.1);
+        const order = stacks(army).sort((a, b) => !!D.CREATURES[a.cid].front - !!D.CREATURES[b.cid].front || D.CREATURES[b.cid].value - D.CREATURES[a.cid].value);
+        let room = boardRoom(leader), power = 0;
+        for (const a of order) { const n = Math.min(a.n, room); room -= n; power += n * worth(a); }
+        return order.length ? power + (leader ? D.LEADERS[leader].worth : 0) : 0;
     }
     function canAdd(army, cid) { return army.some(a => a && a.cid === cid) || army.length < MAX_STACKS || army.some(a => !a); }
     function addToArmy(army, cid, n) {
@@ -109,10 +108,11 @@
                 limit -= n; points -= pointsOf(a.cid, n);
             }
         };
-        // some frontline first, then the back row, a full front row, and reserves last
+        // some frontline first, then the strongest, and what fits on the board before spare pieces
+        const room = () => boardRoom(h.leader) - armyCount(h.army);
         take(true, 8 - count(true), leadMax(h) / 4);
-        take(false, backSeats(h.leader) - count(false), Infinity);
-        take(true, 8 - count(true), Infinity);
+        take(false, room(), Infinity);
+        take(true, room(), Infinity);
         take(false, Infinity, Infinity);
         take(true, Infinity, Infinity);
     }
@@ -152,50 +152,67 @@
         for (const id of h.worn) s += D.ARTIFACTS[id][key] || 0;
         return s;
     }
-    function stat(h, key) { return h[key] + sumArt(h, key); }
+    function stat(h, key) { return (h[key] || 0) + sumArt(h, key); }
     function manaMax(h) { return Math.floor(stat(h, 'know') * 10 * [1, 1.25, 1.5, 2][skillRank(h, 'intelligence')]); }
     function moveMax(h) {
-        const full = 1300 + 70 * stat(h, 'log') + (h.stables ? 400 : 0);
+        const full = Math.round((1300 + 75 * stat(h, 'log') + (h.stables ? 400 : 0)) * (1 + 0.1 * skillRank(h, 'marching')));
         return leadRoom(h) < 0 ? Math.round(full / 2) : full; // an army nobody can lead drags its feet
     }
     const leadMax = h => stat(h, 'lead');
     const leadRoom = h => round2(leadMax(h) - armyPoints(h.army));
     // How many more of a creature the hero can lead.
     const roomFor = (h, cid) => (mayLead(cid, h.leader) ? Math.max(0, howMany(cid, leadRoom(h))) : 0);
-    function sightOf(h) { return 5 + [0, 1, 2, 4][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
+    function sightOf(h) { return 5 + [0, 2, 4, 8][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
     function savedPieces(h) { return skillRank(h, 'medic') + sumArt(h, 'saved'); }
-    function deployRows(h) { return h && skillRank(h, 'tactics') >= 1 ? 3 : 2; }
     // Opening moves: free quiet moves before the battle starts.
     function openingMoves(h) {
-        if (!h) return 0;
-        return Math.min(3, Math.max(0, skillRank(h, 'tactics') - 1) + sumArt(h, 'opening'));
+        return h ? sumArt(h, 'opening') : 0;
     }
-    function spellCost(h, id) { return Math.max(1, D.SPELLS[id].mana - Math.max(0, skillRank(h, 'wisdom') - 1)); }
-    function canLearn(h, id) { return D.SPELLS[id].level < 3 || skillRank(h, 'wisdom') >= 1; }
+    const resistOf = foe => (foe ? [0, 20, 50, 100][skillRank(foe, 'resistance')] : 0); // in percent
+    // `foe` is the enemy hero in a battle, whose Magic Resistance raises the cost.
+    function spellCost(h, id, foe) { return Math.round(D.SPELLS[id].mana * (skillRank(h, 'wisdom') >= 3 ? 80 : 100) * (100 + resistOf(foe)) / 10000); }
+    // Any hero can learn any spell, but level 2 and 3 can only be cast with enough
+    // Wisdom. Returns what is missing, or an empty string.
+    function wisdomFor(h, id) {
+        const need = D.SPELLS[id].level - 1;
+        return skillRank(h, 'wisdom') >= need ? '' : `Needs ${D.SKILL_RANKS[need - 1]} Wisdom`;
+    }
     // What a hero adds to an army when a battle is resolved without a board.
     function heroFactor(h) {
         if (!h) return 1;
-        return h.spells.length && h.mana >= 5 ? 1 + stat(h, 'pow') * 0.02 : 1;
+        return h.mana >= 5 && h.spells.some(s => !wisdomFor(h, s)) ? 1 + stat(h, 'pow') * 0.02 : 1;
     }
     function heroPower(h) { return armyPower(h.army, h.leader) * heroFactor(h); }
 
     // `c` is a hero of the pool: {name, faction}. The rest is in data.js.
     function makeHero(G, c) {
-        const f = D.FACTIONS[c.faction], born = f.heroes.find(q => q.name === c.name);
+        const f = D.FACTIONS[c.faction], born = bornAs(c);
         const h = {
             id: 'h' + G.nextId++, name: c.name, faction: c.faction, leader: born.leader, owner: null, x: -1, y: -1,
-            level: 1, xp: 0, ...D.LEADERS[born.leader].props,
+            level: 1, xp: 0, ...bornProps(born),
             skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
-        h[born.fav] += D.STAT_STEP[born.fav];
-        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, ['bolt', 'ward', 'frost']));
-        h.army = [{ cid: f.tiers[0], n: rint(G, 6, 8) }, { cid: f.tiers[1], n: rint(G, 1, 2) }];
+        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle')));
+        h.army = bornArmy(born);
         h.mana = manaMax(h);
         return h;
     }
     // Every named hero exists once: hired, waiting in a tavern, or in the pool.
+    // Saved games can still hold heroes who were since removed: they play on, but are not offered again.
+    const bornAs = c => D.FACTIONS[c.faction].heroes.find(q => q.name === c.name);
+    const bornProps = born => { const p = { ...D.LEADERS[born.leader].props }; p[born.fav] += D.STAT_STEP[born.fav]; return p; };
+    const bornArmy = born => Object.entries(born.army).map(([cid, n]) => ({ cid, n }));
+    // A gift for the first hero of a player only.
+    const firstGift = (army, faction) => { addToArmy(army, D.FACTIONS[faction].tiers[2], 2); return army; };
+    // What a hero has on day 1 as the starting hero, for the new game screen.
+    function startingHero(faction, name) {
+        const born = bornAs({ faction, name });
+        const h = { name, leader: born.leader, ...bornProps(born), skills: { [born.skill]: 1 }, worn: [], army: firstGift(bornArmy(born), faction), spell: born.fav === 'pow' || born.fav === 'know' };
+        h.mana = manaMax(h);
+        return h;
+    }
     function drawHero(G, factions) {
-        const i = pick(G, G.pool.map((c, k) => k).filter(k => factions.includes(G.pool[k].faction)));
+        const i = pick(G, G.pool.map((c, k) => k).filter(k => factions.includes(G.pool[k].faction) && bornAs(G.pool[k])));
         return i === undefined ? null : makeHero(G, G.pool.splice(i, 1)[0]);
     }
     // The first seat is for a hero of the player's own race, the second for one
@@ -247,16 +264,16 @@
 
     // Returns the list of level-ups that still need a skill choice.
     function gainXp(G, h, amount) {
-        h.xp += Math.round(amount * (1 + 0.1 * skillRank(h, 'learning')));
+        h.xp += Math.round(amount * (1 + 0.2 * skillRank(h, 'learning')));
         const ups = [];
         while (h.xp >= xpForLevel(h.level + 1)) {
             h.level++;
-            const gained = pick(G, ['pow', 'know', 'log']);
-            h[gained]++; h.lead += D.STAT_STEP.lead;
+            const gained = pick(G, Object.keys(D.STAT_STEP)); // one step of one property
+            h[gained] += D.STAT_STEP[gained];
             ups.push({ hero: h.id, level: h.level, stat: gained, choices: skillChoices(G, h) });
             if (G.players[h.owner] && !G.players[h.owner].human) {
                 const c = ups.pop().choices;
-                if (c.length) learnSkill(h, c[0]);
+                if (c.length) learnSkill(h, c.includes('wisdom') ? 'wisdom' : c[0]);
             }
         }
         return ups;
@@ -384,9 +401,11 @@
     function mageLevel(town) { return hasBuilding(town, 'mage3') ? 3 : hasBuilding(town, 'mage2') ? 2 : hasBuilding(town, 'mage1') ? 1 : 0; }
     function wallLevel(town) { return hasBuilding(town, 'castle') ? 3 : hasBuilding(town, 'citadel') ? 2 : hasBuilding(town, 'fort') ? 1 : 0; }
     const hasSpecial = (town, effect) => D.FACTIONS[town.faction].special.effect === effect && hasBuilding(town, 'special');
-    // The Relic Shop offers one artifact of each tier; a sold one leaves an empty shelf.
+    // The Relic Shop offers a tier 1, a tier 2 and a better artifact, now and then even
+    // tier 4 or 5. A sold one leaves an empty shelf.
     function stockShop(G, town) {
-        town.shop = [1, 2, 3].map(tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier)));
+        const r = rnd(G);
+        town.shop = [1, 2, r < 0.75 ? 3 : r < 0.95 ? 4 : 5].map(tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier)));
     }
     const artifactPrice = id => D.ARTIFACT_PRICES[D.ARTIFACTS[id].tier];
     function buyArtifact(G, town, h, i) {
@@ -420,7 +439,7 @@
         const learned = [];
         const lvl = mageLevel(town);
         for (let l = 1; l <= lvl; l++) for (const s of town.spells[l - 1]) {
-            if (!h.spells.includes(s) && canLearn(h, s)) { h.spells.push(s); learned.push(s); }
+            if (!h.spells.includes(s)) { h.spells.push(s); learned.push(s); }
         }
         if (hasSpecial(town, 'stables') && !h.stables) { h.stables = true; h.move += 400; }
         return learned;
@@ -606,7 +625,7 @@
         if (o.type === 'artifact') {
             giveArtifact(h, o.art);
             const a = D.ARTIFACTS[o.art];
-            return { kind: 'message', title: a.name, text: `${h.name} finds an artifact: ${D.artifactText(o.art)}.`, art: o.art };
+            return { kind: 'message', title: a.name, text: `${h.name} finds a tier ${a.tier} artifact: ${D.artifactText(o.art)}.`, art: o.art };
         }
         return { kind: 'chest', gold: o.gold, xp: o.gold - 500 };
     }
@@ -690,7 +709,6 @@
             case 'shrine': {
                 const s = D.SPELLS[o.spell];
                 if (h.spells.includes(o.spell)) return again('Shrine', `${h.name} already knows ${s.name}.`);
-                if (!canLearn(h, o.spell)) return msg('Shrine', `The shrine teaches ${s.name}, but ${h.name} needs Wisdom to learn it.`);
                 h.spells.push(o.spell);
                 return msg('Shrine', `${h.name} learns ${s.name}. ${s.text(stat(h, 'pow'))}`, { spell: o.spell });
             }
@@ -738,6 +756,20 @@
         }
         return out;
     }
+    // Who plays first: the higher Initiative, and the attacker on a tie. Creatures
+    // without a hero have 1 for every 10 points of army, a town's captain has
+    // what a new hero of that kind starts with.
+    const NEUTRAL_INITIATIVE = 10;
+    function initiatives(G, ctx) {
+        const town = ctx.town && G.towns[ctx.town];
+        return {
+            att: stat(G.heroes[ctx.att], 'init'),
+            def: ctx.def ? stat(G.heroes[ctx.def], 'init')
+                : town ? D.LEADERS[D.FACTIONS[town.faction].captain].props.init
+                    : armyPoints(defenderArmy(G, ctx)) / NEUTRAL_INITIATIVE,
+        };
+    }
+    function playsFirst(G, ctx) { const i = initiatives(G, ctx); return i.def > i.att ? 'def' : 'att'; }
     function defenderOwner(G, ctx) { return ctx.def ? G.heroes[ctx.def].owner : ctx.town ? G.towns[ctx.town].owner : null; }
     function defenderName(G, ctx) {
         if (ctx.def) return G.heroes[ctx.def].name;
@@ -783,13 +815,16 @@
 
     const lostValue = lost => Object.keys(lost).reduce((s, c) => s + lost[c] * D.CREATURES[c].value, 0);
 
-    // First aid and armour: the best fallen pieces of the winner come back.
-    function applySaves(lost, n) {
-        const list = [];
+    // Some fallen pieces of the winner come back.
+    function applySaves(G, lost, h) {
+        const list = [], saved = {};
         for (const c in lost) for (let i = 0; i < lost[c]; i++) list.push(c);
-        list.sort((p, q) => D.CREATURES[q].value - D.CREATURES[p].value);
-        const saved = {};
-        for (const c of list.slice(0, n)) { saved[c] = (saved[c] || 0) + 1; if (--lost[c] === 0) delete lost[c]; }
+        list.sort((a, b) => D.CREATURES[b].value - D.CREATURES[a].value);
+        const best = list.splice(0, sumArt(h, 'saved')); // artifacts save the best, First Aid any
+        for (const c of [...best, ...shuffle(G, list).slice(0, skillRank(h, 'medic'))]) {
+            saved[c] = (saved[c] || 0) + 1;
+            if (--lost[c] === 0) delete lost[c];
+        }
         return saved;
     }
 
@@ -802,8 +837,8 @@
         const attOwner = att.owner, defOwner = defenderOwner(G, ctx);
         const report = { winner: result.winner, ups: [], xp: 0, attLost: { ...result.attLost }, defLost: { ...result.defLost }, saved: {}, arts: [], attOwner, defOwner };
         const beatenByAtt = lostValue(result.defLost), beatenByDef = lostValue(result.attLost);
-        if (result.winner !== 'def') report.saved = applySaves(report.attLost, savedPieces(att));
-        else if (def) report.saved = applySaves(report.defLost, savedPieces(def));
+        if (result.winner !== 'def') report.saved = applySaves(G, report.attLost, att);
+        else if (def) report.saved = applySaves(G, report.defLost, def);
 
         for (const c in report.attLost) removeFromArmy(att.army, c, report.attLost[c]);
         for (const c in report.defLost) {
@@ -875,20 +910,34 @@
         if (!ctx.monster) return 'fight';
         const m = G.objects[ctx.monster];
         const ratio = attackerPower(G, ctx) / Math.max(0.5, defenderPower(G, ctx));
-        const dip = skillRank(G.heroes[ctx.att], 'diplomacy');
-        if (ratio >= 1.5 && dip && stacks(m.army).some(a => mayLead(a.cid, G.heroes[ctx.att].leader)) && m.temper < 0.2 * dip + 0.05) return 'join';
+        const dip = skillRank(G.heroes[ctx.att], 'diplomacy'), all = stacks(m.army);
+        // Bugs cannot be talked to, nor can a group with a Bug in it
+        const deaf = all.some(a => D.FACTIONS.bugs.tiers.includes(a.cid));
+        if (ratio >= 1.5 && dip && !deaf && m.temper < 0.2 * dip + 0.05 && joinOffer(G, ctx).army.length) return 'join';
         return ratio >= 4 && m.temper < 0.75 ? 'flee' : 'fight';
     }
-    function joinArmy(G, ctx) {
+    // Creatures only join for gold: what hiring them in a town costs, without the
+    // rare resources, for those the hero has room for. The others wander off.
+    function joinOffer(G, ctx) {
         const h = G.heroes[ctx.att], m = G.objects[ctx.monster];
-        let all = true;
+        const army = h.army.map(a => a && { ...a }), offer = { army: [], gold: 0, all: true };
         for (const s of stacks(m.army)) {
-            const n = Math.min(s.n, roomFor(h, s.cid));
-            if (n < s.n) all = false;
-            if (n && !addToArmy(h.army, s.cid, n)) all = false;
+            const n = Math.min(s.n, roomFor({ ...h, army }, s.cid));
+            if (n < s.n) offer.all = false;
+            if (n < 1) continue;
+            if (!addToArmy(army, s.cid, n)) { offer.all = false; continue; }
+            offer.army.push({ cid: s.cid, n });
+            offer.gold += n * D.CREATURES[s.cid].cost.gold;
         }
-        removeObject(G, m);
-        return all;
+        return offer;
+    }
+    // False if the player cannot pay.
+    function joinArmy(G, ctx) {
+        const h = G.heroes[ctx.att], offer = joinOffer(G, ctx);
+        if (!pay(G.players[h.owner], { gold: offer.gold })) return false;
+        for (const s of offer.army) addToArmy(h.army, s.cid, s.n);
+        removeObject(G, G.objects[ctx.monster]);
+        return true;
     }
     function letFlee(G, ctx) { removeObject(G, G.objects[ctx.monster]); }
 
@@ -904,7 +953,12 @@
             if (hasBuilding(t, 'silo')) { out.wood++; out.ore++; out[D.FACTIONS[t.faction].rare]++; }
         }
         for (const o of Object.values(G.objects)) if (o.type === 'mine' && o.owner === pid) out[o.res] += MINES[o.res].n;
-        for (const h of heroesOf(G, pid)) out.gold += [0, 125, 250, 500][skillRank(h, 'estates')] + sumArt(h, 'gold');
+        for (const h of heroesOf(G, pid)) {
+            out.gold += [0, 125, 250, 500][skillRank(h, 'estates')] + sumArt(h, 'gold');
+            const trade = skillRank(h, 'tradesman');
+            for (const r of ['wood', 'ore']) out[r] += [0, 2, 5, 5][trade];
+            if (trade >= 3) for (const r of D.RARE) out[r]++;
+        }
         if (!p.human) out.gold = Math.round(out.gold * D.DIFFICULTY[G.difficulty].aiIncome);
         return out;
     }
@@ -932,8 +986,7 @@
                 const max = manaMax(h), t = townAt(G, h.x, h.y);
                 if (t && t.owner === p.id && hasSpecial(t, 'moonpool')) h.mana = Math.max(h.mana, max * 2);
                 else if (t && t.owner === p.id && mageLevel(t)) h.mana = Math.max(h.mana, max);
-                else if (h.mana < max) h.mana = Math.min(max, h.mana + 1 + Math.floor(max / 20));
-                h.fleetDay = 0;
+                else if (h.mana < max) h.mana = Math.min(max, h.mana + 1 + Math.floor(max / 20) + [0, 10, 20, 40][skillRank(h, 'mysticism')]);
                 if (t && t.owner === p.id) visitTown(G, h, t);
             }
             p.townless = townsOf(G, p.id).length ? 0 : p.townless + 1;
@@ -979,9 +1032,36 @@
         else if (alive.length <= 1) G.over = human ? 'won' : 'done';
     }
 
-    // ---- Map spells ----
+    // ---- Spells ----
+    // Games saved before the spells were redone still hold the old ones.
+    // Skills that no longer exist become another one at the same rank, one the hero does not have yet.
+    const SKILL_NOW = { tactics: 'learning' };
+    function renewSkills(skills) {
+        const out = {};
+        for (const [s, rank] of Object.entries(skills)) {
+            const id = D.SKILLS[s] ? s : [SKILL_NOW[s], ...Object.keys(D.SKILLS)].find(q => D.SKILLS[q] && !skills[q] && !out[q]);
+            if (id) out[id] = rank;
+        }
+        return out;
+    }
+    function renewSpells(G) {
+        const now = { ward: 'haste', frost: 'ants', march: 'freeze', rally: 'revive', meteor: 'apocalypse' };
+        const swap = list => [...new Set(list.map(s => now[s] || s).filter(s => D.SPELLS[s]))];
+        for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) {
+            h.spells = swap(h.spells);
+            h.skills = renewSkills(h.skills);
+            if (h.init === undefined) h.init = D.LEADERS[h.leader].props.init; // saved before Initiative existed
+        }
+        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), [...new Set([...swap(t.spells[1]), 'fireball'])].filter(q => q !== 'blink').slice(0, 2), swap([...t.spells[2], 'revive', 'apocalypse']).slice(0, 2)];
+        for (const o of Object.values(G.objects)) {
+            if (o.type === 'shrine') o.spell = now[o.spell] || o.spell;
+            if (o.type === 'hut') o.skill = SKILL_NOW[o.skill] || o.skill;
+        }
+        return G;
+    }
     function castMapSpell(G, h, id) {
         const s = D.SPELLS[id], cost = spellCost(h, id);
+        if (wisdomFor(h, id)) return { ok: false, text: `${wisdomFor(h, id)}.` };
         if (s.where !== 'map' || !h.spells.includes(id) || h.mana < cost) return { ok: false, text: 'Not enough mana.' };
         if (id === 'sight') reveal(G, h.owner, h.x, h.y, 12);
         if (id === 'fleet') {
@@ -1073,7 +1153,7 @@
                 case 'monster': if (canBeat(o)) consider(o.x, o.y, isMain ? 5 + armyValue(o.army) * 0.25 : 1); break;
                 case 'vault': if (!o.looted && mine > armyPower(o.army) * 1.5) consider(o.x, o.y, 18); break;
                 case 'stat': case 'stone': case 'hut': case 'tower': case 'shrine':
-                    if (!h.visited.includes(o.id) && !(o.type === 'shrine' && (h.spells.includes(o.spell) || !canLearn(h, o.spell)))
+                    if (!h.visited.includes(o.id) && !(o.type === 'shrine' && h.spells.includes(o.spell))
                         && !(o.type === 'hut' && (h.skills[o.skill] || Object.keys(h.skills).length >= 6))) consider(o.x, o.y, o.type === 'tower' ? 2 : 7);
                     break;
                 case 'windmill': case 'waterwheel': if (o.week !== week(G)) consider(o.x, o.y, 6); break;
@@ -1110,7 +1190,8 @@
             case 'battle': {
                 const ctx = ev.ctx;
                 const mood = neutralMood(G, ctx);
-                if (mood === 'join') { joinArmy(G, ctx); return true; }
+                // worth it only while enough gold is left to run the towns
+                if (mood === 'join' && G.players[h.owner].res.gold >= 1.5 * joinOffer(G, ctx).gold && joinArmy(G, ctx)) return true;
                 if (mood === 'flee') { letFlee(G, ctx); return true; }
                 await aiFight(G, ctx, hooks);
                 return !!G.heroes[h.id];
@@ -1197,8 +1278,10 @@
         generateMap(G, diff);
         for (const p of G.players) {
             const t = townsOf(G, p.id)[0];
-            const h = drawHero(G, [p.faction]);
-            h.army.push({ cid: D.FACTIONS[p.faction].tiers[2], n: 2 });
+            // the human may have picked one, everyone else gets any hero of their race
+            const i = p.human && opts.hero ? G.pool.findIndex(c => c.faction === p.faction && c.name === opts.hero) : -1;
+            const h = i >= 0 ? makeHero(G, G.pool.splice(i, 1)[0]) : drawHero(G, [p.faction]);
+            firstGift(h.army, p.faction);
             placeHero(G, h, p.id, t.x, t.y);
             visitTown(G, h, t);
             reveal(G, p.id, t.x, t.y, 7);
@@ -1300,8 +1383,9 @@
         const used = {};
         const bandFor = (value, terrainFaction) => {
             value *= diff.guards;
-            // a single kind of creature, a group of 3 to 12
-            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= 13; });
+            // a single kind of creature, a group of 3 to 12, or up to 20 for the greatest treasures
+            const most = value > 60 ? 20 : 13;
+            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= most; });
             const local = all.filter(k => terrainFaction && D.FACTIONS[terrainFaction].tiers.includes(k));
             // the kinds seen least so far come first, so guards stay varied
             const pool = local.length && rnd(G) < 0.5 ? local : all.length ? all : ['queen'];
@@ -1371,6 +1455,8 @@
             } else {
                 put(z, 4, far, { type: 'mine', res: 'gold', owner: null }, 34);
                 put(z, 4, far, { type: 'mine', res: pick(G, D.RARE), owner: null }, 18);
+                put(z, 4, far, { type: 'artifact', art: art(5) }, 100);
+                put(z, 4, far, { type: 'artifact', art: art(4) }, 75);
                 for (let i = 0; i < 3; i++) put(z, 4, far, { type: 'artifact', art: art(3) }, 32);
                 put(z, 4, far, { type: 'vault', army: bandFor(30, null), loot: { gold: 6000 }, art: art(3) });
                 put(z, 4, far, { ...home('scarycat'), big: true }, 20);
@@ -1454,13 +1540,13 @@
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, deployRows, openingMoves, spellCost, heroPower, heroFactor,
+        xpForLevel, startingHero, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, spellCost, resistOf, wisdomFor, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hasSpecial, stockShop, artifactPrice, buyArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,
         flood, pathFrom, findPath, planPath, stepCost, stepHero, openChest,
-        battleContext, defenderArmy, defenderOwner, defenderName, defenderPower, attackerPower, autoResolve, finishBattle, surrenderCost,
-        neutralMood, joinArmy, letFlee, dismissHero, castMapSpell,
+        battleContext, initiatives, playsFirst, defenderArmy, defenderOwner, defenderName, defenderPower, attackerPower, autoResolve, finishBattle, surrenderCost,
+        neutralMood, joinOffer, joinArmy, letFlee, dismissHero, castMapSpell,
         week, dayOfWeek, dateText, endTurn, checkEliminated, aiTurn, aiTown, newGame,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
