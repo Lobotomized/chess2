@@ -935,7 +935,6 @@
                 if (t && t.owner === p.id && hasSpecial(t, 'moonpool')) h.mana = Math.max(h.mana, max * 2);
                 else if (t && t.owner === p.id && mageLevel(t)) h.mana = Math.max(h.mana, max);
                 else if (h.mana < max) h.mana = Math.min(max, h.mana + 1 + Math.floor(max / 20));
-                h.fleetDay = 0;
                 if (t && t.owner === p.id) visitTown(G, h, t);
             }
             p.townless = townsOf(G, p.id).length ? 0 : p.townless + 1;
@@ -982,22 +981,18 @@
     }
 
     // ---- Spells ----
-    // Games saved before the level 1 spells were redone still hold the old ones.
+    // Games saved before the spells were redone still hold the old ones.
     function renewSpells(G) {
-        const now = { ward: 'haste', frost: 'ants', sight: 'blink' };
+        const now = { ward: 'haste', frost: 'ants', sight: 'blink', march: 'freeze', fleet: 'flash' };
         const swap = list => [...new Set(list.map(s => now[s] || s))];
         for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) h.spells = swap(h.spells);
-        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), t.spells[1].includes('blink') ? ['march', 'fleet'] : t.spells[1], t.spells[2]];
+        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), [...new Set([...swap(t.spells[1]), 'fireball'])].filter(q => q !== 'blink').slice(0, 2), t.spells[2]];
         for (const o of Object.values(G.objects)) if (o.type === 'shrine') o.spell = now[o.spell] || o.spell;
         return G;
     }
     function castMapSpell(G, h, id) {
         const s = D.SPELLS[id], cost = spellCost(h, id);
         if (s.where !== 'map' || !h.spells.includes(id) || h.mana < cost) return { ok: false, text: 'Not enough mana.' };
-        if (id === 'fleet') {
-            if (h.fleetDay === G.day) return { ok: false, text: 'Only once a day.' };
-            h.fleetDay = G.day; h.move += 500;
-        }
         if (id === 'portal') {
             const t = townsOf(G, h.owner).filter(q => !heroAt(G, q.x, q.y)).sort((a, b) => cheb(h.x, h.y, a.x, a.y) - cheb(h.x, h.y, b.x, b.y))[0];
             if (!t) return { ok: false, text: 'No free town to travel to.' };

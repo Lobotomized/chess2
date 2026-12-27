@@ -226,17 +226,25 @@
         bolt: { name: 'Magic Bolt', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(boltLimit(p))}. Heroes are immune.` },
         haste: { name: 'Haste', level: 1, mana: 10, where: 'battle', target: 'ally', text: p => `For ${hasteTurns(p)} of your turns, this one included, one of your pieces worth ${HASTE_FROM} points or more can also move like a queen, without capturing. Not for heroes.` },
         ants: { name: 'Myrmecology', level: 1, mana: 10, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Ant on a random empty square. It' : `${antCount(p)} Ants on random empty squares. They`} can move from your next turn on and will fight until the battle ends.` },
-        blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'ally-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
+        blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'piece-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
         stone: { name: 'Stone Wall', level: 1, mana: 5, where: 'battle', target: 'empty', text: p => `Walls off an empty square for ${turns(wallTurns(p))}. Nothing can enter it, but pieces that jump can pass over.` },
         clairvoyance: { name: 'Clairvoyance', level: 1, mana: 20, where: 'battle', target: 'none', text: () => 'Takes the battle back to the start of your previous turn, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         polymorph: { name: 'Polymorph', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Turns one enemy piece into a Knight for ${turns(morphTurns(p))}. Heroes are immune.` },
-        march: { name: 'Double March', level: 2, mana: 12, where: 'battle', target: 'none', text: () => 'After your next move you move once more. The extra move cannot capture.' },
-        fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
+        fireball: { name: 'Fireball', level: 2, mana: 20, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(fireLimit(p))}. Heroes are immune.` },
+        sword: { name: 'Magic Sword', level: 2, mana: 10, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(swordLimit(p))}. Heroes are immune.` },
+        storm: { name: 'Magic Storm', level: 2, mana: 20, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(boltLimit(p))} in a 4 by 4 area. Heroes are immune.` },
+        freeze: { name: 'Freeze', level: 2, mana: 10, where: 'battle', target: 'enemy', text: p => `One enemy piece worth up to ${fmt(freezeLimit(p))} cannot move for ${turns(FREEZE_TURNS)}. Heroes are immune.` },
+        flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Blink for any piece on the board but the enemy hero: up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
+        astrology: { name: 'Astrology', level: 2, mana: 30, where: 'battle', target: 'none', text: () => 'Takes the battle two of your turns back, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         rally: { name: 'Second Wind', level: 3, mana: 14, where: 'battle', target: 'none', text: p => `Your best fallen piece worth up to ${fmt(1 + p)} returns to an empty square on your home rows.` },
-        meteor: { name: 'Meteor', level: 3, mana: 16, where: 'battle', target: 'square', text: p => `Destroys every piece worth up to ${fmt(meteorLimit(p))} in a 3 by 3 area, yours included. Heroes are immune.` },
+        meteor: { name: 'Meteor', level: 3, mana: 16, where: 'battle', target: 'area', text: p => `Destroys every piece worth up to ${fmt(meteorLimit(p))} in a 3 by 3 area, yours included. Heroes are immune.` },
         portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
     };
     function boltLimit(p) { return (10 + p) / 10; }
+    function fireLimit(p) { return (30 + p) / 10; }
+    function swordLimit(p) { return (5 + p) / 5; }
+    function freezeLimit(p) { return (10 + p) / 5; }
+    const FREEZE_TURNS = 3;
     const HASTE_FROM = 3; // points a piece must be worth to be hasted
     function hasteTurns(p) { return 2 + Math.floor(p / 5); }
     function antCount(p) { return 1 + Math.floor(p / 3); }
@@ -327,7 +335,7 @@
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns, meteorLimit,
+        boltLimit, fireLimit, swordLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns, meteorLimit,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

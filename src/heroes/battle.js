@@ -77,14 +77,14 @@
         const attColor = def.human ? 'black' : 'white';
         const B = {
             state: { board: [], pieces: [], turn: attColor, white: 'player1', black: 'player2' },
-            sides: {}, attColor, phase: 'deploy', ply: 0, nextUid: 1, wards: {}, hasted: {}, resting: {}, morphs: {}, stones: [], history: [], rewound: {}, walls: [], breaches: 0, attMoves: 0,
+            sides: {}, attColor, phase: 'deploy', ply: 0, nextUid: 1, wards: {}, hasted: {}, frozen: {}, resting: {}, morphs: {}, stones: [], history: [], rewound: {}, walls: [], breaches: 0, attMoves: 0,
             sinceCapture: 0, quiet: 0, result: null, log: [], terrain: opts.terrain || 0,
         };
         const setup = (s, role) => {
             return {
                 role, name: s.name, hero: s.hero || null, led: !!s.led, leader: s.led ? (s.hero && s.hero.leader) || s.leader || 'king' : null, human: !!s.human, army: s.army.filter(Boolean).map(a => ({ ...a })),
                 waiting: [], fallen: [], opening: C.openingMoves(s.hero), rows: 2, backRows: 1, castPly: -9,
-                startValue: 0, march: false,
+                startValue: 0,
             };
         };
         B.sides[attColor] = setup(att, 'att');
@@ -265,7 +265,7 @@
     }
 
     // ---- Clairvoyance: every turn starts with a copy of the battle ----
-    const FLAT = ['ply', 'breaches', 'attMoves', 'sinceCapture', 'quiet', 'marching'];
+    const FLAT = ['ply', 'breaches', 'attMoves', 'sinceCapture', 'quiet'];
     const copyPiece = p => Object.assign({}, p, { moves: p.moves.slice() });
     const copyEach = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
     const copyBattle = B => ({
@@ -273,25 +273,24 @@
         oldMove: B.state.oldMove && { ...B.state.oldMove },
         board: B.state.board.map(s => ({ x: s.x, y: s.y, light: false })), pieces: B.state.pieces.map(copyPiece),
         walls: B.walls.map(w => ({ ...w })), stones: B.stones.map(s => ({ ...s })),
-        wards: copyEach(B.wards, w => ({ ...w })), hasted: copyEach(B.hasted, h => ({ ...h })), resting: { ...B.resting },
+        wards: copyEach(B.wards, w => ({ ...w })), hasted: copyEach(B.hasted, h => ({ ...h })), frozen: { ...B.frozen }, resting: { ...B.resting },
         morphs: copyEach(B.morphs, m => ({ until: m.until, orig: copyPiece(m.orig) })),
-        sides: copyEach(B.sides, s => ({ fallen: s.fallen.slice(), march: s.march, mana: s.hero ? s.hero.mana : 0 })),
+        sides: copyEach(B.sides, s => ({ fallen: s.fallen.slice(), mana: s.hero ? s.hero.mana : 0 })),
     });
     function remember(B) {
-        B.history = B.history.filter(h => h.ply < B.ply && h.ply >= B.ply - 2);
+        B.history = B.history.filter(h => h.ply < B.ply && h.ply >= B.ply - 4);
         B.history.push(copyBattle(B));
     }
-    const lastTurn = B => B.history.find(h => h.ply === B.ply - 2);
-    // Back to the caster's previous turn. The enemy's spell in between never
-    // happened, so its mana returns; the caster's own does not.
-    function rewind(B, color) {
-        const old = lastTurn(B), h = copyBattle({ ...B, ...old, state: old, sides: B.sides });
+    const earlier = (B, turns) => B.history.find(h => h.ply === B.ply - 2 * turns);
+    // Back to an earlier turn of the caster. The enemy's spells in between never
+    // happened, so their mana returns; the caster's own does not.
+    function rewind(B, color, turns) {
+        const old = earlier(B, turns), h = copyBattle({ ...B, ...old, state: old, sides: B.sides });
         for (const k of FLAT) B[k] = h[k];
-        for (const k of ['walls', 'stones', 'wards', 'hasted', 'resting', 'morphs']) B[k] = h[k];
+        for (const k of ['walls', 'stones', 'wards', 'hasted', 'frozen', 'resting', 'morphs']) B[k] = h[k];
         Object.assign(B.state, { board: h.board, pieces: h.pieces, turn: h.turn, oldMove: h.oldMove, pieceSelected: undefined });
         for (const c of ['white', 'black']) {
             B.sides[c].fallen = old.sides[c].fallen.slice();
-            B.sides[c].march = old.sides[c].march;
             if (c !== color && B.sides[c].hero) B.sides[c].hero.mana = old.sides[c].mana;
         }
         B.sides[other(color)].castPly = -9;
@@ -311,6 +310,7 @@
             if (p) p.moves = p.moves.filter(m => !m.haste);
             delete B.hasted[uid];
         }
+        for (const uid in B.frozen) if (B.frozen[uid] <= B.ply) delete B.frozen[uid];
         for (const s of B.stones.filter(q => q.until <= B.ply)) {
             B.stones.splice(B.stones.indexOf(s), 1);
             B.state.board.push({ x: s.x, y: s.y, light: false });
@@ -323,12 +323,15 @@
     // The real piece behind a Knight made by Polymorph, and for how many enemy turns
     const morphOf = (B, p) => B.morphs[p.uid] && { piece: B.morphs[p.uid].orig, turns: Math.ceil((B.morphs[p.uid].until - B.ply) / 2) };
     const stoneAt = (B, x, y) => { const s = B.stones.find(q => q.x === x && q.y === y); return s && { turns: Math.ceil((s.until - B.ply) / 2) }; };
+    // For how many more enemy turns a piece is frozen, 0 when it is not
+    const frozenLeft = (B, p) => (B.frozen[p.uid] ? Math.ceil((B.frozen[p.uid] - B.ply) / 2) : 0);
     // Pieces a spell has just placed act from their side's next turn on
     const isResting = (B, p) => B.resting[p.uid] === B.ply;
 
     // ---- Moves ----
     // Squares the engine lights for a piece, before our own restrictions.
     function reach(B, p) {
+        if (frozenLeft(B, p)) return [];
         light(p, B.state, 'probe', undefined, true);
         const out = B.state.board.filter(s => s.probe).map(s => ({ x: s.x, y: s.y }));
         for (const s of B.state.board) delete s.probe;
@@ -394,15 +397,9 @@
         keepHasted(B);
         B.sinceCapture = captured.length ? 0 : B.sinceCapture + 1;
         const report = { from, to, captured, spawned };
-        const side = B.sides[color];
         if (!B.state.won) {
-            // opening moves come before the real move, the marching one after it
-            if (B.quiet > 0 && !B.marching) { B.quiet--; return report; }
-            if (side.march) {
-                side.march = false;
-                settle(B);
-                if (!B.result) { B.quiet = 1; B.marching = true; return report; }
-            }
+            // opening moves come before the real move
+            if (B.quiet > 0) { B.quiet--; return report; }
         }
         report.breach = endPly(B, color);
         report.over = !!B.result;
@@ -414,7 +411,7 @@
     }
     function endPly(B, color) {
         let breach = null;
-        B.quiet = 0; B.marching = false;
+        B.quiet = 0;
         settle(B);
         if (B.result) return null;
         if (color === B.attColor) { B.attMoves++; if (B.walls.length && B.attMoves % 2 === 0) breach = breachWall(B); }
@@ -502,9 +499,9 @@
         if (s.castPly === B.ply) return 'One spell per turn';
         if (h.mana < C.spellCost(h, id)) return 'Not enough mana';
         if (id === 'rally' && !rallyPick(B, color)) return 'Nobody to bring back';
-        if (id === 'march' && s.march) return 'Already marching';
         if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
-        if (id === 'clairvoyance' && !lastTurn(B)) return 'You have no earlier turn yet';
+        if (id === 'clairvoyance' && !earlier(B, 1)) return 'You have no earlier turn yet';
+        if (id === 'astrology' && !earlier(B, 2)) return 'You need two earlier turns';
         if (id === 'ants' && !antSquares(B, color).length) return 'No empty squares';
         return null;
     }
@@ -522,29 +519,44 @@
     // An Ant on its last row would be stuck there.
     const antSquares = (B, color) => B.state.board.filter(s => s.y !== lastRow(color) && !at(B, s.x, s.y));
     // Up to `range` squares along a queen's lines, over anything. Blink alone cannot
-    // promote a piece, nor carry a king who wins by arriving into the enemy half.
+    // promote a piece or leave one stuck at the end of its road, nor carry a king who wins by arriving into the enemy half.
     function blinkSquares(B, p, range) {
-        const runner = p.cid === 'hero' && /PlagueDoctor|NorthernKing/.test(p.icon), promotes = /(Pawn|Ant|Cyborg)\.png$/.test(p.icon);
+        const runner = p.cid === 'hero' && /PlagueDoctor|NorthernKing/.test(p.icon), oneWay = /(Pawn|Ant|Cyborg|Ghost|Pig|Swordsmen)\.png$/.test(p.icon);
         const out = [];
         for (const [dx, dy] of LINES) for (let i = 1; i <= Math.min(range, SIZE); i++) {
             const x = p.x + dx * i, y = p.y + dy * i;
-            if (!square(B, x, y) || at(B, x, y) || (promotes && y === lastRow(p.color)) || (runner && (p.color === 'white' ? y < 4 : y > 3))) continue;
+            if (!square(B, x, y) || at(B, x, y) || (oneWay && y === lastRow(p.color)) || (runner && (p.color === 'white' ? y < 4 : y > 3))) continue;
             out.push({ x, y });
         }
         return out;
     }
+    // Spells that destroy one enemy piece, and up to what worth
+    const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit };
+    // The squares an area spell covers when aimed at x, y. A storm always fits on the board.
+    function areaOf(id, x, y) {
+        const fit = v => Math.min(SIZE - 4, Math.max(0, v - 1));
+        const [x0, y0, n] = id === 'storm' ? [fit(x), fit(y), 4] : [x - 1, y - 1, 3];
+        const out = [];
+        for (let j = y0; j < y0 + n; j++) for (let i = x0; i < x0 + n; i++) if (i >= 0 && j >= 0 && i < SIZE && j < SIZE) out.push({ x: i, y: j });
+        return out;
+    }
+    const inArea = (id, x, y, p) => areaOf(id, x, y).some(s => s.x === p.x && s.y === p.y);
+    const stormHits = (B, color, t) => mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= D.boltLimit(C.stat(B.sides[color].hero, 'pow')) && inArea('storm', t.x, t.y, p));
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
     function targets(B, color, id, first) {
         const h = B.sides[color].hero, pow = C.stat(h, 'pow');
         const spots = ps => ps.map(p => ({ x: p.x, y: p.y }));
-        if (id === 'bolt') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= D.boltLimit(pow)));
+        const upTo = limit => spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= limit));
+        if (KILLS[id]) return upTo(KILLS[id](pow));
+        if (id === 'freeze') return upTo(D.freezeLimit(pow)).filter(t => !frozenLeft(B, at(B, t.x, t.y)));
         if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
         if (id === 'polymorph') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !/Knight\.png$/.test(p.icon)));
         if (id === 'stone') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
+        if (id === 'storm') return spots(B.state.board.filter(s => stormHits(B, color, s).length));
         if (id === 'meteor') return B.state.board.map(s => ({ x: s.x, y: s.y }));
-        if (id === 'blink') {
+        if (id === 'blink' || id === 'flash') {
             const range = D.blinkRange(pow), p = first && at(B, first.x, first.y);
-            return first ? (p ? blinkSquares(B, p, range) : []) : spots(mine(B, color).filter(q => blinkSquares(B, q, range).length));
+            return first ? (p ? blinkSquares(B, p, range) : []) : spots(B.state.pieces.filter(q => (q.color === color || (id === 'flash' && q.cid !== 'hero')) && blinkSquares(B, q, range).length));
         }
         return [];
     }
@@ -561,13 +573,18 @@
         if (spell.target !== 'none' && !aim) return null;
         const p = target && at(B, target.x, target.y);
         let hits = target ? [{ x: target.x, y: target.y }] : [];
-        if (id === 'bolt') kill(B, p);
-        else if (id === 'haste') haste(B, p, B.ply + 2 * D.hasteTurns(pow) - 1);
+        if (KILLS[id]) kill(B, p);
+        else if (id === 'storm') {
+            stormHits(B, color, target).forEach(q => kill(B, q));
+            hits = areaOf(id, target.x, target.y);
+        } else if (id === 'haste') haste(B, p, B.ply + 2 * D.hasteTurns(pow) - 1);
         else if (id === 'polymorph') morph(B, p, B.ply + 2 * D.morphTurns(pow));
         else if (id === 'stone') {
             B.state.board.splice(B.state.board.indexOf(square(B, target.x, target.y)), 1);
             B.stones.push({ x: target.x, y: target.y, until: B.ply + 2 * D.wallTurns(pow) });
-        } else if (id === 'clairvoyance') rewind(B, color);
+        } else if (id === 'clairvoyance') rewind(B, color, 1);
+        else if (id === 'astrology') rewind(B, color, 2);
+        else if (id === 'freeze') B.frozen[p.uid] = B.ply + 2 * D.FREEZE_TURNS;
         else if (id === 'ants') {
             const free = antSquares(B, color);
             for (let n = D.antCount(pow); n > 0 && free.length; n--) {
@@ -579,16 +596,16 @@
                 hits.push({ x: spot.x, y: spot.y });
             }
         }
-        else if (id === 'march') s.march = true;
-        else if (id === 'blink') {
+        else if (id === 'blink' || id === 'flash') {
             if (!second || !targets(B, color, id, target).some(t => t.x === second.x && t.y === second.y)) return null;
             p.x = second.x; p.y = second.y; hits.push(second);
-            B.resting[p.uid] = B.ply;
-            catchUp(B, color); // kings who advance wake their army
+            // no attack on the same turn: the caster's piece rests, an enemy's is safe
+            if (p.color === color) B.resting[p.uid] = B.ply; else ward(B, p, B.ply + 1);
+            catchUp(B, p.color); // kings who advance wake their army
         } else if (id === 'meteor') {
-            const area = B.state.pieces.filter(q => Math.abs(q.x - target.x) <= 1 && Math.abs(q.y - target.y) <= 1 && q.cid !== 'hero' && pieceValue(q) <= D.meteorLimit(pow));
+            const area = B.state.pieces.filter(q => inArea(id, target.x, target.y, q) && q.cid !== 'hero' && pieceValue(q) <= D.meteorLimit(pow));
             area.forEach(q => kill(B, q));
-            hits = B.state.board.filter(q => Math.abs(q.x - target.x) <= 1 && Math.abs(q.y - target.y) <= 1).map(q => ({ x: q.x, y: q.y }));
+            hits = areaOf(id, target.x, target.y);
         } else if (id === 'rally') {
             const cid = rallyPick(B, color), spot = homeSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
             s.fallen.splice(s.fallen.indexOf(cid), 1);
@@ -603,9 +620,9 @@
         settle(B);
         return { text, hits };
     }
-    // Did the last round go so badly that it is worth undoing? A hero piece or 5 points.
-    function lostMuch(B, color) {
-        const old = lastTurn(B), foe = other(color);
+    // Did the last rounds go so badly that it is worth undoing? A hero piece or 5 points.
+    function lostMuch(B, color, turns) {
+        const old = earlier(B, turns), foe = other(color);
         const heroes = (list, c) => list.filter(p => p.color === c && p.cid === 'hero').length;
         const army = (list, c) => list.filter(p => p.color === c && p.cid && p.cid !== 'hero').reduce((t, p) => t + valueOf(p.cid), 0);
         const lead = list => army(list, color) - army(list, foe);
@@ -633,7 +650,7 @@
         if (!h) return null;
         const pow = C.stat(h, 'pow'), worth = t => pieceValue(at(B, t.x, t.y));
         const has = id => h.spells.includes(id) && !canCast(B, color, id);
-        if (has('clairvoyance') && !B.rewound[color] && lostMuch(B, color)) return cast(B, color, 'clairvoyance');
+        for (const [id, turns] of [['clairvoyance', 1], ['astrology', 2]]) if (has(id) && !B.rewound[color] && lostMuch(B, color, turns)) return cast(B, color, id);
         const danger = heroesInDanger(B, color).length;
         // the cheapest help first: a wall in the way, then a harmless attacker
         if (danger && has('stone')) {
@@ -647,29 +664,38 @@
             if (spot) return cast(B, color, 'stone', spot);
         }
         const hits = p => reach(B, p).map(t => at(B, t.x, t.y)).filter(q => q && q.color === color);
-        if (has('polymorph')) {
-            const worst = targets(B, color, 'polymorph').map(t => at(B, t.x, t.y)).sort((a, b) => pieceValue(b) - pieceValue(a))
-                .find(p => { const h = hits(p); return danger ? h.some(q => q.cid === 'hero' && !isWarded(B, q)) : pieceValue(p) >= 5 && h.some(q => pieceValue(q) >= 3 && q.cid !== 'hero'); });
-            if (worst) return cast(B, color, 'polymorph', { x: worst.x, y: worst.y });
+        for (const id of ['freeze', 'polymorph']) if (has(id)) {
+            const worst = targets(B, color, id).map(t => at(B, t.x, t.y)).sort((a, b) => pieceValue(b) - pieceValue(a))
+                .find(p => { const h = hits(p); return danger ? h.some(q => q.cid === 'hero' && !isWarded(B, q)) : pieceValue(p) >= (id === 'freeze' ? 2.5 : 5) && h.some(q => pieceValue(q) >= 3 && q.cid !== 'hero'); });
+            if (worst) return cast(B, color, id, { x: worst.x, y: worst.y });
         }
-        if (has('blink')) for (const k of heroesInDanger(B, color)) {
-            const from = { x: k.x, y: k.y }, before = heroesInDanger(B, color).length;
-            const safe = targets(B, color, 'blink', from).filter(t => {
-                k.x = t.x; k.y = t.y;
-                const better = heroesInDanger(B, color).length < before;
-                k.x = from.x; k.y = from.y;
-                return better;
-            }).sort((a, b) => Math.abs(a.y - from.y) - Math.abs(b.y - from.y));
-            if (safe.length) return cast(B, color, 'blink', from, safe[0]);
+        // move a hero out of the line of fire, or with Flash the attacker
+        for (const id of ['blink', 'flash']) if (danger && has(id)) {
+            const attackers = id === 'flash' ? mine(B, other(color)).filter(p => p.cid !== 'hero' && hits(p).some(q => q.cid === 'hero')) : [];
+            for (const k of [...heroesInDanger(B, color), ...attackers]) {
+                const from = { x: k.x, y: k.y };
+                const safe = targets(B, color, id, from).filter(t => {
+                    k.x = t.x; k.y = t.y;
+                    const better = heroesInDanger(B, color).length < danger;
+                    k.x = from.x; k.y = from.y;
+                    return better;
+                }).sort((a, b) => Math.abs(a.y - from.y) - Math.abs(b.y - from.y));
+                if (safe.length) return cast(B, color, id, from, safe[0]);
+            }
         }
         if (has('rally')) return cast(B, color, 'rally');
         if (has('haste')) {
             const t = targets(B, color, 'haste').find(q => !hasteLeft(B, at(B, q.x, q.y)) && hasteThreat(B, at(B, q.x, q.y)));
             if (t) return cast(B, color, 'haste', { x: t.x, y: t.y });
         }
-        const shot = has('bolt') && targets(B, color, 'bolt').sort((a, b) => worth(b) - worth(a))[0];
+        // the best target any of the killing spells reaches, for the least mana
+        const shot = Object.keys(KILLS).filter(has).flatMap(id => targets(B, color, id).map(t => ({ id, t, worth: worth(t) })).filter(q => q.worth >= KILLS[id](pow) * 0.5))
+            .sort((a, b) => b.worth - a.worth || C.spellCost(h, a.id) - C.spellCost(h, b.id))[0];
         const ants = has('ants') ? D.antCount(pow) * 0.6 : 0;
-        if (shot && worth(shot) >= ants && worth(shot) >= D.boltLimit(pow) * 0.5) return cast(B, color, 'bolt', shot);
+        const total = t => stormHits(B, color, t).reduce((n, p) => n + pieceValue(p), 0);
+        const storm = has('storm') && targets(B, color, 'storm').map(t => ({ t, worth: total(t) })).sort((a, b) => b.worth - a.worth)[0];
+        if (storm && storm.worth >= 2 && storm.worth >= ants && (!shot || storm.worth > shot.worth)) return cast(B, color, 'storm', storm.t);
+        if (shot && shot.worth >= ants) return cast(B, color, shot.id, shot.t);
         return ants ? cast(B, color, 'ants') : null;
     }
 
@@ -681,7 +707,7 @@
         const again = B.rewound[color], undone = again && again.ply === B.ply && !B.quiet && again.move;
         const pieces = B.state.pieces.map(p => {
             const w = B.wards[p.uid];
-            if (isResting(B, p) || (undone && p.color === color && p.x === undone.from.x && p.y === undone.from.y)) return Object.assign({}, p, { moves: [], conditionalMoves: undefined });
+            if (isResting(B, p) || frozenLeft(B, p) || (undone && p.color === color && p.x === undone.from.x && p.y === undone.from.y)) return Object.assign({}, p, { moves: [], conditionalMoves: undefined });
             if (!w || w.until > (p.color === color ? B.ply + 1 : B.ply)) return p;
             const q = Object.assign({}, p);
             if (w.orig) q.afterThisPieceTaken = w.orig; else delete q.afterThisPieceTaken;
@@ -710,8 +736,8 @@
     }
     const api = {
         SIZE, create, start, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, homeSquares, mayStand,
-        heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, hasteLeft, morphOf, stoneAt, isResting, pieceValue, boardValue, retreat, surrender, quickFinish,
-        canCast, targets, cast, aiCast, aiRequest, aiPlay, rallyPick, other,
+        heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, hasteLeft, frozenLeft, morphOf, stoneAt, isResting, pieceValue, boardValue, retreat, surrender, quickFinish,
+        canCast, targets, areaOf, cast, aiCast, aiRequest, aiPlay, rallyPick, other,
     };
     if (node) module.exports = api;
     else root.HeroesBattle = api;

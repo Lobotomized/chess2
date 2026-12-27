@@ -746,13 +746,82 @@ describe('battle board', () => {
             expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();
             expect(R.heroPieces(B, 'white')).toHaveLength(2);
         });
+        test('the level 2 spells are the six of the design', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.level === 2).map(q => [q.name, q.mana])).toEqual([['Fireball', 20], ['Magic Sword', 10], ['Magic Storm', 20], ['Freeze', 10], ['Flash', 10], ['Astrology', 30]]);
+        });
+        test('Fireball, Magic Sword and Freeze reach as far as their formulas say', () => {
+            for (const [id, pow, below, above] of [['fireball', 19, 'bishop', 'rook'], ['fireball', 20, 'rook', 'horse'], ['sword', 19, 'fencer', 'rook'], ['sword', 20, 'rook', 'horse'], ['freeze', 14, 'fencer', 'rook'], ['freeze', 15, 'rook', 'horse']]) {
+                const B = duel({ pow });
+                put(B, 'white', 'rook', 7, 7); put(B, 'black', below, 1, 1); put(B, 'black', above, 3, 1);
+                expect(R.targets(B, 'white', id)).toEqual([{ x: 1, y: 1 }]);
+                expect(R.cast(B, 'white', id, { x: 3, y: 1 })).toBeNull();
+                expect(R.cast(B, 'white', id, { x: 1, y: 1 })).toBeTruthy();
+                expect(B.sides.black.fallen).toEqual(id === 'freeze' ? [] : [below]);
+            }
+        });
+        test('Magic Storm strikes a 4 by 4 area that always fits on the board, and only enemies', () => {
+            const B = duel({ pow: 0 });
+            for (let x = 0; x < 6; x++) put(B, 'black', 'pawn', x, 1);
+            put(B, 'black', 'clown', 1, 2); put(B, 'black', 'ant', 0, 3); put(B, 'black', 'ant', 0, 4); put(B, 'white', 'pawn', 2, 3); put(B, 'white', 'rook', 7, 7);
+            expect(R.areaOf('storm', 0, 0)).toHaveLength(16);
+            expect(R.areaOf('storm', 7, 7).every(s => s.x >= 4 && s.y >= 4)).toBe(true);
+            expect(has(R.targets(B, 'white', 'storm'), 7, 7)).toBe(false);
+            expect(R.cast(B, 'white', 'storm', { x: 1, y: 1 })).toBeTruthy();
+            expect(B.sides.black.fallen.slice().sort()).toEqual(['ant', 'pawn', 'pawn', 'pawn', 'pawn']);
+            expect(R.at(B, 1, 2).cid).toBe('clown');
+            expect(R.at(B, 2, 3).cid).toBe('pawn');
+        });
+        test('Freeze holds a piece for 3 of its turns, for the computer too', () => {
+            const B = duel({ pow: 15 });
+            const q = put(B, 'black', 'rook', 0, 1); put(B, 'white', 'rook', 7, 6);
+            R.cast(B, 'white', 'freeze', { x: 0, y: 1 });
+            R.pass(B);
+            expect(JSONfn.parse(R.aiRequest(B, 'black', 0)).state.pieces.find(p => p.uid === q.uid).moves).toEqual([]);
+            let held = 0;
+            while (R.frozenLeft(B, q)) { if (B.state.turn === 'black') { held++; expect(R.movesOf(B, q)).toEqual([]); } R.pass(B); }
+            expect(held).toBe(3);
+            expect(R.reach(B, q).length).toBeGreaterThan(0);
+        });
+        test('Flash also moves enemies, but not their hero, and nobody can capture them that turn', () => {
+            const B = duel({ pow: 1 });
+            const q = put(B, 'black', 'queen', 2, 2), r = put(B, 'white', 'rook', 4, 6); put(B, 'black', 'pawn', 6, 5);
+            const from = R.targets(B, 'white', 'flash'), k = R.heroPieces(B, 'black')[0];
+            expect(has(from, 2, 2) && has(from, 4, 6)).toBe(true);
+            expect(has(from, k.x, k.y)).toBe(false);
+            expect(R.targets(B, 'white', 'flash', { x: 6, y: 5 }).some(t => t.y === 7)).toBe(false);
+            expect(R.cast(B, 'white', 'flash', { x: 2, y: 2 }, { x: 4, y: 4 })).toBeTruthy();
+            expect([q.x, q.y]).toEqual([4, 4]);
+            expect(has(R.movesOf(B, r), 4, 4)).toBe(false);
+            expect(has(R.movesOf(B, r), 4, 5)).toBe(true);
+            R.pass(B);
+            expect(R.movesOf(B, q).length).toBeGreaterThan(0);
+            R.pass(B);
+            expect(has(R.movesOf(B, r), 4, 4)).toBe(true);
+        });
+        test('Astrology goes two of your turns back, and needs both', () => {
+            const B = duel({ pow: 1 });
+            const r = put(B, 'white', 'rook', 0, 6); put(B, 'black', 'rook', 7, 1);
+            R.pass(B); R.pass(B);
+            expect(R.canCast(B, 'white', 'clairvoyance')).toBeNull();
+            expect(R.canCast(B, 'white', 'astrology')).toBe('You need two earlier turns');
+            const ply = B.ply;
+            R.move(B, { x: 0, y: 6 }, { x: 0, y: 5 });
+            R.cast(B, 'black', 'stone', { x: 3, y: 3 }); R.pass(B);
+            R.move(B, { x: 0, y: 5 }, { x: 0, y: 4 }); R.pass(B);
+            expect(R.cast(B, 'white', 'astrology')).toBeTruthy();
+            expect([B.ply, B.state.turn, B.stones.length]).toEqual([ply, 'white', 0]);
+            expect(R.at(B, 0, 6)).toMatchObject({ uid: r.uid });
+            expect([B.sides.white.hero.mana, B.sides.black.hero.mana]).toEqual([20, 50]);
+        });
         test('games saved with the old spells get the new ones', () => {
             const G = game(), h = first(G), t = Object.values(G.towns)[0];
             h.spells = ['bolt', 'ward', 'sight', 'blink', 'meteor'];
             t.spells = [['frost', 'sight', 'ward'], ['blink', 'march'], ['portal', 'rally']];
             C.renewSpells(G);
             expect(h.spells).toEqual(['bolt', 'haste', 'blink', 'meteor']);
-            expect(t.spells).toEqual([['ants', 'blink', 'haste'], ['march', 'fleet'], ['portal', 'rally']]);
+            expect(t.spells).toEqual([['ants', 'blink', 'haste'], ['freeze', 'fireball'], ['portal', 'rally']]);
+            const once = JSON.stringify(G);
+            expect(JSON.stringify(C.renewSpells(G))).toBe(once);
             for (const o of Object.values(G.objects)) if (o.type === 'shrine') expect(D.SPELLS[o.spell]).toBeTruthy();
         });
     });

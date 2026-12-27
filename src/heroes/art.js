@@ -341,7 +341,7 @@
         });
     }
     function spell(id) {
-        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', stone: '#a3a8a8', clairvoyance: '#7fb8ff', polymorph: '#ff9aaa', blink: '#b79ad6', march: '#e8c48f', fleet: '#9fd8ec', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
+        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', stone: '#a3a8a8', clairvoyance: '#7fb8ff', polymorph: '#ff9aaa', blink: '#b79ad6', fireball: '#f0703a', sword: '#a3a8a8', storm: '#8f7fe0', freeze: '#9fd8ec', flash: '#f7e27a', astrology: '#5b6fc0', rally: '#ff9aaa', meteor: '#f0703a', portal: '#7fd0c0' }[id];
         return sprite('spell-' + id, 48, 48, p => {
             p.oval(24, 24, 21, 21, col);
             ({
@@ -352,7 +352,13 @@
                 haste: () => p.path('M29 10 L19 24 L29 38 M39 10 L29 24 L39 38', null, 4).line([[8, 17], [16, 17]], 2.6).line([[6, 24], [13, 24]], 2.6).line([[8, 31], [16, 31]], 2.6),
                 ants: () => p.line([[13, 15], [35, 33]], 2.2).line([[35, 15], [13, 33]], 2.2).line([[11, 24], [37, 24]], 2.2).line([[21, 12], [17, 6]], 2).line([[27, 12], [31, 6]], 2).oval(24, 34, 6, 8, '#8a5f3a', 2).oval(24, 23, 4.5, 5, '#8a5f3a', 2).oval(24, 14, 5, 5, '#8a5f3a', 2),
                 blink: () => p.oval(16, 30, 6, 6, '#fff', 2).path('M22 24 Q30 10 36 18 M36 18 l-7 -1 M36 18 l1 -7', null, 2.6),
-                march: () => p.path('M12 14 l9 10 l-9 10 M24 14 l9 10 l-9 10', null, 4), fleet: () => p.path('M14 10 h9 v14 q12 1 12 10 h-21 Z', '#fff', 2.2), rally: () => p.path('M24 38 Q6 26 12 15 Q19 8 24 17 Q29 8 36 15 Q42 26 24 38 Z', '#fff', 2.2),
+                fireball: () => p.path('M24 7 Q38 20 35 30 Q32 40 24 40 Q14 40 13 29 Q13 23 18 19 Q19 25 22 24 Q26 17 24 7 Z', '#f7c948', 2.2).oval(24, 32, 5, 6, '#fff', 0),
+                sword: () => p.poly([[33, 8], [39, 9], [40, 15], [23, 32], [16, 25]], '#fff', 2.2).line([[12, 22], [26, 36]], 4).line([[17, 31], [10, 38]], 4),
+                storm: () => p.path('M12 25 Q6 24 8 18 Q10 13 16 15 Q19 7 27 10 Q32 11 33 15 Q41 14 41 20 Q41 25 35 25 Z', '#fff', 2.2).poly([[17, 27], [12, 35], [16, 35], [14, 42], [22, 32], [18, 32], [20, 27]], '#f7c948', 1.6).poly([[31, 27], [26, 35], [30, 35], [28, 42], [36, 32], [32, 32], [34, 27]], '#f7c948', 1.6),
+                freeze: () => { for (let a = 0; a < 3; a++) p.line([[24 - 14 * Math.cos(a * 1.047), 24 - 14 * Math.sin(a * 1.047)], [24 + 14 * Math.cos(a * 1.047), 24 + 14 * Math.sin(a * 1.047)]], 3); },
+                flash: () => p.oval(13, 33, 5, 5, '#fff', 2).poly([[34, 6], [36.5, 13], [43, 15], [36.5, 18], [34, 25], [31, 18], [25, 15], [31, 13]], '#fff', 2).line([[18, 28], [27, 21]], 2.6),
+                astrology: () => p.oval(21, 24, 11, 11, '#f7e9b0', 2.2).oval(26, 21, 9, 9, '#5b6fc0', 0).poly([[34, 12], [35.5, 16], [39, 17], [35.5, 18.5], [34, 22], [32.5, 18.5], [29, 17], [32.5, 16]], '#fff', 1.6).oval(35, 31, 1.8, 1.8, '#fff', 1),
+                rally: () => p.path('M24 38 Q6 26 12 15 Q19 8 24 17 Q29 8 36 15 Q42 26 24 38 Z', '#fff', 2.2),
                 meteor: () => p.oval(20, 29, 9, 9, '#5c4d49', 2.2).path('M26 21 L37 8 M29 26 L40 17 M20 18 L27 8', null, 2.6), portal: () => p.path('M14 38 V22 a10 10 0 0 1 20 0 V38 Z', '#fff', 2.2).path('M20 38 V25 a4 4 0 0 1 8 0 V38', null, 2),
             })[id]();
         });

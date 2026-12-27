@@ -68,7 +68,7 @@
                     if (p) {
                         const promoted = p.cid && p.cid !== 'hero' && !p.icon.includes(D.CREATURES[p.cid].icon);
                         const c = p.cid && p.cid !== 'hero' ? D.CREATURES[p.cid] : null;
-                        const state = (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.hasteLeft(B, p) ? ` <span class="good">Hasted: also moves like a queen, without capturing, for ${R.hasteLeft(B, p)} more ${R.hasteLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.isResting(B, p) ? ' It can move from the next turn on.' : '');
+                        const state = (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.hasteLeft(B, p) ? ` <span class="good">Hasted: also moves like a queen, without capturing, for ${R.hasteLeft(B, p)} more ${R.hasteLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.frozenLeft(B, p) ? ` <span class="bad">Frozen for ${R.frozenLeft(B, p)} more ${R.frozenLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.isResting(B, p) ? ' It can move from the next turn on.' : '');
                         const m = R.morphOf(B, p);
                         if (m) return `<b>${c ? c.name : 'Summoned piece'}</b> <span class="pts">${U.points(R.pieceValue(p))}</span>: turned into a Knight by Polymorph for ${m.turns} more ${m.turns === 1 ? 'turn' : 'turns'}.${state}`;
                         if (p.cid === 'hero') return `<b>${esc(B.sides[p.color].name)}</b>: ${esc(D.LEADERS[B.sides[p.color].leader].text)}${state}`;
@@ -78,7 +78,7 @@
                 const stone = hover && R.stoneAt(B, hover.x, hover.y);
                 if (stone) return `<b>Stone Wall</b>: nothing can enter for ${stone.turns} more ${stone.turns === 1 ? 'turn' : 'turns'}. Pieces that jump can pass over it.`;
                 if (B.phase === 'deploy') return spare ? 'Click the piece that should stay out instead.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in the front rows.';
-                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick one of the marked squares.' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square, or click the spell again to cancel.' : 'pick a target, or click the spell again to cancel.'}`;
+                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick one of the marked squares.' : D.SPELLS[spell].target === 'area' ? 'pick where it strikes, or click the spell again to cancel.' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square, or click the spell again to cancel.' : 'pick a target, or click the spell again to cancel.'}`;
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
                 return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
@@ -132,6 +132,7 @@
                     piece(p, q.x, q.y);
                 }
                 // what can be done from here
+                if (spell && hover && D.SPELLS[spell].target === 'area') for (const t of R.areaOf(spell, hover.x, hover.y)) tint(t.x, t.y, 'rgba(240,112,58,.4)');
                 if (spell) for (const t of R.targets(B, ME, spell, blinkFrom)) dot(t.x, t.y, 'rgba(60,140,230,.9)', !!R.at(B, t.x, t.y));
                 else if (sel && B.phase === 'fight') { const p = R.at(B, sel.x, sel.y); if (p) for (const t of R.movesOf(B, p)) dot(t.x, t.y, 'rgba(50,120,40,.85)', !!R.at(B, t.x, t.y)); }
                 else if (hover && B.phase !== 'over') { const p = R.at(B, hover.x, hover.y); if (p) for (const t of R.reach(B, p)) dot(t.x, t.y, p.color === ME ? 'rgba(50,120,40,.55)' : 'rgba(215,50,60,.75)', !!R.at(B, t.x, t.y)); }
@@ -173,6 +174,7 @@
                     if (icon === 'Ant' && p.direction && p.direction !== p.color) { g.save(); g.translate(X, (y + .5) * sq); g.rotate(Math.PI); A.drawPiece(g, icon, p.color, 0, sq * .42, sq * .84, sq * .84); g.restore(); } else A.drawPiece(g, icon, p.color, X, Y, sq * .88, sq * .86);
                 }
                 if (R.isWarded(B, p)) { g.strokeStyle = '#5fa0e0'; g.lineWidth = 3; g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); }
+                if (R.frozenLeft(B, p)) { g.fillStyle = 'rgba(150,215,245,.55)'; g.fillRect(x * sq + 2, y * sq + 2, sq - 4, sq - 4); }
                 if (R.morphOf(B, p)) { g.strokeStyle = '#b79ad6'; g.lineWidth = 3; g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); }
                 if (R.hasteLeft(B, p)) { g.strokeStyle = '#f4a340'; g.lineWidth = 3; g.setLineDash([sq * .16, sq * .1]); g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); g.setLineDash([]); }
             }
@@ -260,7 +262,7 @@
                 }
                 if (busy || B.state.turn !== ME) { refresh(); return; }
                 if (spell) {
-                    if (spell === 'blink' && !blinkFrom) { if (R.targets(B, ME, spell).some(t => t.x === c.x && t.y === c.y)) blinkFrom = c; else clear(); refresh(); return; }
+                    if (D.SPELLS[spell].target === 'piece-then-empty' && !blinkFrom) { if (R.targets(B, ME, spell).some(t => t.x === c.x && t.y === c.y)) blinkFrom = c; else clear(); refresh(); return; }
                     castNow(blinkFrom || c, blinkFrom ? c : undefined);
                     return;
                 }
