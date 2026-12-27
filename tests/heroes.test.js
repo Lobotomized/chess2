@@ -837,6 +837,15 @@ describe('battle board', () => {
         test('the level 3 spells are the seven of the design', () => {
             expect(Object.values(D.SPELLS).filter(q => q.level === 3 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Magicopalypse', 30], ['Death', 30], ['Myrmecology 3', 30], ['Winter in a Bottle', 30], ['Incinerate', 30], ['Revive', 40], ['Storm of Swords', 30]]);
         });
+        test('Incinerate reaches 4.5 plus a tenth of Power, on one piece', () => {
+            for (const [pow, n] of [[4, 1], [5, 2]]) {
+                const B = duel({ pow });
+                put(B, 'white', 'rook', 7, 7); put(B, 'black', 'fencer', 1, 1); put(B, 'black', 'rook', 2, 1); put(B, 'black', 'horse', 6, 1);
+                expect(R.targets(B, 'white', 'incinerate')).toHaveLength(n);
+                expect(R.cast(B, 'white', 'incinerate', { x: 1, y: 1 })).toBeTruthy();
+                expect(B.sides.black.fallen).toEqual(['fencer']);
+            }
+        });
         test('Death reaches 1 plus half of Power, and never a hero', () => {
             const B = duel({ pow: 16 }), k = R.heroPieces(B, 'black')[0];
             put(B, 'white', 'rook', 7, 7); put(B, 'black', 'queen', 1, 1); put(B, 'black', 'juggernaut', 6, 1);
@@ -846,14 +855,14 @@ describe('battle board', () => {
             expect(B.sides.black.fallen).toEqual(['queen']);
         });
         test('the area spells have their sizes and limits, and only hurt enemies', () => {
-            const sizes = { storm: 2, incinerate: 2, swords: 2, winter: 3, apocalypse: 4 };
+            const sizes = { storm: 2, swords: 2, winter: 3, apocalypse: 4 };
             for (const id in sizes) for (const [x, y] of [[0, 0], [3, 4], [7, 7]]) {
                 const a = R.areaOf(id, x, y);
                 expect(a).toHaveLength(sizes[id] ** 2);
                 expect(a.every(s => s.x >= 0 && s.y >= 0 && s.x < 8 && s.y < 8)).toBe(true);
                 expect(has(a, x, y)).toBe(true);
             }
-            for (const [id, pow, dies, stays] of [['incinerate', 0, 'bishop', 'fencer'], ['swords', 5, 'clown', 'bishop'], ['apocalypse', 10, 'clown', 'knight']]) {
+            for (const [id, pow, dies, stays] of [['swords', 5, 'clown', 'bishop'], ['apocalypse', 10, 'clown', 'knight']]) {
                 const B = duel({ pow });
                 put(B, 'white', 'rook', 7, 7); put(B, 'black', dies, 2, 3); put(B, 'black', stays, 3, 3); put(B, 'white', 'pawn', 3, 4); put(B, 'black', 'rook', 0, 0);
                 expect(R.cast(B, 'white', id, { x: 2, y: 3 })).toBeTruthy();

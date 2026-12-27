@@ -524,10 +524,10 @@
         return out;
     }
     // Spells that destroy one enemy piece, and up to what worth
-    const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit, death: D.deathLimit };
+    const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit, incinerate: D.burnLimit, death: D.deathLimit };
     // Spells that strike every enemy piece up to a worth in a square of `size` by `size`
     const AREAS = {
-        storm: { size: 2, limit: D.boltLimit }, incinerate: { size: 2, limit: D.fireLimit }, swords: { size: 2, limit: D.swordLimit },
+        storm: { size: 2, limit: D.boltLimit }, swords: { size: 2, limit: D.swordLimit },
         apocalypse: { size: 4, limit: D.boltLimit }, winter: { size: 3, limit: D.freezeLimit, freezes: true },
     };
     // The squares such a spell covers when aimed at x, y. The area always fits on the board.
