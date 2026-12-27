@@ -105,7 +105,7 @@
             special: { name: 'Moon Pool', text: 'Heroes who start the day here have their mana filled to double the maximum.', effect: 'moonpool', req: ['mage1'] },
             towns: ['Frosthollow', 'Lantern Wood', 'Pale Antler', 'Winterden'],
             heroes: [
-                { name: 'Bram', leader: 'hats', fav: 'lead', skill: 'estates', army: { ghost: 18 } },
+                { name: 'Bram', leader: 'hats', fav: 'lead', props: { pow: 0, lead: 34, log: 0, init: 0 }, skill: 'estates', army: { ghost: 18 } },
                 { name: 'Isolde', leader: 'hats', fav: 'pow', skill: 'mysticism', army: { ghost: 7, horse: 1 } },
                 { name: 'Ferrow', leader: 'hats', fav: 'log', props: { pow: 0, log: 4, init: 0 }, skill: 'pathfinding', army: { ghost: 5, ricar: 3 } },
                 { name: 'Nettle', leader: 'hats', fav: 'know', props: { pow: 2, know: 3, log: 0, init: 0 }, skill: 'intelligence', army: { ghost: 5, clown: 4 } },

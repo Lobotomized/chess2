@@ -301,6 +301,7 @@ describe('adventure rules', () => {
         }
     });
     test.each([
+        ['Bram', { pow: 0, know: 1, lead: 34, log: 0, init: 0 }],
         ['Ferrow', { pow: 0, know: 1, lead: 18, log: 4, init: 0 }],
         ['Nettle', { pow: 2, know: 3, lead: 18, log: 0, init: 0 }],
     ])('%s has its own starting properties', (hero, props) => {
