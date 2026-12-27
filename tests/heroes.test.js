@@ -127,7 +127,7 @@ describe('adventure rules', () => {
     test('Scouting doubles, and a removed skill becomes another at the same rank', () => {
         const G = game(), h = first(G);
         h.worn = [];
-        expect([0, 1, 2, 3].map(r => { h.skills = r ? { scouting: r } : {}; return C.sightOf(h); })).toEqual([5, 7, 9, 13]);
+        expect([0, 1, 2, 3].map(r => { h.skills = r ? { scouting: r } : {}; return C.sightOf(h); })).toEqual([5, 8, 11, 14]);
         h.skills = { tactics: 3, diplomacy: 2, medic: 1 };
         C.renewSpells(G);
         expect(h.skills).toEqual({ learning: 3, diplomacy: 2, medic: 1 });
@@ -203,7 +203,7 @@ describe('adventure rules', () => {
         expect(more()).toEqual([7, 7, 1, 1, 1, 1, 0]);
     });
     test('Diplomacy wins over neutral creatures, but never Bugs', () => {
-        const G = game(), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster');
+        const G = game({ hero: 'Aldous' }), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster');
         const mood = (rank, army) => { h.skills = rank ? { diplomacy: rank } : {}; m.army = army; m.temper = 0.6; return C.neutralMood(G, C.battleContext(G, h, { monster: m })); };
         h.army = [{ cid: 'queen', n: 1 }, { cid: 'rook', n: 1 }];
         const pawns = [{ cid: 'pawn', n: 5 }];
@@ -304,6 +304,7 @@ describe('adventure rules', () => {
         ['medieval', 'Bram', { pow: 0, know: 1, lead: 34, log: 0, init: 0 }],
         ['medieval', 'Ferrow', { pow: 0, know: 1, lead: 18, log: 4, init: 0 }],
         ['medieval', 'Nettle', { pow: 2, know: 3, lead: 18, log: 0, init: 0 }],
+        ['classic', 'Ruy', { pow: 1, know: 1, lead: 28, log: 7, init: 2 }],
         ['classic', 'Petra', { pow: 6, know: 3, lead: 28, log: 1, init: 1 }],
     ])('%s: %s has its own starting properties', (faction, hero, props) => {
         const G = C.newGame({ seed: 3, faction, opponents: 1, hero });

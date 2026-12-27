@@ -90,7 +90,7 @@
             heroes: [
                 { name: 'Aldous', leader: 'king', fav: 'lead', skill: 'diplomacy', army: { pawn: 11 } },
                 { name: 'Petra', leader: 'king', fav: 'know', props: { pow: 6, log: 1, init: 1 }, skill: 'wisdom', army: { pawn: 5, bishop: 2 } },
-                { name: 'Ruy', leader: 'king', fav: 'log', skill: 'marching', army: { pawn: 3, knight: 3 } },
+                { name: 'Ruy', leader: 'king', fav: 'log', props: { pow: 1, know: 1, log: 7, init: 2 }, skill: 'marching', army: { pawn: 3, knight: 3 } },
                 { name: 'Caissa', leader: 'king', fav: 'pow', skill: 'intelligence', army: { pawn: 8, bishop: 1 } },
                 { name: 'Gideon', leader: 'king', fav: 'lead', skill: 'medic', army: { pawn: 6, knight: 2 } },
                 { name: 'Maud', leader: 'king', fav: 'log', skill: 'scouting', army: { pawn: 5, rook: 1 } },
@@ -202,7 +202,7 @@
     const SKILLS = {
         pathfinding: { name: 'Pathfinding', text: ['Rough ground costs a little less', 'Rough ground costs much less', 'Rough ground costs nothing extra'] },
         marching: { name: 'Marching', text: ['+10% movement on the map', '+20% movement on the map', '+30% movement on the map'] },
-        scouting: { name: 'Scouting', text: ['+2 sight', '+4 sight', '+8 sight'] },
+        scouting: { name: 'Scouting', text: ['+3 sight', '+6 sight', '+9 sight'] },
         estates: { name: 'Estates', text: ['+125 gold a day', '+250 gold a day', '+500 gold a day'] },
         tradesman: { name: 'Tradesman', text: ['+2 wood and +2 ore a day', '+5 wood and +5 ore a day', '+5 wood, +5 ore and +1 of each rare resource a day'] },
         learning: { name: 'Learning', text: ['+20% experience', '+40% experience', '+60% experience'] },
