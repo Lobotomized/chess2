@@ -183,7 +183,7 @@
         return skillRank(h, 'wisdom') >= need ? '' : `Needs ${D.SKILL_RANKS[need - 1]} Wisdom`;
     }
     // What a hero's own spell gets on top: worth a piece may have, or turns. And what a spell does for them.
-    const spellBonus = (h, id) => (abilityOf(h).spell === id ? abilityOf(h).more(stat(h, 'pow')) : 0);
+    const spellBonus = (h, id) => (abilityOf(h).spell === id && abilityOf(h).more ? abilityOf(h).more(stat(h, 'pow')) : 0);
     const spellText = (h, id) => D.SPELLS[id].text(h ? stat(h, 'pow') : 1, spellBonus(h, id));
     // What a hero adds to an army when a battle is resolved without a board.
     function heroFactor(h) {

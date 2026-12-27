@@ -398,15 +398,13 @@ describe('adventure rules', () => {
             }
             expect(R.canCast(B, B.attColor, 'fireball')).toBe(null);
         });
-        test('Kessith knows Blink, and it reaches 1 square further', () => {
-            const [, h] = start('Kessith', { faction: 'bugs' });
-            expect(h.spells).toContain('blink');
-            const reach = name => {
-                const B = fight(lord({ name, pow: 1 }), [{ cid: 'pawn', n: 1 }]), p = B.state.pieces.find(q => q.color === B.attColor && q.cid === 'pawn');
-                return Math.max(...R.targets(B, B.attColor, 'blink', { x: p.x, y: p.y }).map(t => Math.max(Math.abs(t.x - p.x), Math.abs(t.y - p.y))));
-            };
-            expect([reach('Nobody'), reach('Kessith')]).toEqual([2, 3]);
-            expect(C.spellText(lord({ name: 'Kessith', pow: 1 }), 'blink')).toContain('up to 3 squares');
+        test('Kessith knows Myrmecology, which works as for anyone else', () => {
+            for (let seed = 1; seed <= 8; seed++) {
+                const [, h] = start('Kessith', { faction: 'bugs', seed });
+                expect(h.spells).toContain('ants');
+                expect(new Set(h.spells).size).toBe(2);
+                expect(C.spellText(h, 'ants')).toBe(C.spellText(lord({ pow: 6 }), 'ants'));
+            }
         });
         test('Pip sees 5 tiles further', () => {
             expect(C.sightOf(lord({ name: 'Pip' })) - C.sightOf(lord())).toBe(5);

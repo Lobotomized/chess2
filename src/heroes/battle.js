@@ -557,7 +557,7 @@
         if (id === 'stone' || id === 'brood') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
         if (AREAS[id]) return spots(B.state.board.filter(s => areaHits(B, color, id, s).length));
         if (id === 'blink' || id === 'flash') {
-            const range = D.blinkRange(pow) + C.spellBonus(h, id), p = first && at(B, first.x, first.y);
+            const range = D.blinkRange(pow), p = first && at(B, first.x, first.y);
             return first ? (p ? blinkSquares(B, p, range) : []) : spots(B.state.pieces.filter(q => (q.color === color || (id === 'flash' && q.cid !== 'hero')) && blinkSquares(B, q, range).length));
         }
         return [];
