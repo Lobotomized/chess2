@@ -482,7 +482,7 @@
                     for (const [a, b] of [[-22, 3], [24, 2], [-44, 5]]) p.oval(x + a, y + b - 3, 3.4, 3.4, PINK, 1.4);
                 } },
             },
-            map() { k.at(100, 157, .67, (x, y) => T.hall(x, y, 4)); k.at(30, 157, .5, T.homes.pig.draw); k.at(168, 157, .5, T.homes.clown.draw); },
+            map() { k.at(100, 157, .67, (x, y) => T.hall(x, y, 4)); k.at(35, 157, .48, T.homes.pig.draw); k.at(168, 157, .5, T.homes.clown.draw); },
         };
         return T;
     }
@@ -589,7 +589,7 @@
                     p.path(`M${x - 40} ${y} Q${x - 22} ${y - 13} ${x} ${y - 10} Q${x + 24} ${y - 14} ${x + 40} ${y} Z`, GOLD, 2); drawPiece(g, 'SleepingDragon', 'white', x, y - 4, 58, 38); zzz(x + 30, y - 98, 1);
                 } },
             },
-            map() { for (const q of [22, 178]) { k.box(q, 156, 32, 44, STONE); stones(q, 156, 30, 28); k.arch(q, 134, 9, 15); spike(q, 114, 44, 34); } k.at(100, 157, .76, (x, y) => T.hall(x, y, 4)); },
+            map() { for (const q of [25, 175]) { k.box(q, 156, 32, 44, STONE); stones(q, 156, 30, 28); k.arch(q, 134, 9, 15); spike(q, 114, 44, 34); } k.at(100, 157, .76, (x, y) => T.hall(x, y, 4)); },
         };
         return T;
     }
