@@ -233,7 +233,7 @@ describe('adventure rules', () => {
                 const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
                 expect(C.leadRoom(hero)).toBeGreaterThan(0);
                 for (const a of army) { expect(D.FACTIONS[f].tiers).toContain(a.cid); expect(C.canUse(a.cid, q.leader)).toBeTruthy(); }
-                expect(Math.abs(C.armyPoints(army) - 10.8)).toBeLessThan(1);
+                expect(Math.abs(C.armyPoints(army) - (q.name === 'Corvin' ? 13.2 : 10.8))).toBeLessThan(1); // Corvin's is stronger on purpose
             }
         }
         // the first hero gets two more of the third creature on top
