@@ -759,17 +759,18 @@ describe('battle board', () => {
                 expect(B.sides.black.fallen).toEqual(id === 'freeze' ? [] : [below]);
             }
         });
-        test('Magic Storm strikes a 4 by 4 area that always fits on the board, and only enemies', () => {
+        test('Magic Storm strikes a 2 by 2 area that always fits on the board, and only enemies', () => {
             const B = duel({ pow: 0 });
-            for (let x = 0; x < 6; x++) put(B, 'black', 'pawn', x, 1);
-            put(B, 'black', 'clown', 1, 2); put(B, 'black', 'ant', 0, 3); put(B, 'black', 'ant', 0, 4); put(B, 'white', 'pawn', 2, 3); put(B, 'white', 'rook', 7, 7);
-            expect(R.areaOf('storm', 0, 0)).toHaveLength(16);
-            expect(R.areaOf('storm', 7, 7).every(s => s.x >= 4 && s.y >= 4)).toBe(true);
+            put(B, 'black', 'pawn', 1, 1); put(B, 'black', 'ant', 2, 2); put(B, 'black', 'clown', 1, 2); put(B, 'white', 'pawn', 2, 1);
+            put(B, 'black', 'pawn', 3, 1); put(B, 'white', 'rook', 7, 7);
+            expect(R.areaOf('storm', 1, 1)).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }]);
+            expect(R.areaOf('storm', 7, 7).every(s => s.x >= 6 && s.y >= 6)).toBe(true);
             expect(has(R.targets(B, 'white', 'storm'), 7, 7)).toBe(false);
             expect(R.cast(B, 'white', 'storm', { x: 1, y: 1 })).toBeTruthy();
-            expect(B.sides.black.fallen.slice().sort()).toEqual(['ant', 'pawn', 'pawn', 'pawn', 'pawn']);
+            expect(B.sides.black.fallen.slice().sort()).toEqual(['ant', 'pawn']);
             expect(R.at(B, 1, 2).cid).toBe('clown');
-            expect(R.at(B, 2, 3).cid).toBe('pawn');
+            expect(R.at(B, 2, 1).cid).toBe('pawn');
+            expect(R.at(B, 3, 1).cid).toBe('pawn');
         });
         test('Freeze holds a piece for 3 of its turns, for the computer too', () => {
             const B = duel({ pow: 15 });

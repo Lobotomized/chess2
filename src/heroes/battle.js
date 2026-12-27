@@ -534,8 +534,7 @@
     const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit };
     // The squares an area spell covers when aimed at x, y. A storm always fits on the board.
     function areaOf(id, x, y) {
-        const fit = v => Math.min(SIZE - 4, Math.max(0, v - 1));
-        const [x0, y0, n] = id === 'storm' ? [fit(x), fit(y), 4] : [x - 1, y - 1, 3];
+        const [x0, y0, n] = id === 'storm' ? [Math.min(SIZE - 2, x), Math.min(SIZE - 2, y), 2] : [x - 1, y - 1, 3];
         const out = [];
         for (let j = y0; j < y0 + n; j++) for (let i = x0; i < x0 + n; i++) if (i >= 0 && j >= 0 && i < SIZE && j < SIZE) out.push({ x: i, y: j });
         return out;
