@@ -496,6 +496,7 @@
         if (B.phase !== 'fight' || B.state.turn !== color) return 'Not your turn';
         if (B.quiet) return 'Not during extra moves';
         if (s.castPly === B.ply) return 'One spell per turn';
+        if (C.abilityOf(foeHero(B, color)).silences === D.SPELLS[id].level) return `${foeHero(B, color).name} blocks level ${D.SPELLS[id].level} spells`;
         if (C.wisdomFor(h, id)) return C.wisdomFor(h, id);
         if (h.mana < costOf(B, color, id)) return 'Not enough mana';
         if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
@@ -528,6 +529,8 @@
     }
     // Spells that destroy one enemy piece, and up to what worth
     const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit, incinerate: D.burnLimit, death: D.deathLimit };
+    const rounded = n => Math.round(n * 100) / 100; // so that fractions add up exactly
+    const killLimit = (h, id) => rounded(KILLS[id](C.stat(h, 'pow')) + C.spellBonus(h, id));
     // Spells that strike every enemy piece up to a worth in a square of `size` by `size`
     const AREAS = {
         storm: { size: 2, limit: D.boltLimit }, swords: { size: 2, limit: D.swordLimit },
@@ -539,7 +542,7 @@
         return Array.from({ length: n * n }, (_, i) => ({ x: from(x) + i % n, y: from(y) + Math.floor(i / n) }));
     }
     function areaHits(B, color, id, t) {
-        const a = AREAS[id], limit = a.limit(C.stat(B.sides[color].hero, 'pow')), area = areaOf(id, t.x, t.y);
+        const a = AREAS[id], h = B.sides[color].hero, limit = rounded(a.limit(C.stat(h, 'pow')) + C.spellBonus(h, id)), area = areaOf(id, t.x, t.y);
         return mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= limit && !(a.freezes && frozenLeft(B, p)) && area.some(s => s.x === p.x && s.y === p.y));
     }
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
@@ -547,7 +550,7 @@
         const h = B.sides[color].hero, pow = C.stat(h, 'pow');
         const spots = ps => ps.map(p => ({ x: p.x, y: p.y }));
         const upTo = limit => spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= limit));
-        if (KILLS[id]) return upTo(KILLS[id](pow));
+        if (KILLS[id]) return upTo(killLimit(h, id));
         if (id === 'freeze') return upTo(D.freezeLimit(pow)).filter(t => !frozenLeft(B, at(B, t.x, t.y)));
         if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
         if (id === 'polymorph') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !/Knight\.png$/.test(p.icon)));
@@ -586,15 +589,17 @@
             areaHits(B, color, id, target).forEach(q => { if (AREAS[id].freezes) freeze(B, q); else kill(B, q); });
             hits = areaOf(id, target.x, target.y);
         } else if (id === 'haste') haste(B, p, B.ply + 2 * D.hasteTurns(pow) - 1);
-        else if (id === 'polymorph') morph(B, p, B.ply + 2 * D.morphTurns(pow));
+        else if (id === 'polymorph') morph(B, p, B.ply + 2 * (D.morphTurns(pow) + C.spellBonus(h, id)));
         else if (id === 'stone') {
             B.state.board.splice(B.state.board.indexOf(square(B, target.x, target.y)), 1);
             B.stones.push({ x: target.x, y: target.y, until: B.ply + 2 * D.wallTurns(pow) });
         } else if (id === 'clairvoyance') rewind(B, color, 1);
         else if (id === 'astrology') rewind(B, color, 2);
         else if (id === 'freeze') freeze(B, p);
-        else if (id === 'ants' || id === 'swarm') {
-            for (let n = D.antCount(pow); n > 0 && antSquares(B, color).length; n--) {
+        else if (id === 'ants' || id === 'swarm' || id === 'brood') {
+            let n = (id === 'brood' ? D.broodCount : D.antCount)(pow) + C.spellBonus(h, id);
+            if (id === 'brood') { summon(B, color, 'queenbugFactory', target); n--; } // the others land anywhere
+            for (; n > 0 && antSquares(B, color).length; n--) {
                 const spot = randomOf(antSquares(B, color), rnd);
                 summon(B, color, id === 'ants' ? 'antFactory' : 'queenbugFactory', spot);
                 hits.push({ x: spot.x, y: spot.y });
@@ -607,8 +612,7 @@
             B.resting[back.uid] = B.ply;
             catchUp(B, color, back);
             hits = [{ x: spot.x, y: spot.y }];
-        } else if (id === 'brood') summon(B, color, 'queenbugFactory', target);
-        else if (id === 'blink' || id === 'flash') {
+        } else if (id === 'blink' || id === 'flash') {
             if (!second || !targets(B, color, id, target).some(t => t.x === second.x && t.y === second.y)) return null;
             p.x = second.x; p.y = second.y; hits.push(second);
             // no attack on the same turn: the caster's piece rests, an enemy's is safe
@@ -693,9 +697,9 @@
         // the most any of the killing spells can take, for the least mana
         const total = (id, t) => areaHits(B, color, id, t).reduce((n, p) => n + pieceValue(p), 0);
         const best = (id, least) => targets(B, color, id).map(t => ({ id, t, worth: AREAS[id] ? total(id, t) : worth(t) })).filter(q => q.worth >= least);
-        const shot = [...Object.keys(KILLS).filter(has).flatMap(id => best(id, KILLS[id](pow) * 0.5)), ...Object.keys(AREAS).filter(id => has(id) && !AREAS[id].freezes).flatMap(id => best(id, 2))]
+        const shot = [...Object.keys(KILLS).filter(has).flatMap(id => best(id, killLimit(h, id) * 0.5)), ...Object.keys(AREAS).filter(id => has(id) && !AREAS[id].freezes).flatMap(id => best(id, 2))]
             .sort((a, b) => b.worth - a.worth || costOf(B, color, a.id) - costOf(B, color, b.id))[0];
-        const ants = has('ants') ? D.antCount(pow) * 0.6 : 0, queens = mine(B, color).filter(p => /QueenBug/.test(p.icon)).length;
+        const ants = has('ants') ? (D.antCount(pow) + C.spellBonus(h, 'ants')) * 0.6 : 0, queens = mine(B, color).filter(p => /QueenBug/.test(p.icon)).length;
         if (shot && shot.worth >= ants) return cast(B, color, shot.id, shot.t);
         const cold = has('winter') && best('winter', 6).sort((a, b) => b.worth - a.worth)[0];
         if (cold) return cast(B, color, 'winter', cold.t);

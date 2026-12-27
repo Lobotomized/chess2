@@ -88,12 +88,18 @@
             special: { name: 'Royal Stables', text: 'Heroes who visit gain 400 movement until the end of the week.', effect: 'stables' },
             towns: ['Ivory Gate', 'Castling Hill', 'Eight Ranks', 'Fianchetto'],
             heroes: [
-                { name: 'Aldous', leader: 'king', fav: 'lead', skill: 'diplomacy', army: { pawn: 11 } },
-                { name: 'Petra', leader: 'king', fav: 'know', skill: 'wisdom', army: { pawn: 5, bishop: 2 } },
-                { name: 'Ruy', leader: 'king', fav: 'log', skill: 'marching', army: { pawn: 3, knight: 3 } },
-                { name: 'Caissa', leader: 'king', fav: 'pow', skill: 'intelligence', army: { pawn: 8, bishop: 1 } },
-                { name: 'Gideon', leader: 'king', fav: 'lead', skill: 'medic', army: { pawn: 6, knight: 2 } },
-                { name: 'Maud', leader: 'king', fav: 'log', skill: 'scouting', army: { pawn: 5, rook: 1 } },
+                { name: 'Aldous', leader: 'king', fav: 'lead', skill: 'diplomacy', army: { pawn: 11 },
+                    ability: { gold: 750, text: 'Earns 750 gold a day' } },
+                { name: 'Petra', leader: 'king', fav: 'know', props: { pow: 6, log: 1, init: 1 }, skill: 'wisdom', army: { pawn: 5, bishop: 2 },
+                    ability: { spell: 'sword', more: () => 1, text: 'Can cast Magic Sword from the start, and it destroys pieces worth 1 point more' } },
+                { name: 'Ruy', leader: 'king', fav: 'log', props: { pow: 1, know: 1, log: 7, init: 2 }, skill: 'marching', army: { pawn: 3, knight: 3 },
+                    ability: { speed: 15, text: '+15% movement on the map' } },
+                { name: 'Caissa', leader: 'king', fav: 'pow', skill: 'intelligence', army: { pawn: 3, bishop: 5 },
+                    ability: { points: { bishop: 2.5 }, text: 'Bishops take only 2.5 Leadership' } },
+                { name: 'Gideon', leader: 'king', fav: 'lead', props: { pow: 1, know: 1, log: 4, init: 4 }, skill: 'medic', army: { pawn: 7, rook: 2 },
+                    ability: { points: { rook: 4 }, text: 'Rooks take only 4 Leadership' } },
+                { name: 'Maud', leader: 'king', fav: 'log', skill: 'scouting', army: { pawn: 5, knight: 5 },
+                    ability: { points: { knight: 2 }, text: 'Knights take only 2 Leadership' } },
             ],
         },
         medieval: {
@@ -105,12 +111,18 @@
             special: { name: 'Moon Pool', text: 'Heroes who start the day here have their mana filled to double the maximum.', effect: 'moonpool', req: ['mage1'] },
             towns: ['Frosthollow', 'Lantern Wood', 'Pale Antler', 'Winterden'],
             heroes: [
-                { name: 'Bram', leader: 'hats', fav: 'lead', skill: 'estates', army: { ghost: 18 } },
-                { name: 'Isolde', leader: 'hats', fav: 'pow', skill: 'mysticism', army: { ghost: 7, horse: 1 } },
-                { name: 'Ferrow', leader: 'hats', fav: 'log', skill: 'pathfinding', army: { ghost: 5, ricar: 3 } },
-                { name: 'Nettle', leader: 'hats', fav: 'know', skill: 'intelligence', army: { ghost: 5, clown: 4 } },
-                { name: 'Oswin', leader: 'hats', fav: 'lead', skill: 'medic', army: { ghost: 10, clown: 2 } },
-                { name: 'Corvin', leader: 'hats', fav: 'log', skill: 'tradesman', army: { ghost: 3, pig: 5 } },
+                { name: 'Bram', leader: 'hats', fav: 'lead', props: { pow: 0, lead: 34, log: 0, init: 0 }, skill: 'estates', army: { ghost: 18 },
+                    ability: { points: { ghost: 0.4 }, text: 'Ghosts take only 0.4 Leadership' } },
+                { name: 'Isolde', leader: 'hats', fav: 'pow', skill: 'mysticism', army: { ghost: 7, horse: 1 },
+                    ability: { points: { horse: 4.5 }, text: 'Unicorns take only 4.5 Leadership' } },
+                { name: 'Ferrow', leader: 'hats', fav: 'log', props: { pow: 0, log: 4, init: 0 }, skill: 'pathfinding', army: { ghost: 5, ricar: 3 },
+                    ability: { points: { ricar: 2 }, text: 'Crusaders take only 2 Leadership' } },
+                { name: 'Nettle', leader: 'hats', fav: 'know', props: { pow: 2, know: 3, log: 0, init: 0 }, skill: 'intelligence', army: { ghost: 5, clown: 4 },
+                    ability: { spell: 'polymorph', more: () => 1, text: 'Can cast Polymorph from the start, and it lasts 1 turn longer' } },
+                { name: 'Oswin', leader: 'hats', fav: 'lead', skill: 'medic', army: { ghost: 10, clown: 2 },
+                    ability: { spell: 'storm', more: p => p / 10, text: 'Can cast Magic Storm from the start, and Power strengthens it twice as fast' } },
+                { name: 'Corvin', leader: 'hats', fav: 'log', skill: 'tradesman', army: { ghost: 2, horse: 2 },
+                    ability: { discount: 3, text: 'Every spell costs 3 mana less' } },
             ],
         },
         bugs: {
@@ -124,12 +136,18 @@
             special: { name: 'Brood Pit', text: 'Adds 6 Ants to the weekly growth.', grow: { ant: 6 }, cost: { gold: 1500, wood: 5, ore: 5 } },
             towns: ['Skitterdeep', 'Molt', 'Chitin Hollow', 'Underleaf'],
             heroes: [
-                { name: 'Zzik', leader: 'shrooms', fav: 'lead', skill: 'learning', army: { ant: 18 } },
-                { name: 'Tamsin Threelegs', leader: 'shrooms', fav: 'log', skill: 'pathfinding', army: { ant: 1, spider: 2 } },
-                { name: 'Orb', leader: 'shrooms', fav: 'pow', skill: 'resistance', army: { ant: 10, spider: 1 } },
-                { name: 'Kessith', leader: 'shrooms', fav: 'know', skill: 'mysticism', army: { ant: 5, queenbug: 3 } },
-                { name: 'Humm', leader: 'shrooms', fav: 'lead', skill: 'tradesman', army: { ant: 10, queenbug: 2 } },
-                { name: 'Pip', leader: 'shrooms', fav: 'log', skill: 'scouting', army: { ant: 5, ladybug: 1 } },
+                { name: 'Zzik', leader: 'shrooms', fav: 'lead', skill: 'learning', army: { ant: 18 },
+                    ability: { points: { ant: 0.45 }, text: 'Ants take only 0.45 Leadership' } },
+                { name: 'Tamsin Threelegs', leader: 'shrooms', fav: 'log', skill: 'pathfinding', army: { ant: 1, spider: 2 },
+                    ability: { points: { spider: 4 }, text: 'Spiders take only 4 Leadership' } },
+                { name: 'Orb', leader: 'shrooms', fav: 'pow', skill: 'resistance', army: { ant: 10, spider: 1 },
+                    ability: { silences: 1, text: 'Enemy heroes cannot cast level 1 spells in battle' } },
+                { name: 'Kessith', leader: 'shrooms', fav: 'know', props: { pow: 6, know: 6, log: 1, init: 1 }, skill: 'mysticism', army: { ant: 5, queenbug: 3 },
+                    ability: { spell: 'ants', more: p => Math.floor(p * 5 / 12) - Math.floor(p / 3), text: 'Can cast Myrmecology from the start, and Power counts 25% more for it' } },
+                { name: 'Humm', leader: 'shrooms', fav: 'lead', props: { lead: 55, log: 3 }, skill: 'tradesman', army: { ant: 10, queenbug: 2 },
+                    ability: { gold: 750, text: 'Earns 750 gold a day' } },
+                { name: 'Pip', leader: 'shrooms', fav: 'log', props: { pow: 1, know: 1, log: 12, init: 1 }, skill: 'scouting', army: { ant: 5, ladybug: 1 },
+                    ability: { spell: 'brood', more: p => Math.floor(p / 3) - Math.floor(p / 4), text: 'Can cast Myrmecology 2 from the start, with 1 more Queen Bug for every 3 Power instead of 4' } },
             ],
         },
         promoters: {
@@ -153,7 +171,7 @@
                 { name: 'Dr. Marrow', leader: 'doctor', fav: 'pow', skill: 'wisdom', army: { pikeman: 7, gargoyle: 1 } },
                 { name: 'Sigrid and Dr. Pall', leader: 'twokings', fav: 'lead', skill: 'diplomacy', army: { swordsman: 3, fencer: 1, gargoyle: 1 } },
                 { name: 'Dr. Vesper', leader: 'doctor', fav: 'know', skill: 'resistance', army: { pikeman: 3, gargoyle: 2 } },
-                { name: 'Eirik', leader: 'northking', fav: 'log', skill: 'marching', army: { swordsman: 3, fencer: 2 } },
+                { name: 'Eirik', leader: 'northking', fav: 'log', props: { pow: 1, know: 1, lead: 50, log: 2, init: 1 }, skill: 'marching', army: { swordsman: 3, fencer: 2 } },
                 { name: 'Yrsa and Dr. Crake', leader: 'twokings', fav: 'pow', skill: 'mysticism', army: { pikeman: 6, shield: 2 } },
             ],
         },
@@ -169,7 +187,7 @@
                 { name: 'Ada Coil', leader: 'empowered', fav: 'pow', skill: 'resistance', army: { cyborg: 5, executor: 2 } },
                 { name: 'Brunt and Bolt', leader: 'twocrystals', fav: 'lead', skill: 'estates', army: { cyborg: 7, executor: 1 } },
                 { name: 'Vex', leader: 'empowered', fav: 'log', skill: 'scouting', army: { cyborg: 3, executor: 3 } },
-                { name: 'Dr. Ohm', leader: 'crystal', fav: 'know', skill: 'wisdom', army: { cyborg: 4, bootvessel: 3 } },
+                { name: 'Dr. Ohm', leader: 'crystal', fav: 'know', props: { pow: 4, log: 1, init: 1 }, skill: 'wisdom', army: { cyborg: 4, bootvessel: 3 } },
                 { name: 'Flux and Gauss', leader: 'twocrystals', fav: 'pow', skill: 'learning', army: { cyborg: 6, bootvessel: 2 } },
             ],
         },
@@ -202,7 +220,7 @@
     const SKILLS = {
         pathfinding: { name: 'Pathfinding', text: ['Rough ground costs a little less', 'Rough ground costs much less', 'Rough ground costs nothing extra'] },
         marching: { name: 'Marching', text: ['+10% movement on the map', '+20% movement on the map', '+30% movement on the map'] },
-        scouting: { name: 'Scouting', text: ['+2 sight', '+4 sight', '+8 sight'] },
+        scouting: { name: 'Scouting', text: ['+3 sight', '+6 sight', '+9 sight'] },
         estates: { name: 'Estates', text: ['+125 gold a day', '+250 gold a day', '+500 gold a day'] },
         tradesman: { name: 'Tradesman', text: ['+2 wood and +2 ore a day', '+5 wood and +5 ore a day', '+5 wood, +5 ore and +1 of each rare resource a day'] },
         learning: { name: 'Learning', text: ['+20% experience', '+40% experience', '+60% experience'] },
@@ -218,18 +236,18 @@
     const SPELLS = {
         bolt: { name: 'Magic Bolt', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(boltLimit(p))}. Heroes are immune.` },
         haste: { name: 'Haste', level: 1, mana: 10, where: 'battle', target: 'ally', text: p => `For ${hasteTurns(p)} of your turns, this one included, one of your pieces worth ${HASTE_FROM} points or more can also move like a queen, without capturing. Not for heroes.` },
-        ants: { name: 'Myrmecology', level: 1, mana: 10, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Ant on a random empty square. It' : `${antCount(p)} Ants on random empty squares. They`} can move from your next turn on and will fight until the battle ends.` },
-        blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'piece-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
+        ants: { name: 'Myrmecology', level: 1, mana: 10, where: 'battle', target: 'none', text: (p, more) => `Summons ${antCount(p) + (more || 0) === 1 ? '1 Ant on a random empty square. It' : `${antCount(p) + (more || 0)} Ants on random empty squares. They`} can move from your next turn on and will fight until the battle ends.` },
+        blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'piece-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${squares(blinkRange(p))} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
         stone: { name: 'Stone Wall', level: 1, mana: 5, where: 'battle', target: 'empty', text: p => `Walls off an empty square for ${turns(wallTurns(p))}. Nothing can enter it, but pieces that jump can pass over.` },
         clairvoyance: { name: 'Clairvoyance', level: 1, mana: 20, where: 'battle', target: 'none', text: () => 'Takes the battle back to the start of your previous turn, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
-        polymorph: { name: 'Polymorph', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Turns one enemy piece into a Knight for ${turns(morphTurns(p))}. Heroes are immune.` },
+        polymorph: { name: 'Polymorph', level: 1, mana: 10, where: 'battle', target: 'enemy', text: (p, more) => `Turns one enemy piece into a Knight for ${turns(morphTurns(p) + (more || 0))}. Heroes are immune.` },
         sight: { name: 'Eagle Sight', level: 1, mana: 4, where: 'map', text: () => 'Reveals the land around your hero, 12 tiles out.' },
         fireball: { name: 'Fireball', level: 2, mana: 20, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(fireLimit(p))}. Heroes are immune.` },
-        sword: { name: 'Magic Sword', level: 2, mana: 10, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(swordLimit(p))}. Heroes are immune.` },
-        storm: { name: 'Magic Storm', level: 2, mana: 20, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(boltLimit(p))} in a 2 by 2 area. Heroes are immune.` },
+        sword: { name: 'Magic Sword', level: 2, mana: 10, where: 'battle', target: 'enemy', text: (p, more) => `Destroys one enemy piece worth up to ${fmt(swordLimit(p) + (more || 0))}. Heroes are immune.` },
+        storm: { name: 'Magic Storm', level: 2, mana: 20, where: 'battle', target: 'area', text: (p, more) => `Destroys every enemy piece worth up to ${fmt(boltLimit(p) + (more || 0))} in a 2 by 2 area. Heroes are immune.` },
         freeze: { name: 'Freeze', level: 2, mana: 10, where: 'battle', target: 'enemy', text: p => `One enemy piece worth up to ${fmt(freezeLimit(p))} cannot move for ${turns(FREEZE_TURNS)}. Heroes are immune.` },
-        flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Blink for any piece on the board but the enemy hero: up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
-        brood: { name: 'Myrmecology 2', level: 2, mana: 15, where: 'battle', target: 'empty', text: () => 'Summons a Queen Bug on an empty square of your choice. She can lay Ants from your next turn on and fights until the battle ends. Ants she lays on the enemy half march back toward your side.' },
+        flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Blink for any piece on the board but the enemy hero: up to ${squares(blinkRange(p))} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
+        brood: { name: 'Myrmecology 2', level: 2, mana: 15, where: 'battle', target: 'empty', text: (p, more) => { const n = broodCount(p) + (more || 0); return `Summons ${n === 1 ? 'a Queen Bug on an empty square of your choice. She can lay Ants from your next turn on and fights' : `${n} Queen Bugs, the first on an empty square of your choice and the rest on random ones. They can lay Ants from your next turn on and fight`} until the battle ends. Ants laid on the enemy half march back toward your side.`; } },
         astrology: { name: 'Astrology', level: 2, mana: 30, where: 'battle', target: 'none', text: () => 'Takes the battle two of your turns back, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
         apocalypse: { name: 'Magicopalypse', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(boltLimit(p))} in a 4 by 4 area. Heroes are immune.` },
@@ -251,9 +269,11 @@
     const HASTE_FROM = 3; // points a piece must be worth to be hasted
     function hasteTurns(p) { return 2 + Math.floor(p / 5); }
     function antCount(p) { return 1 + Math.floor(p / 3); }
+    function broodCount(p) { return 1 + Math.floor(p / 4); }
     function wallTurns(p) { return 1 + Math.floor(p / 4); }
     function morphTurns(p) { return 1 + Math.floor(p / 5); }
     function turns(n) { return n === 1 ? '1 enemy turn' : `${n} enemy turns`; }
+    function squares(n) { return n === 1 ? '1 square' : `${n} squares`; }
     function blinkRange(p) { return 1 + p; }
     function fmt(n) { return String(Math.round(n * 10) / 10); }
 
@@ -344,7 +364,7 @@
     const api = {
         RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, blinkRange, wallTurns, morphTurns,
+        boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, broodCount, blinkRange, wallTurns, morphTurns,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

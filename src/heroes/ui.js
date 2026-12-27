@@ -27,6 +27,7 @@
     // ==== Start menu ====
     const setup = { faction: 'classic', hero: 'random', opponents: 1, size: 36, difficulty: 'easy' };
     // The heroes of the chosen race, and what the picked one starts with.
+    const abilityChip = h => (C.abilityOf(h).text ? `<p class="ability"><b>Special ability</b> ${esc(C.abilityOf(h).text)}</p>` : '');
     function heroChoice() {
         const f = D.FACTIONS[setup.faction], picked = f.heroes.some(h => h.name === setup.hero) ? setup.hero : 'random';
         const tile = (v, face, name) => `<button class="herotile ${picked === v ? 'on' : ''}" data-set="hero" data-v="${esc(v)}" aria-pressed="${picked === v}">${face}<b>${esc(name)}</b></button>`;
@@ -40,7 +41,7 @@
                 <div class="stats">${Object.keys(D.STAT_NAMES).map(k => `<div><b class="num">${h[k]}</b>${D.STAT_NAMES[k]}</div>`).join('')}</div>
                 <div class="herostart"><div class="chip"><span class="glyph">${A.skillIcon(skill)}</span><span><b>${D.SKILL_RANKS[0]} ${D.SKILLS[skill].name}</b><br><span class="dim">${esc(D.SKILLS[skill].text[0])}</span></span></div>
                 <div class="minis">${h.army.map(a => `<span class="mini" title="${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}">${U.creatureImg(a.cid)}<em>${a.n}</em></span>`).join('')}</div></div>
-                <p class="dim">${h.army.map(a => `${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}`).join(', ')}. ${h.mana} mana${h.spell ? ' and a random level 1 battle spell' : ''}.</p>`;
+                ${abilityChip(h)}<p class="dim">${h.army.map(a => `${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}`).join(', ')}. ${h.mana} mana${h.spell ? ' and a random level 1 battle spell' : ''}.</p>`;
         }
         return `<div>Starting hero<div class="herotiles">${tiles}</div></div><div class="heroabout">${about}</div>`;
     }
@@ -607,18 +608,18 @@
     }
     const skillPick = (h, id) => { const n = C.skillRank(h, id); return `<button class="pick" data-close="${id}"><span class="glyph">${A.skillIcon(id)}</span><span><b>${D.SKILL_RANKS[n]} ${D.SKILLS[id].name}</b><span>${D.SKILLS[id].text[n]}</span></span></button>`; };
 
-    const leadText = h => `${h.name} leads ${C.armyPoints(h.army)} of ${C.leadMax(h)} Leadership points.${C.leadRoom(h) < 0 ? ' That is too many, so the hero moves at half speed.' : ''}`;
+    const leadText = h => `${h.name} leads ${C.armyPoints(h.army, h)} of ${C.leadMax(h)} Leadership points.${C.leadRoom(h) < 0 ? ' That is too many, so the hero moves at half speed.' : ''}`;
     const useless = cid => D.CREATURES[cid].only ? '<p class="bad">Only a hero with Shrooms can lead them.</p>' : `<p class="bad">Needs ${D.CREATURES[cid].needs === 'PlagueDoctor' ? 'a hero with a Plague Doctor' : D.CREATURES[cid].needs === 'NorthernKing' ? 'a hero with a Northern King' : 'a Promoters hero'} to move.</p>`;
     async function dwelling(h, o) {
         const c = D.CREATURES[o.cid], max = C.affordable(me, o.cid, Math.min(o.stock, C.roomFor(h, o.cid)));
-        const n = await dialog(`<h2>${c.name} dwelling</h2><p class="dim">${leadText(h)}</p>${recruitRow(o.cid, o.stock, max, 'x', C.canUse(o.cid, h.leader) && C.mayLead(o.cid, h.leader) ? '' : useless(o.cid))}<div class="row end"><button class="btn alt" data-close="0">Leave</button></div>`, {}).done;
+        const n = await dialog(`<h2>${c.name} dwelling</h2><p class="dim">${leadText(h)}</p>${recruitRow(o.cid, o.stock, max, 'x', C.canUse(o.cid, h.leader) && C.mayLead(o.cid, h.leader) ? '' : useless(o.cid), h)}<div class="row end"><button class="btn alt" data-close="0">Leave</button></div>`, {}).done;
         const k = parseInt(n, 10);
         if (k > 0) { if (C.buyDwelling(G, h, o, k)) sound('gain'); else toast('There is no room in the army.'); }
         update();
     }
-    function recruitRow(cid, stock, max, key, note) {
-        const c = D.CREATURES[cid];
-        return `<div class="recruit" data-rec="${key}"><button class="pic" data-card="${cid}" aria-label="About the ${c.name}">${U.creatureImg(cid)}</button><div data-unit="${cid}"><b>${c.name}</b> <span class="pts num">${U.points(c.pts)}${c.front ? ', frontline' : ''}</span> <span class="dim num">${stock} waiting</span><p>${U.costHtml(c.cost, me.res)}</p>${note}</div>
+    function recruitRow(cid, stock, max, key, note, h) {
+        const c = D.CREATURES[cid], pts = C.ptsFor(cid, h);
+        return `<div class="recruit" data-rec="${key}" data-pts="${pts}"><button class="pic" data-card="${cid}" aria-label="About the ${c.name}">${U.creatureImg(cid)}</button><div data-unit="${cid}"><b>${c.name}</b> <span class="pts num">${U.points(pts)}${pts !== c.pts ? ` for ${esc(h.name)}` : ''}${c.front ? ', frontline' : ''}</span> <span class="dim num">${stock} waiting</span><p>${U.costHtml(c.cost, me.res)}</p>${note}</div>
             <div class="buy"><input type="range" min="0" max="${max}" value="${max}" ${max ? '' : 'disabled'} aria-label="How many" data-cost='${JSON.stringify(c.cost)}'><button class="btn small" ${max ? '' : 'disabled'} data-buy="${key}" ${key === 'x' ? `data-close="${max}"` : ''}>Hire <span class="n num">${max}</span></button></div></div>`;
     }
     document.addEventListener('input', e => {
@@ -629,18 +630,19 @@
         b.disabled = e.target.value === '0';
         if (b.dataset.close !== undefined) b.dataset.close = e.target.value;
     });
-    document.addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (b) U.creatureCard(b.dataset.card); });
+    document.addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (b) U.creatureCard(b.dataset.card, 0, +(b.closest('[data-pts]') || b).dataset.pts || 0); });
 
     // ---- Moving creatures between two armies. Clicks are handled by `swapper` ----
     // `leads` names the hero in charge of a side, whose Leadership is the limit.
-    function swapper(armies, redraw, leads) {
+    // `owner` is the hero on a screen where the limit does not matter.
+    function swapper(armies, redraw, leads, owner) {
         let from = null, one = false;
         // may `n` of a creature join that side, with `out` leaving in exchange?
         const fits = (side, cid, n, out) => {
             const h = leads(side);
             if (h && !C.mayLead(cid, h.leader)) { toast(`Only a hero with Shrooms can lead ${D.CREATURES[cid].plural}.`); return false; }
-            if (!h || C.howMany(cid, C.leadRoom(h) + (out ? C.pointsOf(out.cid, out.n) : 0)) >= n) return true;
-            toast(`${esc(h.name)} has ${Math.max(0, C.leadRoom(h))} Leadership points left. ${n > 1 ? 'They need' : 'It needs'} ${C.pointsOf(cid, n)}.`);
+            if (!h || C.howMany(cid, C.leadRoom(h) + (out ? C.pointsOf(out.cid, out.n, h) : 0), h) >= n) return true;
+            toast(`${esc(h.name)} has ${Math.max(0, C.leadRoom(h))} Leadership points left. ${n > 1 ? 'They need' : 'It needs'} ${C.pointsOf(cid, n, h)}.`);
             return false;
         };
         return {
@@ -652,7 +654,7 @@
                 const side = s.dataset.side, i = +s.dataset.i, army = armies()[side];
                 if (!from) { if (army[i]) { from = { side, i }; redraw(); } return true; }
                 const src = armies()[from.side], a = src[from.i], b = army[i];
-                if (src === army && from.i === i) { from = null; U.creatureCard(a.cid, a.n); redraw(); return true; }
+                if (src === army && from.i === i) { from = null; U.creatureCard(a.cid, a.n, C.ptsFor(a.cid, leads(side) || owner)); redraw(); return true; }
                 const total = C.armyCount(src);
                 const other = src !== army, last = other && !!leads(from.side);
                 if (one || (b && b.cid === a.cid)) {
@@ -672,15 +674,15 @@
             button: () => `<button class="btn small alt" data-split aria-pressed="${one}">${one ? 'Moving one at a time' : 'Moving whole stacks'}</button>`,
         };
     }
-    const armyLine = (h, side, face) => `<div class="armyline">${face}${U.slotsHtml(h, { side })}</div>`;
+    const armyLine = (army, side, face, hero) => `<div class="armyline">${face}${U.slotsHtml(army, { side, hero })}</div>`;
 
     function meet(a, b) {
         const d = dialog('', { cls: 'wide' });
         const sw = swapper(() => ({ a: a.army, b: b.army }), draw, s => (s === 'a' ? a : b));
         function draw() {
             const bag = (h, to) => [...h.worn.map(x => [x, 1]), ...h.pack.map(x => [x, 0])].map(([x, w]) => `<button class="chip" data-give="${to}" data-art="${x}" data-worn="${w}" title="Tier ${D.ARTIFACTS[x].tier}: ${D.artifactText(x)}. Click to hand over.">${U.artImg(x)}${D.ARTIFACTS[x].name}</button>`).join('') || '<span class="dim">No artifacts</span>';
-            d.el.innerHTML = `<h2>${esc(a.name)} meets ${esc(b.name)}</h2>${armyLine(a.army, 'a', `<div class="face">${U.heroImg(a)}</div>`)}<p class="dim">${esc(leadText(a))}</p><div class="chips">${bag(a, 'b')}</div>
-                ${armyLine(b.army, 'b', `<div class="face">${U.heroImg(b)}</div>`)}<p class="dim">${esc(leadText(b))}</p><div class="chips">${bag(b, 'a')}</div>
+            d.el.innerHTML = `<h2>${esc(a.name)} meets ${esc(b.name)}</h2>${armyLine(a.army, 'a', `<div class="face">${U.heroImg(a)}</div>`, a)}<p class="dim">${esc(leadText(a))}</p><div class="chips">${bag(a, 'b')}</div>
+                ${armyLine(b.army, 'b', `<div class="face">${U.heroImg(b)}</div>`, b)}<p class="dim">${esc(leadText(b))}</p><div class="chips">${bag(b, 'a')}</div>
                 <p class="dim">Click a creature, then a slot, to move it. Click an artifact to hand it over.</p><div class="row apart">${sw.button()}<button class="btn" data-close="ok">Done</button></div>`;
             sw.mark(d.el);
         }
@@ -697,7 +699,7 @@
     // ==== Hero screen ====
     function heroScreen(h) {
         const d = dialog('', { cls: 'wide', onClose: update });
-        const sw = swapper(() => ({ a: h.army }), draw, () => null);
+        const sw = swapper(() => ({ a: h.army }), draw, () => null, h);
         function draw() {
             const next = C.xpForLevel(h.level + 1);
             const art = (id, worn) => `<button class="chip" data-art="${id}" data-worn="${worn ? 1 : 0}" title="Tier ${D.ARTIFACTS[id].tier}. ${worn ? 'Click to take off' : 'Click to put on'}">${U.artImg(id)}<span>${D.ARTIFACTS[id].name}<br><span class="dim">${D.artifactText(id)}</span></span></button>`;
@@ -705,8 +707,8 @@
                 <div class="stats">${Object.keys(D.STAT_NAMES).map(k => `<div><b class="num">${C.stat(h, k)}</b>${D.STAT_NAMES[k]}</div>`).join('')}</div>
                 <p>${esc(D.LEADERS[h.leader].text)}</p>
                 <p class="dim">Fallen pieces saved after a battle: ${C.savedPieces(h)}. Opening moves: ${C.openingMoves(h)}.</p>
-                <h3>Army</h3><p class="dim">${esc(leadText(h))}</p>${U.slotsHtml(h.army, { side: 'a' })}<div class="row">${sw.button()}</div>
-                <h3>Skills</h3><div class="chips">${Object.keys(h.skills).map(s => `<span class="chip"><span style="font-size:20px;color:var(--gold)">${A.skillIcon(s)}</span><span>${D.SKILL_RANKS[h.skills[s] - 1]} ${D.SKILLS[s].name}<br><span class="dim">${D.SKILLS[s].text[h.skills[s] - 1]}</span></span></span>`).join('')}</div>
+                <h3>Army</h3><p class="dim">${esc(leadText(h))}</p>${U.slotsHtml(h.army, { side: 'a', hero: h })}<div class="row">${sw.button()}</div>
+                ${abilityChip(h)}<h3>Skills</h3><div class="chips">${Object.keys(h.skills).map(s => `<span class="chip"><span style="font-size:20px;color:var(--gold)">${A.skillIcon(s)}</span><span>${D.SKILL_RANKS[h.skills[s] - 1]} ${D.SKILLS[s].name}<br><span class="dim">${D.SKILLS[s].text[h.skills[s] - 1]}</span></span></span>`).join('')}</div>
                 <h3>Artifacts</h3><div class="chips">${h.worn.map(a => art(a, true)).join('') || '<span class="dim">None worn</span>'}</div>
                 ${h.pack.length ? `<h3>In the bag</h3><div class="chips">${h.pack.map(a => art(a, false)).join('')}</div>` : ''}
                 <div class="row end"><button class="btn alt" data-spells>Spells</button><button class="btn" data-close="ok">Done</button></div>`;
@@ -727,7 +729,7 @@
             ${h.spells.map(id => {
                 const map = D.SPELLS[id].where === 'map', lock = C.wisdomFor(h, id), cost = C.spellCost(h, id), poor = map && h.mana < cost;
                 const facts = `<i class="num">${cost} mana</i>${lock ? ` <span class="bad">${lock}</span>` : poor ? ' <span class="bad">Not enough mana</span>' : map ? ' <span class="good">Cast now</span>' : ''}`;
-                return U.spellCard(id, pow, facts, map ? `data-close="${id}" ${lock || poor ? 'disabled' : ''}` : undefined);
+                return U.spellCard(id, h, facts, map ? `data-close="${id}" ${lock || poor ? 'disabled' : ''}` : undefined);
             }).join('') || '<p>No spells yet. Spell towers and shrines teach them.</p>'}
             <div class="row end"><button class="btn" data-close="">Close</button></div>`, { cls: 'book' }).done;
         if (!v) return;
@@ -753,7 +755,7 @@
             const v = visitor();
             tipBox.textContent = idle;
             body.innerHTML = `<div style="display:grid;gap:8px">${armyLine(t.garrison, 'a', `<div class="face" title="Garrison">${U.spriteImg('town' + t.faction, A.town(t.faction, 1), 'Garrison')}</div>`)}
-                ${v ? armyLine(v.army, 'b', `<button class="face" data-t="hero" title="${esc(v.name)}">${U.heroImg(v)}</button>`) : ''}
+                ${v ? armyLine(v.army, 'b', `<button class="face" data-t="hero" title="${esc(v.name)}">${U.heroImg(v)}</button>`, v) : ''}
                 <p class="dim">${v ? esc(leadText(v)) : 'No hero is visiting. New recruits wait in the garrison.'} The garrison's captain can lead ${C.captainLead(t)} points when the town is attacked${C.armyPoints(t.garrison) > C.captainLead(t) ? `. ${C.armyPoints(t.garrison)} are here, so only the best will fight` : ''}. Better walls raise this.</p>
                 <div class="row apart"><span class="row">${sw.button()}${v ? '<button class="btn small alt" data-t="all">Fill hero\'s army</button><button class="btn small alt" data-t="best">Give the best army</button>' : ''}</span>
                 <span class="row townacts"><button class="btn alt" data-t="build">Build</button><button class="btn alt" data-t="recruit">Recruit</button><button class="btn alt" data-t="tavern" ${C.hasBuilding(t, 'tavern') ? '' : 'disabled'}>Tavern</button><button class="btn alt" data-t="market" ${C.hasBuilding(t, 'market') ? '' : 'disabled'}>Market</button>${D.FACTIONS[t.faction].special.effect === 'shop' ? `<button class="btn alt" data-t="shop" ${C.hasSpecial(t, 'shop') ? '' : 'disabled'}>Relic Shop</button>` : ''}<button class="btn" data-close="ok">Leave</button></span></div></div>`;
@@ -804,7 +806,7 @@
         const d = dialog('', { cls: 'wide' });
         const tiers = D.FACTIONS[t.faction].tiers;
         function draw() {
-            const rows = tiers.map((cid, i) => (C.hasBuilding(t, 'dwell' + (i + 1)) ? recruitRow(cid, t.stock[i], C.affordable(me, cid, t.stock[i]), i, `<p>+${C.weeklyGrowth(t, i)} every week</p>${v && !(C.canUse(cid, v.leader) && C.mayLead(cid, v.leader)) ? useless(cid) : ''}`) : '')).join('');
+            const rows = tiers.map((cid, i) => (C.hasBuilding(t, 'dwell' + (i + 1)) ? recruitRow(cid, t.stock[i], C.affordable(me, cid, t.stock[i]), i, `<p>+${C.weeklyGrowth(t, i)} every week</p>${v && !(C.canUse(cid, v.leader) && C.mayLead(cid, v.leader)) ? useless(cid) : ''}`, v) : '')).join('');
             d.el.innerHTML = `<div class="row apart"><h2>Recruit</h2>${U.costHtml(me.res)}</div><p class="dim">${v ? `${esc(leadText(v))} Anyone beyond that joins the garrison.` : 'They join the garrison.'} ${7 - C.dayOfWeek(G) + 1} days until new creatures arrive.</p>${rows}<div class="row end"><button class="btn alt" data-max>Hire the best I can afford</button><button class="btn" data-close="ok">Back</button></div>`;
         }
         const hire = (i, n) => { const k = v ? C.recruit(G, t, i, n, v) : 0; return k + (k < n ? C.recruit(G, t, i, n - k) : 0); };
@@ -822,7 +824,7 @@
     async function tavern(t) {
         const taken = C.heroAt(G, t.x, t.y), full = me.heroes.length >= C.MAX_HEROES, poor = me.res.gold < C.HIRE_COST;
         const why = taken ? 'Move your visiting hero out of town first.' : full ? `You already lead ${C.MAX_HEROES} heroes.` : poor ? 'You cannot afford a hero.' : 'Each week brings one hero of your race and one of an enemy race.';
-        const v = await dialog(`<div class="row apart"><h2>Tavern</h2>${U.costHtml({ gold: C.HIRE_COST }, me.res)}</div><p class="dim">${why}</p>${me.tavern.map((id, i) => { const h = id && G.heroes_off[id]; return !h ? `<p class="dim">${i ? 'The seat for a hero of an enemy race' : 'The seat for a hero of your race'} is empty until next week.</p>` : `<button class="pick" data-close="${i}" ${taken || full || poor ? 'disabled' : ''}>${U.heroImg(h)}<span><b>${esc(h.name)}</b><span>${D.FACTIONS[h.faction].name}, level ${h.level}, ${D.LEADERS[h.leader].name}. ${Object.keys(D.STAT_NAMES).map(k => `${D.STAT_NAMES[k]} ${C.stat(h, k)}`).join(', ')}. ${Object.keys(h.skills).map(s => D.SKILLS[s].name).join(', ')}. Brings ${C.stacks(h.army).map(a => `${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}`).join(', ')}.</span></span></button>`; }).join('')}<div class="row end"><button class="btn" data-close="">Back</button></div>`).done;
+        const v = await dialog(`<div class="row apart"><h2>Tavern</h2>${U.costHtml({ gold: C.HIRE_COST }, me.res)}</div><p class="dim">${why}</p>${me.tavern.map((id, i) => { const h = id && G.heroes_off[id]; return !h ? `<p class="dim">${i ? 'The seat for a hero of an enemy race' : 'The seat for a hero of your race'} is empty until next week.</p>` : `<button class="pick" data-close="${i}" ${taken || full || poor ? 'disabled' : ''}>${U.heroImg(h)}<span><b>${esc(h.name)}</b><span>${D.FACTIONS[h.faction].name}, level ${h.level}, ${D.LEADERS[h.leader].name}. ${Object.keys(D.STAT_NAMES).map(k => `${D.STAT_NAMES[k]} ${C.stat(h, k)}`).join(', ')}. ${Object.keys(h.skills).map(s => D.SKILLS[s].name).join(', ')}. ${C.abilityOf(h).text ? `Special ability: ${esc(C.abilityOf(h).text)}. ` : ''}Brings ${C.stacks(h.army).map(a => `${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}`).join(', ')}.</span></span></button>`; }).join('')}<div class="row end"><button class="btn" data-close="">Back</button></div>`).done;
         if (v === null || v === '') return;
         const h = C.hireHero(G, me.id, +v, t);
         if (h) { heroId = h.id; path = null; sound('win'); toast(`${esc(h.name)} joins you.`); }
@@ -860,9 +862,8 @@
     }
     function guild(t) {
         const lvl = C.mageLevel(t);
-        return ask('Spell Tower', `<p class="dim">Visiting heroes learn these spells and start the next day with full mana.</p>${t.spells.slice(0, lvl).map((l, i) => l.map(id => U.spellCard(id, visitorPower(t), `<span>Level ${i + 1}</span><i class="num">${D.SPELLS[id].mana} mana</i>`)).join('')).join('')}`, [['ok', 'Back']], { cls: 'book' });
+        return ask('Spell Tower', `<p class="dim">Visiting heroes learn these spells and start the next day with full mana.</p>${t.spells.slice(0, lvl).map((l, i) => l.map(id => U.spellCard(id, C.heroAt(G, t.x, t.y), `<span>Level ${i + 1}</span><i class="num">${D.SPELLS[id].mana} mana</i>`)).join('')).join('')}`, [['ok', 'Back']], { cls: 'book' });
     }
-    const visitorPower = t => { const h = C.heroAt(G, t.x, t.y); return h ? C.stat(h, 'pow') : 1; };
 
     // ==== Go ====
     A.setOnLoad(() => { dirty = true; });
