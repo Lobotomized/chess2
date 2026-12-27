@@ -233,7 +233,7 @@ describe('adventure rules', () => {
                 const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
                 expect(C.leadRoom(hero)).toBeGreaterThan(0);
                 for (const a of army) { expect(D.FACTIONS[f].tiers).toContain(a.cid); expect(C.canUse(a.cid, q.leader)).toBeTruthy(); }
-                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 15.5, Gideon: 15, Maud: 15, Bram: 7.2, Isolde: 8.7 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
+                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 15.5, Gideon: 15, Maud: 15, Bram: 7.2, Isolde: 8.7, Ferrow: 9 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
             }
         }
         // the first hero gets two more of the third creature on top
@@ -352,7 +352,7 @@ describe('adventure rules', () => {
             expect(h.spells).toEqual(['sword']);
         });
         test('some heroes lead one creature for less, and nobody else does', () => {
-            for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1]]) {
+            for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 2, 3]]) {
                 const own = Object.values(D.FACTIONS).flatMap(f => f.heroes).find(q => q.name === name).army;
                 expect(own[cid]).toBe(n);
                 const h = lord({ name, lead: 20, army: [] });
