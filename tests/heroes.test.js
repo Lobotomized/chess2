@@ -136,7 +136,8 @@ describe('adventure rules', () => {
         expect(h.skills.learning).toBe(1);
         expect(Object.keys(h.skills).length).toBe(2);
         expect(Object.values(h.skills)).toContain(2);
-        for (const f of Object.values(D.FACTIONS)) for (const q of f.heroes) expect(D.SKILLS[q.skill]).toBeTruthy();
+        // every skill is some hero's first one, and nobody starts with anything else
+        expect(new Set(Object.values(D.FACTIONS).flatMap(f => f.heroes.map(q => q.skill)))).toEqual(new Set(Object.keys(D.SKILLS)));
     });
     test('Wisdom opens level 2 and 3 spells, then makes all of them 20% cheaper', () => {
         const at = rank => lord({ skills: rank ? { wisdom: rank } : {} });
@@ -225,8 +226,8 @@ describe('adventure rules', () => {
         R.cast(B, me, 'bolt', pawn);
         expect(B.sides[me].hero.mana).toBe(5);
     });
-    test('Classic, Medieval and Bugs have six heroes each, with an army of their own they can lead', () => {
-        for (const f of ['classic', 'medieval', 'bugs']) {
+    test('every race has six heroes, with an army of their own they can lead', () => {
+        for (const f of Object.keys(D.FACTIONS)) {
             expect(D.FACTIONS[f].heroes.length).toBe(6);
             for (const q of D.FACTIONS[f].heroes) {
                 const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
@@ -885,7 +886,7 @@ describe('battle board', () => {
             const before = look(), ply = B.ply;
             expect(R.cast(B, 'white', 'stone', { x: 3, y: 3 })).toBeTruthy();
             R.move(B, { x: 5, y: 5 }, { x: 6, y: 4 });
-            expect(R.cast(B, 'black', 'ants')).toBeTruthy();
+            expect(R.cast(B, 'black', 'ants', undefined, undefined, () => 0.99)).toBeTruthy(); // not in the rook's way
             expect(R.move(B, { x: 0, y: 1 }, { x: 0, y: 6 })).toBeTruthy();
             expect(B.sides.white.fallen).toEqual(['rook']);
             expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();

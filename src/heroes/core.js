@@ -194,8 +194,7 @@
         };
         h[born.fav] += D.STAT_STEP[born.fav];
         if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle')));
-        // some heroes always bring the same army, the others a few of the first two tiers
-        h.army = born.army ? Object.entries(born.army).map(([cid, n]) => ({ cid, n })) : [{ cid: f.tiers[0], n: rint(G, 6, 8) }, { cid: f.tiers[1], n: rint(G, 1, 2) }];
+        h.army = Object.entries(born.army).map(([cid, n]) => ({ cid, n }));
         h.mana = manaMax(h);
         return h;
     }
