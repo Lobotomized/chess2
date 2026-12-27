@@ -438,10 +438,6 @@
         say(B, `${B.sides[color].name} cannot move and waits.`);
         return endPly(B, color);
     }
-    // Empty squares on the home rows where a piece may join.
-    function homeSquares(B, color, cid) {
-        return B.state.board.filter(s => homeRows(B, color).includes(s.y) && mayStand(B, color, cid, s.y) && !at(B, s.x, s.y)).map(s => ({ x: s.x, y: s.y }));
-    }
 
     // ---- The end of a battle ----
     function boardValue(B, color) { return mine(B, color).reduce((t, p) => t + (p.cid && p.cid !== 'hero' ? valueOf(p.cid) : 0), 0); }
@@ -498,16 +494,11 @@
         if (B.quiet) return 'Not during extra moves';
         if (s.castPly === B.ply) return 'One spell per turn';
         if (h.mana < C.spellCost(h, id)) return 'Not enough mana';
-        if (id === 'rally' && !rallyPick(B, color)) return 'Nobody to bring back';
         if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
         if (id === 'clairvoyance' && !earlier(B, 1)) return 'You have no earlier turn yet';
         if (id === 'astrology' && !earlier(B, 2)) return 'You need two earlier turns';
         if (id === 'ants' && !antSquares(B, color).length) return 'No empty squares';
         return null;
-    }
-    function rallyPick(B, color) {
-        const s = B.sides[color], limit = 1 + C.stat(s.hero, 'pow');
-        return s.fallen.filter(c => valueOf(c) <= limit && homeSquares(B, color, c).length).sort((a, b) => valueOf(b) - valueOf(a))[0];
     }
     // Summoned and promoted pieces count as what they are on the board.
     const pieceValue = p => {
@@ -532,15 +523,9 @@
     }
     // Spells that destroy one enemy piece, and up to what worth
     const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit };
-    // The squares an area spell covers when aimed at x, y. A storm always fits on the board.
-    function areaOf(id, x, y) {
-        const [x0, y0, n] = id === 'storm' ? [Math.min(SIZE - 2, x), Math.min(SIZE - 2, y), 2] : [x - 1, y - 1, 3];
-        const out = [];
-        for (let j = y0; j < y0 + n; j++) for (let i = x0; i < x0 + n; i++) if (i >= 0 && j >= 0 && i < SIZE && j < SIZE) out.push({ x: i, y: j });
-        return out;
-    }
-    const inArea = (id, x, y, p) => areaOf(id, x, y).some(s => s.x === p.x && s.y === p.y);
-    const stormHits = (B, color, t) => mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= D.boltLimit(C.stat(B.sides[color].hero, 'pow')) && inArea('storm', t.x, t.y, p));
+    // The 2 by 2 squares a storm covers when aimed at x, y. It always fits on the board.
+    const stormArea = (x, y) => [0, 1, 2, 3].map(i => ({ x: Math.min(SIZE - 2, x) + i % 2, y: Math.min(SIZE - 2, y) + (i >> 1) }));
+    const stormHits = (B, color, t) => mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= D.boltLimit(C.stat(B.sides[color].hero, 'pow')) && stormArea(t.x, t.y).some(s => s.x === p.x && s.y === p.y));
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
     function targets(B, color, id, first) {
         const h = B.sides[color].hero, pow = C.stat(h, 'pow');
@@ -552,7 +537,6 @@
         if (id === 'polymorph') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !/Knight\.png$/.test(p.icon)));
         if (id === 'stone' || id === 'brood') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
         if (id === 'storm') return spots(B.state.board.filter(s => stormHits(B, color, s).length));
-        if (id === 'meteor') return B.state.board.map(s => ({ x: s.x, y: s.y }));
         if (id === 'blink' || id === 'flash') {
             const range = D.blinkRange(pow), p = first && at(B, first.x, first.y);
             return first ? (p ? blinkSquares(B, p, range) : []) : spots(B.state.pieces.filter(q => (q.color === color || (id === 'flash' && q.cid !== 'hero')) && blinkSquares(B, q, range).length));
@@ -582,7 +566,7 @@
         if (KILLS[id]) kill(B, p);
         else if (id === 'storm') {
             stormHits(B, color, target).forEach(q => kill(B, q));
-            hits = areaOf(id, target.x, target.y);
+            hits = stormArea(target.x, target.y);
         } else if (id === 'haste') haste(B, p, B.ply + 2 * D.hasteTurns(pow) - 1);
         else if (id === 'polymorph') morph(B, p, B.ply + 2 * D.morphTurns(pow));
         else if (id === 'stone') {
@@ -605,16 +589,6 @@
             // no attack on the same turn: the caster's piece rests, an enemy's is safe
             if (p.color === color) B.resting[p.uid] = B.ply; else ward(B, p, B.ply + 1);
             catchUp(B, p.color); // kings who advance wake their army
-        } else if (id === 'meteor') {
-            const area = B.state.pieces.filter(q => inArea(id, target.x, target.y, q) && q.cid !== 'hero' && pieceValue(q) <= D.meteorLimit(pow));
-            area.forEach(q => kill(B, q));
-            hits = areaOf(id, target.x, target.y);
-        } else if (id === 'rally') {
-            const cid = rallyPick(B, color), spot = homeSquares(B, color, cid).sort((a, b) => Math.abs(a.x - 4) - Math.abs(b.x - 4))[0];
-            s.fallen.splice(s.fallen.indexOf(cid), 1);
-            const back = makePiece(B, color, cid, spot.x, spot.y);
-            B.state.pieces.push(back); catchUp(B, color, back);
-            hits = [spot];
         }
         h.mana -= C.spellCost(h, id);
         s.castPly = B.ply;
@@ -631,8 +605,8 @@
         const lead = list => army(list, color) - army(list, foe);
         return heroes(B.state.pieces, color) < heroes(old.pieces, color) || lead(old.pieces) - lead(B.state.pieces) >= 5;
     }
-    // Simple spell sense for computer heroes: undo a disaster, get a hero out of danger, bring back
-    // the fallen, speed up a piece that can then threaten a hero, shoot or summon.
+    // Simple spell sense for computer heroes: undo a disaster, get a hero out of danger,
+    // speed up a piece that can then threaten a hero, shoot or summon.
     function hasteThreat(B, p) {
         const foes = heroPieces(B, other(p.color)), from = { x: p.x, y: p.y };
         const attacks = () => reach(B, p).some(s => foes.some(k => k.x === s.x && k.y === s.y));
@@ -686,7 +660,6 @@
                 if (safe.length) return cast(B, color, id, from, safe[0]);
             }
         }
-        if (has('rally')) return cast(B, color, 'rally');
         if (has('haste')) {
             const t = targets(B, color, 'haste').find(q => !hasteLeft(B, at(B, q.x, q.y)) && hasteThreat(B, at(B, q.x, q.y)));
             if (t) return cast(B, color, 'haste', { x: t.x, y: t.y });
@@ -744,9 +717,9 @@
         return { passed: true, breach: pass(B), over: !!B.result };
     }
     const api = {
-        SIZE, create, start, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, homeSquares, mayStand,
+        SIZE, create, start, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, mayStand,
         heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, hasteLeft, frozenLeft, morphOf, stoneAt, isResting, pieceValue, boardValue, retreat, surrender, quickFinish,
-        canCast, targets, areaOf, cast, aiCast, aiRequest, aiPlay, rallyPick, other,
+        canCast, targets, stormArea, cast, aiCast, aiRequest, aiPlay, other,
     };
     if (node) module.exports = api;
     else root.HeroesBattle = api;

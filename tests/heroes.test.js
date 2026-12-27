@@ -376,8 +376,6 @@ describe('battle board', () => {
             expect(R.deployMove(B, 'white', pawn, { x: 0, y: 5 })).toBe(true);
             expect(R.deployMove(B, 'white', pawn, { x: 0, y: 4 })).toBe(false);
             R.start(B);
-            expect(R.homeSquares(B, 'white', 'rook').every(q => q.y === 7)).toBe(true);
-            expect(R.homeSquares(B, 'white', 'pawn').some(q => q.y === 6)).toBe(true);
         });
         test('pieces that need a second row may stand there, but the hero stays behind them', () => {
             const B = R.create(side([{ cid: 'pawn', n: 4 }, { cid: 'rook', n: 9 }], { human: true, leader: 'king' }), side([{ cid: 'pawn', n: 3 }]));
@@ -470,18 +468,14 @@ describe('battle board', () => {
             take(0);
             expect(B.result.color).toBe('black');
         });
-        test('a bug brought back after a Shroom fell is weak too, and haste stays on a weaker bug', () => {
+        test('after a Shroom fell haste stays on a weaker bug', () => {
             const { B, own, take } = board('shrooms', [['spider', 3, 5]]);
             B.sides.white.hero = lord({ leader: 'shrooms', pow: 7 }); B.state.turn = 'white';
             expect(R.cast(B, 'white', 'haste', { x: 3, y: 5 })).toBeTruthy();
             B.state.turn = 'black';
             take(0);
             expect(own[0].moves).toHaveLength(own[0].weakMoves.length + 8);
-            B.sides.white.fallen.push('goliath');
-            B.sides.white.castPly = -1; B.state.turn = 'white';
-            const [spot] = R.cast(B, 'white', 'rally').hits;
-            const g = R.at(B, spot.x, spot.y);
-            expect(g.moves).toBe(g.weakMoves);
+            B.state.turn = 'white';
             for (let i = 0; i < 6; i++) R.pass(B);
             expect(own[0].moves).toEqual(own[0].weakMoves);
         });
@@ -559,7 +553,7 @@ describe('battle board', () => {
         const has = (list, x, y) => list.some(t => t.x === x && t.y === y);
 
         test('are the seven of the design, with their mana', () => {
-            const one = Object.values(D.SPELLS).filter(q => q.level === 1).map(q => [q.name, q.mana]);
+            const one = Object.values(D.SPELLS).filter(q => q.level === 1 && q.where === 'battle').map(q => [q.name, q.mana]);
             expect(one).toEqual([['Magic Bolt', 10], ['Haste', 10], ['Myrmecology', 10], ['Blink', 5], ['Stone Wall', 5], ['Clairvoyance', 20], ['Polymorph', 10]]);
         });
         test('Magic Bolt destroys a piece worth up to 1 plus a tenth of Power, once per turn', () => {
@@ -747,7 +741,7 @@ describe('battle board', () => {
             expect(R.heroPieces(B, 'white')).toHaveLength(2);
         });
         test('the level 2 spells are the seven of the design', () => {
-            expect(Object.values(D.SPELLS).filter(q => q.level === 2).map(q => [q.name, q.mana])).toEqual([['Fireball', 20], ['Magic Sword', 10], ['Magic Storm', 20], ['Freeze', 10], ['Flash', 10], ['Myrmecology 2', 15], ['Astrology', 30]]);
+            expect(Object.values(D.SPELLS).filter(q => q.level === 2 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Fireball', 20], ['Magic Sword', 10], ['Magic Storm', 20], ['Freeze', 10], ['Flash', 10], ['Myrmecology 2', 15], ['Astrology', 30]]);
         });
         test('Fireball, Magic Sword and Freeze reach as far as their formulas say', () => {
             for (const [id, pow, below, above] of [['fireball', 19, 'bishop', 'rook'], ['fireball', 20, 'rook', 'horse'], ['sword', 19, 'fencer', 'rook'], ['sword', 20, 'rook', 'horse'], ['freeze', 14, 'fencer', 'rook'], ['freeze', 15, 'rook', 'horse']]) {
@@ -763,8 +757,8 @@ describe('battle board', () => {
             const B = duel({ pow: 0 });
             put(B, 'black', 'pawn', 1, 1); put(B, 'black', 'ant', 2, 2); put(B, 'black', 'clown', 1, 2); put(B, 'white', 'pawn', 2, 1);
             put(B, 'black', 'pawn', 3, 1); put(B, 'white', 'rook', 7, 7);
-            expect(R.areaOf('storm', 1, 1)).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }]);
-            expect(R.areaOf('storm', 7, 7).every(s => s.x >= 6 && s.y >= 6)).toBe(true);
+            expect(R.stormArea(1, 1)).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }]);
+            expect(R.stormArea(7, 7).every(s => s.x >= 6 && s.y >= 6)).toBe(true);
             expect(has(R.targets(B, 'white', 'storm'), 7, 7)).toBe(false);
             expect(R.cast(B, 'white', 'storm', { x: 1, y: 1 })).toBeTruthy();
             expect(B.sides.black.fallen.slice().sort()).toEqual(['ant', 'pawn']);
@@ -840,13 +834,30 @@ describe('battle board', () => {
             expect(R.at(B, 0, 6)).toMatchObject({ uid: r.uid });
             expect([B.sides.white.hero.mana, B.sides.black.hero.mana]).toEqual([20, 50]);
         });
+        test('the map spells: Eagle Sight reveals 12 tiles, Fleet Road gives 500 movement once a day', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.where === 'map').map(q => [q.name, q.level, q.mana])).toEqual([['Eagle Sight', 1, 4], ['Fleet Road', 2, 8], ['Homeward Gate', 3, 14]]);
+            const G = game(), h = first(G), open = () => G.players[h.owner].fog.filter(Boolean).length;
+            h.spells = ['sight', 'fleet']; h.mana = 30;
+            const seen = open(), move = h.move;
+            expect(C.castMapSpell(G, h, 'sight').ok).toBe(true);
+            expect(open()).toBeGreaterThan(seen);
+            expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
+            expect([h.move, h.mana]).toEqual([move + 500, 18]);
+            expect(C.castMapSpell(G, h, 'fleet').ok).toBe(false);
+            expect([h.move, h.mana]).toEqual([move + 500, 18]);
+            G.day++;
+            expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
+        });
         test('games saved with the old spells get the new ones', () => {
             const G = game(), h = first(G), t = Object.values(G.towns)[0];
             h.spells = ['bolt', 'ward', 'sight', 'blink', 'meteor'];
             t.spells = [['frost', 'sight', 'ward'], ['blink', 'march'], ['portal', 'rally']];
             C.renewSpells(G);
-            expect(h.spells).toEqual(['bolt', 'haste', 'blink', 'meteor']);
-            expect(t.spells).toEqual([['ants', 'blink', 'haste'], ['freeze', 'fireball'], ['portal', 'rally']]);
+            expect(h.spells).toEqual(['bolt', 'haste', 'sight', 'blink']);
+            expect(t.spells).toEqual([['ants', 'sight', 'haste'], ['freeze', 'fireball'], ['portal']]);
+            t.spells[2] = ['meteor', 'rally'];
+            C.renewSpells(G);
+            expect(t.spells[2]).toEqual(['portal']);
             const once = JSON.stringify(G);
             expect(JSON.stringify(C.renewSpells(G))).toBe(once);
             for (const o of Object.values(G.objects)) if (o.type === 'shrine') expect(D.SPELLS[o.spell]).toBeTruthy();

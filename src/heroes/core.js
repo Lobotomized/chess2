@@ -188,7 +188,7 @@
             skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
         h[born.fav] += D.STAT_STEP[born.fav];
-        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1)));
+        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle')));
         h.army = [{ cid: f.tiers[0], n: rint(G, 6, 8) }, { cid: f.tiers[1], n: rint(G, 1, 2) }];
         h.mana = manaMax(h);
         return h;
@@ -983,16 +983,21 @@
     // ---- Spells ----
     // Games saved before the spells were redone still hold the old ones.
     function renewSpells(G) {
-        const now = { ward: 'haste', frost: 'ants', sight: 'blink', march: 'freeze', fleet: 'flash' };
-        const swap = list => [...new Set(list.map(s => now[s] || s))];
+        const now = { ward: 'haste', frost: 'ants', march: 'freeze' };
+        const swap = list => [...new Set(list.map(s => now[s] || s).filter(s => D.SPELLS[s]))];
         for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) h.spells = swap(h.spells);
-        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), [...new Set([...swap(t.spells[1]), 'fireball'])].filter(q => q !== 'blink').slice(0, 2), t.spells[2]];
+        for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), [...new Set([...swap(t.spells[1]), 'fireball'])].filter(q => q !== 'blink').slice(0, 2), swap([...t.spells[2], 'portal'])];
         for (const o of Object.values(G.objects)) if (o.type === 'shrine') o.spell = now[o.spell] || o.spell;
         return G;
     }
     function castMapSpell(G, h, id) {
         const s = D.SPELLS[id], cost = spellCost(h, id);
         if (s.where !== 'map' || !h.spells.includes(id) || h.mana < cost) return { ok: false, text: 'Not enough mana.' };
+        if (id === 'sight') reveal(G, h.owner, h.x, h.y, 12);
+        if (id === 'fleet') {
+            if (h.fleetDay === G.day) return { ok: false, text: 'Only once a day.' };
+            h.fleetDay = G.day; h.move += 500;
+        }
         if (id === 'portal') {
             const t = townsOf(G, h.owner).filter(q => !heroAt(G, q.x, q.y)).sort((a, b) => cheb(h.x, h.y, a.x, a.y) - cheb(h.x, h.y, b.x, b.y))[0];
             if (!t) return { ok: false, text: 'No free town to travel to.' };

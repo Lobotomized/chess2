@@ -132,7 +132,7 @@
                     piece(p, q.x, q.y);
                 }
                 // what can be done from here
-                if (spell && hover && D.SPELLS[spell].target === 'area') for (const t of R.areaOf(spell, hover.x, hover.y)) tint(t.x, t.y, 'rgba(240,112,58,.4)');
+                if (spell && hover && D.SPELLS[spell].target === 'area') for (const t of R.stormArea(hover.x, hover.y)) tint(t.x, t.y, 'rgba(240,112,58,.4)');
                 if (spell) for (const t of R.targets(B, ME, spell, blinkFrom)) dot(t.x, t.y, 'rgba(60,140,230,.9)', !!R.at(B, t.x, t.y));
                 else if (sel && B.phase === 'fight') { const p = R.at(B, sel.x, sel.y); if (p) for (const t of R.movesOf(B, p)) dot(t.x, t.y, 'rgba(50,120,40,.85)', !!R.at(B, t.x, t.y)); }
                 else if (hover && B.phase !== 'over') { const p = R.at(B, hover.x, hover.y); if (p) for (const t of R.reach(B, p)) dot(t.x, t.y, p.color === ME ? 'rgba(50,120,40,.55)' : 'rgba(215,50,60,.75)', !!R.at(B, t.x, t.y)); }
