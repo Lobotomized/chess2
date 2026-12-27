@@ -528,7 +528,8 @@
     }
     // Spells that destroy one enemy piece, and up to what worth
     const KILLS = { bolt: D.boltLimit, fireball: D.fireLimit, sword: D.swordLimit, incinerate: D.burnLimit, death: D.deathLimit };
-    const killLimit = (h, id) => KILLS[id](C.stat(h, 'pow')) + C.spellBonus(h, id);
+    const rounded = n => Math.round(n * 100) / 100; // so that fractions add up exactly
+    const killLimit = (h, id) => rounded(KILLS[id](C.stat(h, 'pow')) + C.spellBonus(h, id));
     // Spells that strike every enemy piece up to a worth in a square of `size` by `size`
     const AREAS = {
         storm: { size: 2, limit: D.boltLimit }, swords: { size: 2, limit: D.swordLimit },
@@ -540,7 +541,7 @@
         return Array.from({ length: n * n }, (_, i) => ({ x: from(x) + i % n, y: from(y) + Math.floor(i / n) }));
     }
     function areaHits(B, color, id, t) {
-        const a = AREAS[id], limit = a.limit(C.stat(B.sides[color].hero, 'pow')), area = areaOf(id, t.x, t.y);
+        const a = AREAS[id], h = B.sides[color].hero, limit = rounded(a.limit(C.stat(h, 'pow')) + C.spellBonus(h, id)), area = areaOf(id, t.x, t.y);
         return mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= limit && !(a.freezes && frozenLeft(B, p)) && area.some(s => s.x === p.x && s.y === p.y));
     }
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
@@ -587,7 +588,7 @@
             areaHits(B, color, id, target).forEach(q => { if (AREAS[id].freezes) freeze(B, q); else kill(B, q); });
             hits = areaOf(id, target.x, target.y);
         } else if (id === 'haste') haste(B, p, B.ply + 2 * D.hasteTurns(pow) - 1);
-        else if (id === 'polymorph') morph(B, p, B.ply + 2 * D.morphTurns(pow));
+        else if (id === 'polymorph') morph(B, p, B.ply + 2 * (D.morphTurns(pow) + C.spellBonus(h, id)));
         else if (id === 'stone') {
             B.state.board.splice(B.state.board.indexOf(square(B, target.x, target.y)), 1);
             B.stones.push({ x: target.x, y: target.y, until: B.ply + 2 * D.wallTurns(pow) });

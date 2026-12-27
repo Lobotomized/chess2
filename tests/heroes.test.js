@@ -276,7 +276,7 @@ describe('adventure rules', () => {
             const G = C.newGame({ seed: 4, faction, hero: name, opponents: 3 }), h = first(G), shown = C.startingHero(faction, name);
             expect(h.name).toBe(name);
             for (const k of [...Object.keys(D.STAT_NAMES), 'leader', 'skills', 'army', 'mana']) expect([name, k, h[k]]).toEqual([name, k, shown[k]]);
-            expect(h.spells.length > 0).toBe(shown.spell);
+            expect(h.spells.some(s => s !== C.abilityOf(h).spell)).toBe(shown.spell);
             const names = [...Object.values(G.heroes), ...Object.values(G.heroes_off), ...G.pool].map(q => q.name);
             expect(new Set(names).size).toBe(names.length); // nobody exists twice
         }
@@ -319,8 +319,8 @@ describe('adventure rules', () => {
     });
     describe('special abilities', () => {
         const start = (hero, o) => { const G = C.newGame({ seed: 3, faction: 'classic', opponents: 1, hero, ...o }); return [G, C.heroesOf(G, 0)[0]]; };
-        test('every Classic hero has one', () => {
-            for (const q of D.FACTIONS.classic.heroes) expect(C.abilityOf(q).text).toBeTruthy();
+        test('every Classic and Medieval hero has one', () => {
+            for (const q of [...D.FACTIONS.classic.heroes, ...D.FACTIONS.medieval.heroes]) expect(C.abilityOf(q).text).toBeTruthy();
             expect(C.abilityOf(null)).toEqual({});
         });
         test('Aldous earns 750 gold a day', () => {
@@ -350,6 +350,43 @@ describe('adventure rules', () => {
             h.spells = [];
             C.renewSpells(G);
             expect(h.spells).toEqual(['sword']);
+        });
+        const fight = (hero, army) => R.start(R.create({ name: 'A', hero, led: true, human: true, army }, { name: 'D', hero: lord(), led: true, army }));
+        test('Nettle knows Polymorph, and it lasts a turn longer', () => {
+            for (let seed = 1; seed <= 8; seed++) {
+                const [, h] = start('Nettle', { faction: 'medieval', seed });
+                expect(h.spells.length).toBe(2);
+                expect(new Set(h.spells).size).toBe(2);
+                expect(h.spells).toContain('polymorph');
+            }
+            const until = (name, pow) => {
+                const B = fight(lord({ name, pow }), [{ cid: 'rook', n: 2 }, { cid: 'pawn', n: 4 }]), me = B.attColor;
+                const t = R.targets(B, me, 'polymorph')[0], ply = B.ply;
+                R.cast(B, me, 'polymorph', t);
+                return Object.values(B.morphs)[0].until - ply;
+            };
+            for (const pow of [2, 5]) expect(until('Nettle', pow) - until('Nobody', pow)).toBe(2); // plies
+            expect(C.spellText(lord({ name: 'Nettle', pow: 2 }), 'polymorph')).toContain('2 enemy turns');
+        });
+        test('Oswin knows Magic Storm, needs no Wisdom for it, and Power counts double', () => {
+            const [, h] = start('Oswin', { faction: 'medieval' });
+            expect(h.spells).toEqual(['storm']);
+            expect(C.wisdomFor(h, 'storm')).toBe('');
+            const worth = (name, pow) => {
+                const B = fight(lord({ name, pow }), [{ cid: 'pawn', n: 4 }, { cid: 'clown', n: 4 }]), all = R.targets(B, B.attColor, 'storm');
+                return B.state.pieces.some(p => p.color !== B.attColor && p.cid === 'clown' && all.some(t => t.x === p.x && t.y === p.y) && (() => {
+                    const n = B.sides[p.color].fallen.length; R.cast(B, B.attColor, 'storm', { x: p.x, y: p.y });
+                    return B.sides[p.color].fallen.slice(n).includes('clown');
+                })());
+            };
+            expect([worth('Oswin', 4), worth('Oswin', 5), worth('Nobody', 5)]).toEqual([false, true, false]); // Jokers are worth 2
+            expect(C.spellText(lord({ name: 'Oswin', pow: 3 }), 'storm')).toContain('1.6');
+        });
+        test('Corvin pays 3 mana less, after every other change, but at least 1', () => {
+            const cost = (id, o, foe) => C.spellCost(lord({ name: 'Corvin', skills: {}, ...o }), id, foe);
+            expect(['bolt', 'blink', 'sight', 'fireball'].map(id => cost(id))).toEqual([7, 2, 1, 17]);
+            expect(cost('sight', { skills: { wisdom: 3 } })).toBe(1);
+            expect(cost('bolt', {}, lord({ skills: { resistance: 3 } }))).toBe(17);
         });
         test('some heroes lead one creature for less, and nobody else does', () => {
             for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 2, 3]]) {

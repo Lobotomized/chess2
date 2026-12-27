@@ -175,15 +175,15 @@
     }
     const resistOf = foe => (foe ? [0, 20, 50, 100][skillRank(foe, 'resistance')] : 0); // in percent
     // `foe` is the enemy hero in a battle, whose Magic Resistance raises the cost.
-    function spellCost(h, id, foe) { return Math.round(D.SPELLS[id].mana * (skillRank(h, 'wisdom') >= 3 ? 80 : 100) * (100 + resistOf(foe)) / 10000); }
+    function spellCost(h, id, foe) { return Math.max(1, Math.round(D.SPELLS[id].mana * (skillRank(h, 'wisdom') >= 3 ? 80 : 100) * (100 + resistOf(foe)) / 10000) - (abilityOf(h).discount || 0)); }
     // Any hero can learn any spell, but level 2 and 3 can only be cast with enough
     // Wisdom. Returns what is missing, or an empty string.
     function wisdomFor(h, id) {
         const need = abilityOf(h).spell === id ? 0 : D.SPELLS[id].level - 1;
         return skillRank(h, 'wisdom') >= need ? '' : `Needs ${D.SKILL_RANKS[need - 1]} Wisdom`;
     }
-    // How much more a piece may be worth when this hero casts the spell, and what the spell does for them.
-    const spellBonus = (h, id) => (abilityOf(h).spell === id ? abilityOf(h).limit : 0);
+    // What a hero's own spell gets on top: worth a piece may have, or turns. And what a spell does for them.
+    const spellBonus = (h, id) => (abilityOf(h).spell === id ? abilityOf(h).more(stat(h, 'pow')) : 0);
     const spellText = (h, id) => D.SPELLS[id].text(h ? stat(h, 'pow') : 1, spellBonus(h, id));
     // What a hero adds to an army when a battle is resolved without a board.
     function heroFactor(h) {
@@ -200,7 +200,7 @@
             level: 1, xp: 0, ...bornProps(born),
             skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
-        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle')));
+        if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle' && s !== abilityOf(h).spell)));
         learnOwnSpell(h);
         h.army = bornArmy(born);
         h.mana = manaMax(h);
