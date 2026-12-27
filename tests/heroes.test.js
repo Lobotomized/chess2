@@ -233,7 +233,7 @@ describe('adventure rules', () => {
                 const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
                 expect(C.leadRoom(hero)).toBeGreaterThan(0);
                 for (const a of army) { expect(D.FACTIONS[f].tiers).toContain(a.cid); expect(C.canUse(a.cid, q.leader)).toBeTruthy(); }
-                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 15.5, Gideon: 15, Maud: 15, Bram: 7.2, Isolde: 8.7, Ferrow: 9 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
+                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 15.5, Gideon: 15, Maud: 15, Bram: 7.2, Isolde: 8.7, Ferrow: 9, Zzik: 8.1, 'Tamsin Threelegs': 8.6 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
             }
         }
         // the first hero gets two more of the third creature on top
@@ -319,12 +319,12 @@ describe('adventure rules', () => {
     });
     describe('special abilities', () => {
         const start = (hero, o) => { const G = C.newGame({ seed: 3, faction: 'classic', opponents: 1, hero, ...o }); return [G, C.heroesOf(G, 0)[0]]; };
-        test('every Classic and Medieval hero has one', () => {
-            for (const q of [...D.FACTIONS.classic.heroes, ...D.FACTIONS.medieval.heroes]) expect(C.abilityOf(q).text).toBeTruthy();
+        test('every Classic, Medieval and Bugs hero has one', () => {
+            for (const q of ['classic', 'medieval', 'bugs'].flatMap(f => D.FACTIONS[f].heroes)) expect(C.abilityOf(q).text).toBeTruthy();
             expect(C.abilityOf(null)).toEqual({});
         });
-        test('Aldous earns 750 gold a day', () => {
-            const [G, h] = start('Aldous'), now = C.income(G, 0).gold;
+        test.each([['Aldous', 'classic'], ['Humm', 'bugs']])('%s earns 750 gold a day', (hero, faction) => {
+            const [G, h] = start(hero, { faction }), now = C.income(G, 0).gold;
             h.name = 'Nobody';
             expect(now - C.income(G, 0).gold).toBe(750);
         });
@@ -388,18 +388,41 @@ describe('adventure rules', () => {
             expect(cost('sight', { skills: { wisdom: 3 } })).toBe(1);
             expect(cost('bolt', {}, lord({ skills: { resistance: 3 } }))).toBe(17);
         });
+        test('Orb keeps the enemy hero from casting level 1 spells, but not the other way round', () => {
+            const army = [{ cid: 'pawn', n: 6 }];
+            const duel = (a, d) => R.start(R.create({ name: 'A', hero: lord({ name: a }), led: true, human: true, army }, { name: 'D', hero: lord({ name: d }), led: true, army }));
+            const B = duel('Nobody', 'Orb'), free = duel('Orb', 'Nobody');
+            for (const id of ['bolt', 'blink', 'stone']) {
+                expect(R.canCast(B, B.attColor, id)).toBe('Orb blocks level 1 spells');
+                expect(R.canCast(free, free.attColor, id)).toBe(null);
+            }
+            expect(R.canCast(B, B.attColor, 'fireball')).toBe(null);
+        });
+        test('Kessith knows Blink, and it reaches 1 square further', () => {
+            const [, h] = start('Kessith', { faction: 'bugs' });
+            expect(h.spells).toContain('blink');
+            const reach = name => {
+                const B = fight(lord({ name, pow: 1 }), [{ cid: 'pawn', n: 1 }]), p = B.state.pieces.find(q => q.color === B.attColor && q.cid === 'pawn');
+                return Math.max(...R.targets(B, B.attColor, 'blink', { x: p.x, y: p.y }).map(t => Math.max(Math.abs(t.x - p.x), Math.abs(t.y - p.y))));
+            };
+            expect([reach('Nobody'), reach('Kessith')]).toEqual([2, 3]);
+            expect(C.spellText(lord({ name: 'Kessith', pow: 1 }), 'blink')).toContain('up to 3 squares');
+        });
+        test('Pip sees 5 tiles further', () => {
+            expect(C.sightOf(lord({ name: 'Pip' })) - C.sightOf(lord())).toBe(5);
+        });
         test('some heroes lead one creature for less, and nobody else does', () => {
-            for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 2, 3]]) {
-                const own = Object.values(D.FACTIONS).flatMap(f => f.heroes).find(q => q.name === name).army;
+            for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 2, 3], ['Zzik', 'ant', 0.45, 18], ['Tamsin Threelegs', 'spider', 4, 2]]) {
+                const { army: own, leader } = Object.values(D.FACTIONS).flatMap(f => f.heroes).find(q => q.name === name);
                 expect(own[cid]).toBe(n);
-                const h = lord({ name, lead: 20, army: [] });
+                const h = lord({ name, leader, lead: 20, army: [] });
                 expect(C.roomFor(h, cid)).toBe(Math.floor(20 / pts));
                 h.army = [{ cid, n: 4 }];
                 expect(C.leadRoom(h)).toBeCloseTo(20 - 4 * pts);
                 h.name = 'Nobody';
                 expect(C.leadRoom(h)).toBeCloseTo(20 - 4 * D.CREATURES[cid].pts);
                 // the computer fills an army by the same rule
-                const g = lord({ name, lead: 20, army: [] });
+                const g = lord({ name, leader, lead: 20, army: [] });
                 C.fillArmy(g, [{ cid, n: 60 }]);
                 expect(C.armyCount(g.army)).toBe(Math.floor(20 / pts));
             }

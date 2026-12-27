@@ -136,12 +136,18 @@
             special: { name: 'Brood Pit', text: 'Adds 6 Ants to the weekly growth.', grow: { ant: 6 }, cost: { gold: 1500, wood: 5, ore: 5 } },
             towns: ['Skitterdeep', 'Molt', 'Chitin Hollow', 'Underleaf'],
             heroes: [
-                { name: 'Zzik', leader: 'shrooms', fav: 'lead', skill: 'learning', army: { ant: 18 } },
-                { name: 'Tamsin Threelegs', leader: 'shrooms', fav: 'log', skill: 'pathfinding', army: { ant: 1, spider: 2 } },
-                { name: 'Orb', leader: 'shrooms', fav: 'pow', skill: 'resistance', army: { ant: 10, spider: 1 } },
-                { name: 'Kessith', leader: 'shrooms', fav: 'know', props: { pow: 6, know: 6, log: 1, init: 1 }, skill: 'mysticism', army: { ant: 5, queenbug: 3 } },
-                { name: 'Humm', leader: 'shrooms', fav: 'lead', props: { lead: 55, log: 3 }, skill: 'tradesman', army: { ant: 10, queenbug: 2 } },
-                { name: 'Pip', leader: 'shrooms', fav: 'log', props: { pow: 1, know: 1, log: 12, init: 1 }, skill: 'scouting', army: { ant: 5, ladybug: 1 } },
+                { name: 'Zzik', leader: 'shrooms', fav: 'lead', skill: 'learning', army: { ant: 18 },
+                    ability: { points: { ant: 0.45 }, text: 'Ants take only 0.45 Leadership' } },
+                { name: 'Tamsin Threelegs', leader: 'shrooms', fav: 'log', skill: 'pathfinding', army: { ant: 1, spider: 2 },
+                    ability: { points: { spider: 4 }, text: 'Spiders take only 4 Leadership' } },
+                { name: 'Orb', leader: 'shrooms', fav: 'pow', skill: 'resistance', army: { ant: 10, spider: 1 },
+                    ability: { silences: 1, text: 'Enemy heroes cannot cast level 1 spells in battle' } },
+                { name: 'Kessith', leader: 'shrooms', fav: 'know', props: { pow: 6, know: 6, log: 1, init: 1 }, skill: 'mysticism', army: { ant: 5, queenbug: 3 },
+                    ability: { spell: 'blink', more: () => 1, text: 'Can cast Blink from the start, and it reaches 1 square further' } },
+                { name: 'Humm', leader: 'shrooms', fav: 'lead', props: { lead: 55, log: 3 }, skill: 'tradesman', army: { ant: 10, queenbug: 2 },
+                    ability: { gold: 750, text: 'Earns 750 gold a day' } },
+                { name: 'Pip', leader: 'shrooms', fav: 'log', props: { pow: 1, know: 1, log: 12, init: 1 }, skill: 'scouting', army: { ant: 5, ladybug: 1 },
+                    ability: { sight: 5, text: '+5 sight' } },
             ],
         },
         promoters: {
@@ -231,7 +237,7 @@
         bolt: { name: 'Magic Bolt', level: 1, mana: 10, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(boltLimit(p))}. Heroes are immune.` },
         haste: { name: 'Haste', level: 1, mana: 10, where: 'battle', target: 'ally', text: p => `For ${hasteTurns(p)} of your turns, this one included, one of your pieces worth ${HASTE_FROM} points or more can also move like a queen, without capturing. Not for heroes.` },
         ants: { name: 'Myrmecology', level: 1, mana: 10, where: 'battle', target: 'none', text: p => `Summons ${antCount(p) === 1 ? '1 Ant on a random empty square. It' : `${antCount(p)} Ants on random empty squares. They`} can move from your next turn on and will fight until the battle ends.` },
-        blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'piece-then-empty', text: p => `Moves one of your pieces, heroes included, up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
+        blink: { name: 'Blink', level: 1, mana: 5, where: 'battle', target: 'piece-then-empty', text: (p, more) => `Moves one of your pieces, heroes included, up to ${squares(blinkRange(p) + (more || 0))} in a straight or diagonal line onto an empty square, jumping over anything. It cannot move again this turn.` },
         stone: { name: 'Stone Wall', level: 1, mana: 5, where: 'battle', target: 'empty', text: p => `Walls off an empty square for ${turns(wallTurns(p))}. Nothing can enter it, but pieces that jump can pass over.` },
         clairvoyance: { name: 'Clairvoyance', level: 1, mana: 20, where: 'battle', target: 'none', text: () => 'Takes the battle back to the start of your previous turn, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         polymorph: { name: 'Polymorph', level: 1, mana: 10, where: 'battle', target: 'enemy', text: (p, more) => `Turns one enemy piece into a Knight for ${turns(morphTurns(p) + (more || 0))}. Heroes are immune.` },
@@ -240,7 +246,7 @@
         sword: { name: 'Magic Sword', level: 2, mana: 10, where: 'battle', target: 'enemy', text: (p, more) => `Destroys one enemy piece worth up to ${fmt(swordLimit(p) + (more || 0))}. Heroes are immune.` },
         storm: { name: 'Magic Storm', level: 2, mana: 20, where: 'battle', target: 'area', text: (p, more) => `Destroys every enemy piece worth up to ${fmt(boltLimit(p) + (more || 0))} in a 2 by 2 area. Heroes are immune.` },
         freeze: { name: 'Freeze', level: 2, mana: 10, where: 'battle', target: 'enemy', text: p => `One enemy piece worth up to ${fmt(freezeLimit(p))} cannot move for ${turns(FREEZE_TURNS)}. Heroes are immune.` },
-        flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Blink for any piece on the board but the enemy hero: up to ${blinkRange(p)} ${blinkRange(p) === 1 ? 'square' : 'squares'} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
+        flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Blink for any piece on the board but the enemy hero: up to ${squares(blinkRange(p))} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
         brood: { name: 'Myrmecology 2', level: 2, mana: 15, where: 'battle', target: 'empty', text: () => 'Summons a Queen Bug on an empty square of your choice. She can lay Ants from your next turn on and fights until the battle ends. Ants she lays on the enemy half march back toward your side.' },
         astrology: { name: 'Astrology', level: 2, mana: 30, where: 'battle', target: 'none', text: () => 'Takes the battle two of your turns back, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
@@ -266,6 +272,7 @@
     function wallTurns(p) { return 1 + Math.floor(p / 4); }
     function morphTurns(p) { return 1 + Math.floor(p / 5); }
     function turns(n) { return n === 1 ? '1 enemy turn' : `${n} enemy turns`; }
+    function squares(n) { return n === 1 ? '1 square' : `${n} squares`; }
     function blinkRange(p) { return 1 + p; }
     function fmt(n) { return String(Math.round(n * 10) / 10); }
 

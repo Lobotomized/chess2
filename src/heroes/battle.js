@@ -496,6 +496,7 @@
         if (B.phase !== 'fight' || B.state.turn !== color) return 'Not your turn';
         if (B.quiet) return 'Not during extra moves';
         if (s.castPly === B.ply) return 'One spell per turn';
+        if (C.abilityOf(foeHero(B, color)).silences === D.SPELLS[id].level) return `${foeHero(B, color).name} blocks level ${D.SPELLS[id].level} spells`;
         if (C.wisdomFor(h, id)) return C.wisdomFor(h, id);
         if (h.mana < costOf(B, color, id)) return 'Not enough mana';
         if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
@@ -556,7 +557,7 @@
         if (id === 'stone' || id === 'brood') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
         if (AREAS[id]) return spots(B.state.board.filter(s => areaHits(B, color, id, s).length));
         if (id === 'blink' || id === 'flash') {
-            const range = D.blinkRange(pow), p = first && at(B, first.x, first.y);
+            const range = D.blinkRange(pow) + C.spellBonus(h, id), p = first && at(B, first.x, first.y);
             return first ? (p ? blinkSquares(B, p, range) : []) : spots(B.state.pieces.filter(q => (q.color === color || (id === 'flash' && q.cid !== 'hero')) && blinkSquares(B, q, range).length));
         }
         return [];
