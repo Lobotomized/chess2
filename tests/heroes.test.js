@@ -308,6 +308,7 @@ describe('adventure rules', () => {
         ['bugs', 'Humm', { pow: 3, know: 3, lead: 55, log: 3, init: 3 }],
         ['bugs', 'Pip', { pow: 1, know: 1, lead: 43, log: 12, init: 1 }],
         ['promoters', 'Eirik', { pow: 1, know: 1, lead: 50, log: 2, init: 1 }],
+        ['cyborgs', 'Dr. Ohm', { pow: 4, know: 3, lead: 23, log: 1, init: 1 }],
         ['bugs', 'Kessith', { pow: 6, know: 6, lead: 43, log: 1, init: 1 }],
         ['classic', 'Ruy', { pow: 1, know: 1, lead: 28, log: 7, init: 2 }],
         ['classic', 'Petra', { pow: 6, know: 3, lead: 28, log: 1, init: 1 }],

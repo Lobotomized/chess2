@@ -169,7 +169,7 @@
                 { name: 'Ada Coil', leader: 'empowered', fav: 'pow', skill: 'resistance', army: { cyborg: 5, executor: 2 } },
                 { name: 'Brunt and Bolt', leader: 'twocrystals', fav: 'lead', skill: 'estates', army: { cyborg: 7, executor: 1 } },
                 { name: 'Vex', leader: 'empowered', fav: 'log', skill: 'scouting', army: { cyborg: 3, executor: 3 } },
-                { name: 'Dr. Ohm', leader: 'crystal', fav: 'know', skill: 'wisdom', army: { cyborg: 4, bootvessel: 3 } },
+                { name: 'Dr. Ohm', leader: 'crystal', fav: 'know', props: { pow: 4, log: 1, init: 1 }, skill: 'wisdom', army: { cyborg: 4, bootvessel: 3 } },
                 { name: 'Flux and Gauss', leader: 'twocrystals', fav: 'pow', skill: 'learning', army: { cyborg: 6, bootvessel: 2 } },
             ],
         },
