@@ -889,14 +889,29 @@
         h.owner = null; h.x = h.y = -1;
     }
     function surrenderCost(G, h) {
-        return Math.max(500, Math.round(armyValue(h.army) * 60 / 50) * 50);
+        return Math.max(500, Math.round(armyValue(h.army) * 60 * [1, 0.8, 0.6, 0.4][skillRank(h, 'diplomacy')] / 50) * 50);
     }
     // Neutral creatures may flee from or join a much stronger hero.
     function neutralMood(G, ctx) {
         if (!ctx.monster) return 'fight';
         const m = G.objects[ctx.monster];
         const ratio = attackerPower(G, ctx) / Math.max(0.5, defenderPower(G, ctx));
+        const dip = skillRank(G.heroes[ctx.att], 'diplomacy'), all = stacks(m.army);
+        // Bugs cannot be talked to, nor can a group with a Bug in it
+        const deaf = all.some(a => D.FACTIONS.bugs.tiers.includes(a.cid));
+        if (ratio >= 1.5 && dip && !deaf && all.some(a => mayLead(a.cid, G.heroes[ctx.att].leader)) && m.temper < 0.2 * dip + 0.05) return 'join';
         return ratio >= 4 && m.temper < 0.75 ? 'flee' : 'fight';
+    }
+    function joinArmy(G, ctx) {
+        const h = G.heroes[ctx.att], m = G.objects[ctx.monster];
+        let all = true;
+        for (const s of stacks(m.army)) {
+            const n = Math.min(s.n, roomFor(h, s.cid));
+            if (n < s.n) all = false;
+            if (n && !addToArmy(h.army, s.cid, n)) all = false;
+        }
+        removeObject(G, m);
+        return all;
     }
     function letFlee(G, ctx) { removeObject(G, G.objects[ctx.monster]); }
 
@@ -912,7 +927,12 @@
             if (hasBuilding(t, 'silo')) { out.wood++; out.ore++; out[D.FACTIONS[t.faction].rare]++; }
         }
         for (const o of Object.values(G.objects)) if (o.type === 'mine' && o.owner === pid) out[o.res] += MINES[o.res].n;
-        for (const h of heroesOf(G, pid)) out.gold += [0, 125, 250, 500][skillRank(h, 'estates')] + sumArt(h, 'gold');
+        for (const h of heroesOf(G, pid)) {
+            out.gold += [0, 125, 250, 500][skillRank(h, 'estates')] + sumArt(h, 'gold');
+            const trade = skillRank(h, 'tradesman');
+            for (const r of ['wood', 'ore']) out[r] += [0, 2, 5, 5][trade];
+            if (trade >= 3) for (const r of D.RARE) out[r]++;
+        }
         if (!p.human) out.gold = Math.round(out.gold * D.DIFFICULTY[G.difficulty].aiIncome);
         return out;
     }
@@ -989,7 +1009,7 @@
     // ---- Spells ----
     // Games saved before the spells were redone still hold the old ones.
     // Skills that no longer exist become another one at the same rank, one the hero does not have yet.
-    const SKILL_NOW = { tactics: 'learning', diplomacy: 'estates' };
+    const SKILL_NOW = { tactics: 'learning' };
     function renewSkills(skills) {
         const out = {};
         for (const [s, rank] of Object.entries(skills)) {
@@ -1144,6 +1164,7 @@
             case 'battle': {
                 const ctx = ev.ctx;
                 const mood = neutralMood(G, ctx);
+                if (mood === 'join') { joinArmy(G, ctx); return true; }
                 if (mood === 'flee') { letFlee(G, ctx); return true; }
                 await aiFight(G, ctx, hooks);
                 return !!G.heroes[h.id];
@@ -1496,7 +1517,7 @@
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,
         flood, pathFrom, findPath, planPath, stepCost, stepHero, openChest,
         battleContext, initiatives, playsFirst, defenderArmy, defenderOwner, defenderName, defenderPower, attackerPower, autoResolve, finishBattle, surrenderCost,
-        neutralMood, letFlee, dismissHero, castMapSpell,
+        neutralMood, joinArmy, letFlee, dismissHero, castMapSpell,
         week, dayOfWeek, dateText, endTurn, checkEliminated, aiTurn, aiTown, newGame,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

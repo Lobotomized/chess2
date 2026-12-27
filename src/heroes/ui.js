@@ -529,7 +529,10 @@
             }
             case 'battle': {
                 const mood = C.neutralMood(G, ev.ctx);
-                if (mood === 'flee' && await ask('They are running', `<p>${esc(C.defenderName(G, ev.ctx))} see your army and scatter. Let them go?</p>`, [['fight', 'Chase them', 'alt'], ['go', 'Let them go']]) !== 'fight') { C.letFlee(G, ev.ctx); return true; }
+                if (mood === 'join') {
+                    const m = G.objects[ev.ctx.monster];
+                    if (await ask('They want to join', `<p>The creatures would rather serve ${esc(h.name)} than fight.</p>${U.slotsHtml(m.army, { dark: true })}`, [['no', 'Fight them', 'alt'], ['yes', 'Take them in']]) !== 'no') { if (!C.joinArmy(G, ev.ctx)) toast(`${esc(h.name)} could not lead all of them.`); return true; }
+                } else if (mood === 'flee' && await ask('They are running', `<p>${esc(C.defenderName(G, ev.ctx))} see your army and scatter. Let them go?</p>`, [['fight', 'Chase them', 'alt'], ['go', 'Let them go']]) !== 'fight') { C.letFlee(G, ev.ctx); return true; }
                 const r = await battle(ev.ctx, !ev.zone);
                 if (r && r.winner === 'att' && ev.ctx.town && G.heroes[h.id]) { // the winner marches into the town
                     const t = G.towns[ev.ctx.town], next = C.stepHero(G, h, t.x, t.y);

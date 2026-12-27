@@ -124,13 +124,13 @@ describe('adventure rules', () => {
         for (const k of Object.keys(step)) for (let tier = 1; tier <= 5; tier++) expect(pure).toContain(k + tier);
         expect(D.ARTIFACTS.hourglass.tier).toBe(5);
     });
-    test('Scouting doubles, and removed skills become others at the same rank', () => {
+    test('Scouting doubles, and a removed skill becomes another at the same rank', () => {
         const G = game(), h = first(G);
         h.worn = [];
         expect([0, 1, 2, 3].map(r => { h.skills = r ? { scouting: r } : {}; return C.sightOf(h); })).toEqual([5, 7, 9, 13]);
         h.skills = { tactics: 3, diplomacy: 2, medic: 1 };
         C.renewSpells(G);
-        expect(h.skills).toEqual({ learning: 3, estates: 2, medic: 1 });
+        expect(h.skills).toEqual({ learning: 3, diplomacy: 2, medic: 1 });
         h.skills = { learning: 1, tactics: 2 };
         C.renewSpells(G);
         expect(h.skills.learning).toBe(1);
@@ -191,6 +191,24 @@ describe('adventure rules', () => {
             expect(both[0].queen).toBe(1);
             expect(both[1]).toBe(3);
         }
+    });
+    test('Tradesman brings resources every day, and heroes add up', () => {
+        const G = game(), h = first(G), other = C.heroesOf(G, 1)[0];
+        h.skills = {};
+        const base = C.income(G, 0), more = () => { const now = C.income(G, 0); return D.RESOURCES.map(r => now[r] - base[r]); };
+        const got = [1, 2, 3].map(r => { h.skills = { tradesman: r }; return more(); });
+        expect(got).toEqual([[2, 2, 0, 0, 0, 0, 0], [5, 5, 0, 0, 0, 0, 0], [5, 5, 1, 1, 1, 1, 0]]);
+        G.players[0].heroes.push(other.id); other.owner = 0; other.skills = { tradesman: 1 }; other.worn = [];
+        expect(more()).toEqual([7, 7, 1, 1, 1, 1, 0]);
+    });
+    test('Diplomacy wins over neutral creatures, but never Bugs', () => {
+        const G = game(), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster');
+        const mood = (rank, army) => { h.skills = rank ? { diplomacy: rank } : {}; m.army = army; m.temper = 0.6; return C.neutralMood(G, C.battleContext(G, h, { monster: m })); };
+        h.army = [{ cid: 'queen', n: 1 }, { cid: 'rook', n: 1 }];
+        const pawns = [{ cid: 'pawn', n: 5 }];
+        expect([0, 1, 2, 3].map(r => mood(r, pawns))).toEqual(['fight', 'fight', 'fight', 'join']);
+        expect(mood(3, [{ cid: 'ant', n: 7 }])).toBe('fight');
+        expect(mood(3, [{ cid: 'pawn', n: 4 }, { cid: 'queenbug', n: 1 }])).toBe('fight');
     });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
