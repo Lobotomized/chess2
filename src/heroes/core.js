@@ -11,7 +11,7 @@
     const HIRE_COST = 2500;
     const XP_PER_VALUE = 50;
     // Computer players leave everybody's towns and heroes alone until this day.
-    const TRUCE = { easy: 29, normal: 22, hard: 15 };
+    const TRUCE = { easy: 29, normal: 22, hard: 15, veryhard: 15 };
     const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
 
     // obstacle ids

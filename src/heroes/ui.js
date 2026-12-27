@@ -57,7 +57,7 @@
                     <span class="art">${U.spriteImg('town' + k, A.town(k, 1), '').replace('<img', '<img style="width:100%"')}</span><b>${D.FACTIONS[k].name}</b>
                     <span class="crew">${D.FACTIONS[k].tiers.map(c => U.creatureImg(c)).join('')}</span></button>`).join('')}</div>
                 ${heroChoice()}
-                <div class="opts"><div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']])}</div><div>Map${seg('size', [[36, 'Small'], [48, 'Medium'], [60, 'Large']])}</div><div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']])}</div></div>
+                <div class="opts"><div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']])}</div><div>Map${seg('size', [[36, 'Small'], [48, 'Medium'], [60, 'Large']])}</div><div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['veryhard', 'Very hard']])}</div></div>
                 <div class="row apart"><span class="row"><a class="btn alt" href="/single-player" style="text-decoration:none">Back</a><button class="btn alt" data-go="help">How to play</button></span><button class="btn big" data-go="new">Start</button></div>
             </div>`;
     }
@@ -170,6 +170,7 @@
     // ==== Panels ====
     function update() {
         if (!G) return;
+        for (const h of C.heroesOf(G, me.id)) C.reveal(G, me.id, h.x, h.y, C.sightOf(h)); // a new artifact or skill shows at once
         dirty = true; fogPic = null;
         const inc = C.income(G, me.id);
         $('#res').innerHTML = D.RESOURCES.map(k => `<span class="res" title="${k}, +${inc[k]} a day">${U.resImg(k)}<span class="num">${me.res[k]}</span></span>`).join('') + `<span id="date">${C.dateText(G)}</span>`;

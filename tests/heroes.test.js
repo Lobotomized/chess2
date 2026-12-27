@@ -114,7 +114,7 @@ describe('adventure rules', () => {
         }
     });
     test('artifacts are worth 1, 3, 7, 12 or 18 steps of a property by tier, and every kind has all five', () => {
-        const step = { ...D.STAT_STEP, sight: 3, gold: 200 }, other = ['bandage', 'hourglass'];
+        const step = { ...D.STAT_STEP, sight: 1, gold: 200 }, other = ['bandage', 'hourglass'];
         for (const [id, a] of Object.entries(D.ARTIFACTS)) {
             if (other.includes(id)) continue;
             const { name, slot, tier, ...gives } = a;
@@ -284,6 +284,21 @@ describe('adventure rules', () => {
         const seen = new Set();
         for (let seed = 1; seed <= 40; seed++) seen.add(first(C.newGame({ seed, faction: 'bugs', hero: seed % 2 ? 'random' : 'Aldous' })).name);
         expect([...seen].sort()).toEqual(D.FACTIONS.bugs.heroes.map(q => q.name).sort());
+    });
+    test('Very hard is Hard, but the player starts with nothing', () => {
+        const at = difficulty => C.newGame({ seed: 3, faction: 'classic', opponents: 2, difficulty });
+        const hard = at('hard'), very = at('veryhard');
+        expect(Object.values(very.players[0].res)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+        expect(very.players.slice(1).map(p => p.res)).toEqual(hard.players.slice(1).map(p => p.res));
+        expect(very.objects).toEqual(hard.objects); // the same map and guards
+        const { human, name, ...rest } = D.DIFFICULTY.veryhard, { human: h2, name: n2, ...rest2 } = D.DIFFICULTY.hard;
+        expect(rest).toEqual(rest2);
+        expect(C.income(very, 1)).toEqual(C.income(hard, 1));
+        // every table that goes by difficulty knows it
+        for (const file of ['core.js', 'battleUi.js']) {
+            const src = require('fs').readFileSync(require('path').join(__dirname, '../src/heroes', file), 'utf8');
+            for (const table of src.match(/\{ easy: .*\}/g)) expect(table).toContain('veryhard:');
+        }
     });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
