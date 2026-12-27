@@ -153,7 +153,7 @@
                 { name: 'Dr. Marrow', leader: 'doctor', fav: 'pow', skill: 'wisdom', army: { pikeman: 7, gargoyle: 1 } },
                 { name: 'Sigrid and Dr. Pall', leader: 'twokings', fav: 'lead', skill: 'diplomacy', army: { swordsman: 3, fencer: 1, gargoyle: 1 } },
                 { name: 'Dr. Vesper', leader: 'doctor', fav: 'know', skill: 'resistance', army: { pikeman: 3, gargoyle: 2 } },
-                { name: 'Eirik', leader: 'northking', fav: 'log', skill: 'marching', army: { swordsman: 3, fencer: 2 } },
+                { name: 'Eirik', leader: 'northking', fav: 'log', props: { pow: 1, know: 1, lead: 50, log: 2, init: 1 }, skill: 'marching', army: { swordsman: 3, fencer: 2 } },
                 { name: 'Yrsa and Dr. Crake', leader: 'twokings', fav: 'pow', skill: 'mysticism', army: { pikeman: 6, shield: 2 } },
             ],
         },
