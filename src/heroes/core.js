@@ -201,12 +201,16 @@
             skills: { [born.skill]: 1 }, spells: [], worn: [], pack: [], army: [], move: 0, mana: 0, visited: [], stables: false,
         };
         if (born.fav === 'pow' || born.fav === 'know') h.spells.push(pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1 && D.SPELLS[s].where === 'battle' && s !== abilityOf(h).spell)));
-        learnOwnSpell(h);
+        learnGivenSpells(h);
         h.army = bornArmy(born);
         h.mana = manaMax(h);
         return h;
     }
-    function learnOwnSpell(h) { const own = abilityOf(h).spell; if (own && !h.spells.includes(own)) h.spells.push(own); }
+    // The spell of the hero's own ability, and every level 1 spell for Expert Learning.
+    function learnGivenSpells(h) {
+        const own = abilityOf(h).spell, all = skillRank(h, 'learning') >= 3 ? Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1) : [];
+        for (const id of own ? [own, ...all] : all) if (!h.spells.includes(id)) h.spells.push(id);
+    }
     // Every named hero exists once: hired, waiting in a tavern, or in the pool.
     // Saved games can still hold heroes who were since removed: they play on, but are not offered again.
     const bornAs = c => D.FACTIONS[c.faction].heroes.find(q => q.name === c.name);
@@ -299,7 +303,7 @@
         while (out.length < 2 && (up.length || fresh.length)) out.push(up.shift() || fresh.shift());
         return out;
     }
-    function learnSkill(h, id) { h.skills[id] = Math.min(3, (h.skills[id] || 0) + 1); }
+    function learnSkill(h, id) { h.skills[id] = Math.min(3, (h.skills[id] || 0) + 1); learnGivenSpells(h); }
 
     function wornCount(h, slot) { return h.worn.filter(a => D.ARTIFACTS[a].slot === slot).length; }
     function giveArtifact(h, id) {
@@ -1060,8 +1064,8 @@
         const swap = list => [...new Set(list.map(s => now[s] || s).filter(s => D.SPELLS[s]))];
         for (const h of [...Object.values(G.heroes), ...Object.values(G.heroes_off)]) {
             h.spells = swap(h.spells);
-            learnOwnSpell(h);
             h.skills = renewSkills(h.skills);
+            learnGivenSpells(h);
             if (h.init === undefined) h.init = D.LEADERS[h.leader].props.init; // saved before Initiative existed
         }
         for (const t of Object.values(G.towns)) t.spells = [swap(t.spells[0]), [...new Set([...swap(t.spells[1]), 'fireball'])].filter(q => q !== 'blink').slice(0, 2), swap([...t.spells[2], 'revive', 'apocalypse']).slice(0, 2)];

@@ -226,7 +226,7 @@
         scouting: { name: 'Scouting', text: ['+3 sight', '+6 sight', '+9 sight'] },
         estates: { name: 'Estates', text: ['+125 gold a day', '+250 gold a day', '+500 gold a day'] },
         tradesman: { name: 'Tradesman', text: ['+2 wood and +2 ore a day', '+5 wood and +5 ore a day', '+5 wood, +5 ore and +1 of each rare resource a day'] },
-        learning: { name: 'Learning', text: ['+20% experience', '+40% experience', '+60% experience'] },
+        learning: { name: 'Learning', text: ['+20% experience', '+40% experience', '+60% experience, and knows every level 1 spell'] },
         wisdom: { name: 'Wisdom', text: ['Can cast level 2 spells', 'Can cast level 2 and 3 spells', 'Can cast every spell, and all spells cost 20% less mana'] },
         mysticism: { name: 'Mysticism', text: ['+10 mana a day', '+20 mana a day', '+40 mana a day'] },
         resistance: { name: 'Magic Resistance', text: ['Enemy spells cost 20% more mana in battle', 'Enemy spells cost 50% more mana in battle', 'Enemy spells cost 100% more mana in battle'] },

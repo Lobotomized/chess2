@@ -467,6 +467,21 @@ describe('adventure rules', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
         expect(got).toEqual([100, 120, 140, 160]);
     });
+    test('Expert Learning teaches every level 1 spell, in saved games too', () => {
+        const G = game(), h = first(G), all = Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === 1).sort();
+        const ones = () => h.spells.filter(s => D.SPELLS[s].level === 1).sort();
+        h.name = 'Nobody'; h.skills = {}; h.spells = ['bolt', 'fireball'];
+        C.learnSkill(h, 'learning'); C.learnSkill(h, 'learning');
+        expect(h.spells).toEqual(['bolt', 'fireball']);
+        C.learnSkill(h, 'learning');
+        expect(ones()).toEqual(all);
+        expect(all).toContain('sight');
+        expect(h.spells).toContain('fireball');
+        expect(new Set(h.spells).size).toBe(h.spells.length);
+        h.spells = [];
+        C.renewSpells(G);
+        expect(ones()).toEqual(all);
+    });
     test('gold artifacts pay every day, and the Chess Clock gives one opening move only', () => {
         const G = game(), h = first(G);
         h.worn = [];
