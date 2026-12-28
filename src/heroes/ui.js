@@ -601,7 +601,7 @@
             if (!h) continue;
             sound('level');
             const choices = u.choices.filter(id => C.skillRank(h, id) < 3);
-            const v = await dialog(`<h2>${esc(h.name)} reaches level ${u.level}</h2><p>+${D.STAT_STEP[u.stat]} ${D.STAT_NAMES[u.stat]}.${choices.length ? ' Pick a skill:' : ''}</p>${choices.map(id => skillPick(h, id)).join('')}${choices.length ? '' : '<div class="row end"><button class="btn" data-close="">OK</button></div>'}`, { fixed: true }).done;
+            const v = await dialog(`<h2>${esc(h.name)} reaches level ${u.level}</h2><p>+${D.STAT_STEP[u.stat]} ${D.STAT_NAMES[u.stat]}.${u.also ? ` Special ability: +${D.STAT_STEP[u.also]} ${D.STAT_NAMES[u.also]}.` : ''}${choices.length ? ' Pick a skill:' : ''}</p>${choices.map(id => skillPick(h, id)).join('')}${choices.length ? '' : '<div class="row end"><button class="btn" data-close="">OK</button></div>'}`, { fixed: true }).done;
             if (v) C.learnSkill(h, v);
             update();
         }
