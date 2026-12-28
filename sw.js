@@ -15,6 +15,7 @@ const urlsToCache = [
   '/manifest.json',
   '/sw.js',
   '/src/auth.js',
+  '/src/menus.css',
   '/src/modal.js',
   '/src/jsonfn.js',
   '/src/coreAlgorithms.js',

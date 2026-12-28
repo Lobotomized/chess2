@@ -54,15 +54,15 @@
     // start on, `props` the five properties of a level 1 hero, and `worth` what
     // they add to an army when a battle is settled without a board.
     const LEADERS = {
-        king: { name: 'King', factories: ['simpleKingFactory'], icons: ['King'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 28, log: 3, init: 3 }, text: 'One King. Capture him and the battle is over.' },
-        hats: { name: 'Two Hats', factories: ['hatFactory', 'hatFactory'], icons: ['Hat', 'Hat'], slots: [3, 4], worth: 8, props: { pow: 1, know: 1, lead: 18, log: 1, init: 1 }, text: 'Two Hats that move like rooks and also step diagonally. Losing either one loses the battle.' },
-        shrooms: { name: 'Two Shrooms', factories: ['shroomFactory', 'shroomFactory'], icons: ['Shroom', 'Shroom'], slots: [0, 7], worth: 0, props: { pow: 3, know: 3, lead: 43, log: 5, init: 3 }, text: 'Two Shrooms that cannot move. If one falls, your big bugs become weaker. If both fall, the battle is lost.' },
-        doctor: { name: 'Plague Doctor', factories: ['plagueDoctor'], icons: ['PlagueDoctor'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 33, log: 2, init: 2 }, text: 'Moves like a king and brings Gargoyles to life by advancing. He wins at once if he reaches the last row.' },
-        northking: { name: 'Northern King', factories: ['northernKing'], icons: ['NorthernKing'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 34, log: 2, init: 2 }, text: 'Moves like a king and brings Fencers to life by advancing. He wins at once if he reaches the last row.' },
-        twokings: { name: 'Doctor and King', factories: ['plagueDoctor', 'northernKing'], icons: ['PlagueDoctor', 'NorthernKing'], slots: [3, 4], worth: 3, props: { pow: 1, know: 1, lead: 30, log: 1, init: 1 }, text: 'A Plague Doctor and a Northern King. Both must be captured to beat them, and either one wins at once on the last row.' },
-        crystal: { name: 'Crystal', factories: ['crystalFactory'], icons: ['Crystal'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 23, log: 2, init: 2 }, text: 'Moves like a king and can swap with a friendly neighbour.' },
-        empowered: { name: 'Empowered Crystal', factories: ['empoweredCrystalFactory'], icons: ['CrystalEmpowered'], slots: [4], worth: 3, props: { pow: 2, know: 1, lead: 22, log: 1, init: 1 }, text: 'Slides like a queen but lands only on every second square, and can swap with a friendly neighbour.' },
-        twocrystals: { name: 'Two Crystals', factories: ['crystalFactory', 'empoweredCrystalFactory'], icons: ['Crystal', 'CrystalEmpowered'], slots: [1, 6], worth: 5, props: { pow: 1, know: 1, lead: 18, log: 1, init: 1 }, text: 'A Crystal and an Empowered Crystal. Both must be captured to beat them.' },
+        king: { name: 'King', factories: ['simpleKingFactory'], icons: ['King'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 24, log: 2, init: 2 }, text: 'One King. Capture him and the battle is over.' },
+        hats: { name: 'Two Hats', factories: ['hatFactory', 'hatFactory'], icons: ['Hat', 'Hat'], slots: [3, 4], worth: 8, props: { pow: 1, know: 1, lead: 20, log: 1, init: 1 }, text: 'Two Hats that move like rooks and also step diagonally. Losing either one loses the battle.' },
+        shrooms: { name: 'Two Shrooms', factories: ['shroomFactory', 'shroomFactory'], icons: ['Shroom', 'Shroom'], slots: [0, 7], worth: 0, props: { pow: 2, know: 2, lead: 36, log: 4, init: 2 }, text: 'Two Shrooms that cannot move. If one falls, your big bugs become weaker. If both fall, the battle is lost.' },
+        doctor: { name: 'Plague Doctor', factories: ['plagueDoctor'], icons: ['PlagueDoctor'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 28, log: 2, init: 1 }, text: 'Moves like a king and brings Gargoyles to life by advancing. He wins at once if he reaches the last row.' },
+        northking: { name: 'Northern King', factories: ['northernKing'], icons: ['NorthernKing'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 28, log: 2, init: 1 }, text: 'Moves like a king and brings Fencers to life by advancing. He wins at once if he reaches the last row.' },
+        twokings: { name: 'Doctor and King', factories: ['plagueDoctor', 'northernKing'], icons: ['PlagueDoctor', 'NorthernKing'], slots: [3, 4], worth: 3, props: { pow: 1, know: 1, lead: 20, log: 1, init: 1 }, text: 'A Plague Doctor and a Northern King. Both must be captured to beat them, and either one wins at once on the last row.' },
+        crystal: { name: 'Crystal', factories: ['crystalFactory'], icons: ['Crystal'], slots: [4], worth: 1, props: { pow: 2, know: 2, lead: 24, log: 2, init: 2 }, text: 'Moves like a king and can swap with a friendly neighbour.' },
+        empowered: { name: 'Empowered Crystal', factories: ['empoweredCrystalFactory'], icons: ['CrystalEmpowered'], slots: [4], worth: 3, props: { pow: 2, know: 1, lead: 24, log: 1, init: 1 }, text: 'Slides like a queen but lands only on every second square, and can swap with a friendly neighbour.' },
+        twocrystals: { name: 'Two Crystals', factories: ['crystalFactory', 'empoweredCrystalFactory'], icons: ['Crystal', 'CrystalEmpowered'], slots: [1, 6], worth: 5, props: { pow: 1, know: 1, lead: 16, log: 1, init: 1 }, text: 'A Crystal and an Empowered Crystal. Both must be captured to beat them.' },
     };
 
     // terrain ids: 0 grass, 1 mire, 2 snow, 3 ash, 4 sand, 5 heath
@@ -77,6 +77,9 @@
 
     // The five races of the normal game. `captain` is the hero piece that leads a
     // town's garrison. A hero's `fav` property starts one step higher.
+    // Heroes with the same hero piece start with the same number of steps in all, see
+    // STAT_STEP: Shrooms 20, King, Northern King, Doctor and Crystal 15, Empowered
+    // Crystal 12, Hats and Doctor and King 10, Two Crystals 9. `props` must keep to it.
     const FACTIONS = {
         classic: {
             name: 'Classic', townKind: 'Castle', terrain: 0, rare: 'gems', captain: 'king',
@@ -90,13 +93,13 @@
             heroes: [
                 { name: 'Aldous', leader: 'king', fav: 'lead', skill: 'diplomacy', army: { pawn: 11 },
                     ability: { gold: 750, text: 'Earns 750 gold a day' } },
-                { name: 'Petra', leader: 'king', fav: 'know', props: { pow: 6, log: 1, init: 1 }, skill: 'wisdom', army: { pawn: 5, bishop: 2 },
+                { name: 'Petra', leader: 'king', fav: 'know', props: { pow: 5, lead: 20, log: 1, init: 1 }, skill: 'wisdom', army: { pawn: 5, bishop: 2 },
                     ability: { spell: 'sword', more: () => 1, text: 'Can cast Magic Sword from the start, and it destroys pieces worth 1 point more' } },
-                { name: 'Ruy', leader: 'king', fav: 'log', props: { pow: 1, know: 1, log: 7, init: 2 }, skill: 'marching', army: { pawn: 3, knight: 3 },
+                { name: 'Ruy', leader: 'king', fav: 'log', props: { pow: 1, know: 1, log: 6, init: 1 }, skill: 'marching', army: { pawn: 3, knight: 3 },
                     ability: { speed: 15, text: '+15% movement on the map' } },
                 { name: 'Caissa', leader: 'king', fav: 'pow', skill: 'intelligence', army: { pawn: 3, bishop: 5 },
                     ability: { points: { bishop: 2.5 }, text: 'Bishops take only 2.5 Leadership' } },
-                { name: 'Gideon', leader: 'king', fav: 'lead', props: { pow: 1, know: 1, log: 4, init: 4 }, skill: 'medic', army: { pawn: 7, rook: 2 },
+                { name: 'Gideon', leader: 'king', fav: 'lead', props: { pow: 1, know: 1, log: 3, init: 3 }, skill: 'medic', army: { pawn: 7, rook: 2 },
                     ability: { points: { rook: 4 }, text: 'Rooks take only 4 Leadership' } },
                 { name: 'Maud', leader: 'king', fav: 'log', skill: 'scouting', army: { pawn: 5, knight: 5 },
                     ability: { points: { knight: 2 }, text: 'Knights take only 2 Leadership' } },
@@ -111,7 +114,7 @@
             special: { name: 'Moon Pool', text: 'Heroes who start the day here have their mana filled to double the maximum.', effect: 'moonpool', req: ['mage1'] },
             towns: ['Frosthollow', 'Lantern Wood', 'Pale Antler', 'Winterden'],
             heroes: [
-                { name: 'Bram', leader: 'hats', fav: 'lead', props: { pow: 0, lead: 34, log: 0, init: 0 }, skill: 'estates', army: { ghost: 18 },
+                { name: 'Bram', leader: 'hats', fav: 'lead', props: { pow: 0, lead: 36, log: 0, init: 0 }, skill: 'estates', army: { ghost: 18 },
                     ability: { points: { ghost: 0.4 }, text: 'Ghosts take only 0.4 Leadership' } },
                 { name: 'Isolde', leader: 'hats', fav: 'pow', skill: 'mysticism', army: { ghost: 7, horse: 1 },
                     ability: { points: { horse: 4.5 }, text: 'Unicorns take only 4.5 Leadership' } },
@@ -142,11 +145,11 @@
                     ability: { points: { spider: 4 }, text: 'Spiders take only 4 Leadership' } },
                 { name: 'Orb', leader: 'shrooms', fav: 'pow', skill: 'resistance', army: { ant: 10, spider: 1 },
                     ability: { silences: 1, text: 'Enemy heroes cannot cast level 1 spells in battle' } },
-                { name: 'Kessith', leader: 'shrooms', fav: 'know', props: { pow: 6, know: 6, log: 1, init: 1 }, skill: 'mysticism', army: { ant: 5, queenbug: 3 },
+                { name: 'Kessith', leader: 'shrooms', fav: 'know', props: { pow: 5, know: 5, lead: 32, log: 1, init: 1 }, skill: 'mysticism', army: { ant: 5, queenbug: 3 },
                     ability: { spell: 'ants', more: p => Math.floor(p * 5 / 12) - Math.floor(p / 3), text: 'Can cast Myrmecology from the start, and Power counts 25% more for it' } },
-                { name: 'Humm', leader: 'shrooms', fav: 'lead', props: { lead: 55, log: 3 }, skill: 'tradesman', army: { ant: 10, queenbug: 2 },
+                { name: 'Humm', leader: 'shrooms', fav: 'lead', props: { lead: 48, log: 2 }, skill: 'tradesman', army: { ant: 10, queenbug: 2 },
                     ability: { gold: 750, text: 'Earns 750 gold a day' } },
-                { name: 'Pip', leader: 'shrooms', fav: 'log', props: { pow: 1, know: 1, log: 12, init: 1 }, skill: 'scouting', army: { ant: 5, ladybug: 1 },
+                { name: 'Pip', leader: 'shrooms', fav: 'log', props: { pow: 1, know: 1, lead: 32, log: 9, init: 1 }, skill: 'scouting', army: { ant: 5, ladybug: 1 },
                     ability: { spell: 'brood', more: p => Math.floor(p / 3) - Math.floor(p / 4), text: 'Can cast Myrmecology 2 from the start, with 1 more Queen Bug for every 3 Power instead of 4' } },
             ],
         },
@@ -171,7 +174,7 @@
                 { name: 'Dr. Marrow', leader: 'doctor', fav: 'pow', skill: 'wisdom', army: { pikeman: 7, gargoyle: 1 } },
                 { name: 'Sigrid and Dr. Pall', leader: 'twokings', fav: 'lead', skill: 'diplomacy', army: { swordsman: 3, fencer: 1, gargoyle: 1 } },
                 { name: 'Dr. Vesper', leader: 'doctor', fav: 'know', skill: 'resistance', army: { pikeman: 3, gargoyle: 2 } },
-                { name: 'Eirik', leader: 'northking', fav: 'log', props: { pow: 1, know: 1, lead: 50, log: 2, init: 1 }, skill: 'marching', army: { swordsman: 3, fencer: 2 } },
+                { name: 'Eirik', leader: 'northking', fav: 'log', props: { pow: 1, know: 1, lead: 40, log: 2, init: 1 }, skill: 'marching', army: { swordsman: 3, fencer: 2 } },
                 { name: 'Yrsa and Dr. Crake', leader: 'twokings', fav: 'pow', skill: 'mysticism', army: { pikeman: 6, shield: 2 } },
             ],
         },
@@ -188,7 +191,7 @@
                 { name: 'Brunt and Bolt', leader: 'twocrystals', fav: 'lead', skill: 'estates', army: { cyborg: 7, executor: 1 } },
                 { name: 'Vex', leader: 'empowered', fav: 'log', skill: 'scouting', army: { cyborg: 3, executor: 3 } },
                 { name: 'Dr. Ohm', leader: 'crystal', fav: 'know', props: { pow: 4, log: 1, init: 1 }, skill: 'wisdom', army: { cyborg: 4, bootvessel: 3 } },
-                { name: 'Flux and Gauss', leader: 'twocrystals', fav: 'pow', skill: 'learning', army: { cyborg: 6, bootvessel: 2 } },
+                { name: 'Flux and Gauss', leader: 'twocrystals', fav: 'pow', props: { lead: 20, init: 0 }, skill: 'learning', army: { cyborg: 6, bootvessel: 2 } },
             ],
         },
     };
