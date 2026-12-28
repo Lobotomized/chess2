@@ -261,7 +261,7 @@
         sword: { name: 'Magic Sword', level: 2, mana: 10, where: 'battle', target: 'enemy', text: (p, more) => `Destroys one enemy piece worth up to ${fmt(swordLimit(p) + (more || 0))}. Heroes are immune.` },
         storm: { name: 'Magic Storm', level: 2, mana: 20, where: 'battle', target: 'area', text: (p, more) => `Destroys every enemy piece worth up to ${fmt(boltLimit(p) + (more || 0))} in a 2 by 2 area. Heroes are immune.` },
         freeze: { name: 'Freeze', level: 2, mana: 10, where: 'battle', target: 'enemy', text: p => `One enemy piece worth up to ${fmt(freezeLimit(p))} cannot move for ${turns(FREEZE_TURNS)}. Heroes are immune.` },
-        flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Blink for any piece on the board but the enemy hero: up to ${squares(blinkRange(p))} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
+        flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Moves any piece on the board but the enemy hero up to ${squares(blinkRange(p))} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
         brood: { name: 'Myrmecology 2', level: 2, mana: 15, where: 'battle', target: 'empty', text: (p, more) => { const n = broodCount(p) + (more || 0); return `Summons ${n === 1 ? 'a Queen Bug on an empty square of your choice. She can lay Ants from your next turn on and fights' : `${n} Queen Bugs, the first on an empty square of your choice and the rest on random ones. They can lay Ants from your next turn on and fight`} until the battle ends. Ants laid on the enemy half march back toward your side.`; } },
         astrology: { name: 'Astrology', level: 2, mana: 30, where: 'battle', target: 'none', text: () => 'Takes the battle two of your turns back, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
@@ -289,7 +289,7 @@
     function morphTurns(p) { return 1 + Math.floor(p / 5); }
     function turns(n) { return n === 1 ? '1 enemy turn' : `${n} enemy turns`; }
     function squares(n) { return n === 1 ? '1 square' : `${n} squares`; }
-    function blinkRange(p) { return 1 + p; }
+    function blinkRange(p) { return Math.floor((10 + p) / 10); }
     function fmt(n) { return String(Math.round(n * 10) / 10); }
 
     // Artifacts that raise properties, sight or income are worth 1, 3, 7, 12 or
