@@ -2,6 +2,7 @@
 const C = require('../src/heroes/core.js');
 const D = require('../src/heroes/data.js');
 const M = require('../src/heroes/templates.js');
+const MAPS = require('../src/heroes/maps.js');
 const R = require('../src/heroes/battle.js');
 const pieces = require('../pieceDefinitions.js');
 const { JSONfn } = require('../helperFunctions.js');
@@ -132,6 +133,136 @@ describe('map templates', () => {
         for (let i = 0; i < 500 && !G.over; i++) { await C.aiTurn(G, G.turn); C.endTurn(G); }
         expect(G.over).toBe('done');
     }, 30000);
+});
+
+describe('maps made by hand', () => {
+    const thing = (type, x, y, o) => MAPS.makeObject({ type, x, y, owner: null, ...o });
+    // two towns on open grass: Red on the left, Blue on the right
+    const duel = (...more) => { const m = MAPS.blank(36); m.objects.push(thing('town', 6, 18, { owner: 0 }), thing('town', 29, 18, { owner: 1 }), ...more); return m; };
+    const play = (map, o) => C.newGame({ seed: 5, faction: 'classic', difficulty: 'normal', map, ...o });
+    const found = (G, type) => Object.values(G.objects).filter(o => o.type === type);
+
+    test('the game has exactly what the map has', () => {
+        const m = duel(thing('mine', 12, 9, { res: 'gold', owner: 1 }), thing('monster', 15, 15, { army: [{ cid: 'rook', n: 4 }], mood: 'never', still: true }), thing('artifact', 20, 20, { art: 'gambit' }),
+            thing('resource', 3, 3, { res: 'gems', n: 7 }), thing('chest', 4, 30, { gold: 3000 }), thing('sign', 10, 25, { text: 'Turn back' }), thing('shrine', 22, 9, { spell: 'fireball' }), thing('vault', 25, 28, { gold: 9000, army: [{ cid: 'queen', n: 1 }] }));
+        m.terrain[0] = 2; m.obst[5] = MAPS.WATER; m.road[700] = 1;
+        const G = play(m);
+        expect([G.size, G.terrain[0], G.obst[5], G.road[700]]).toEqual([36, 2, MAPS.WATER, 1]);
+        expect(Object.keys(G.objects).length).toBe(m.objects.length);
+        expect(found(G, 'mine')[0]).toMatchObject({ x: 12, y: 9, res: 'gold', owner: 1 });
+        expect(found(G, 'monster')[0].army).toEqual([{ cid: 'rook', n: 4 }]);
+        expect(found(G, 'artifact')[0].art).toBe('gambit');
+        expect(found(G, 'resource')[0]).toMatchObject({ res: 'gems', n: 7 });
+        expect(found(G, 'vault')[0]).toMatchObject({ loot: { gold: 9000 }, army: [{ cid: 'queen', n: 1 }] });
+        expect(G.obst[C.idx(G, 12, 8)]).toBe(C.OB.STRUCTURE);
+        const h = first(G); h.x = 10; h.y = 26;
+        expect(C.stepHero(G, h, 10, 25)).toMatchObject({ kind: 'message', text: 'Turn back' });
+        for (let i = 0; i < 14 * G.players.length; i++) C.endTurn(G);
+        expect(found(G, 'monster')[0].army[0].n).toBe(4);
+    });
+    test('you play the color you pick, and the map can decide who plays what', () => {
+        const m = duel();
+        expect(play(m, { seat: 1 }).players.map(p => [p.color, p.human])).toEqual([[1, true], [0, false]]);
+        m.seats[1] = 'ai';
+        expect(play(m, { seat: 1 }).players[0].color).toBe(0);
+        m.seats = ['both', 'you', 'both', 'both'];
+        expect(play(m, { seat: 0 }).players[0].color).toBe(1);
+        m.objects[1].race = 'bugs';
+        const G = play(m, { hero: 'random' });
+        expect(G.players[0].faction).toBe('bugs');
+        expect(C.townsOf(G, 0)[0].faction).toBe('bugs');
+    });
+    test('towns and heroes keep their properties', () => {
+        const m = duel(thing('hero', 10, 18, { owner: 0, name: 'Petra', level: 6, arts: ['gambit'], army: [{ cid: 'queen', n: 2 }] }), thing('hero', 12, 18, { owner: 0 }));
+        Object.assign(m.objects[0], { name: 'Home', built: ['castle', 'dwell3'], army: [{ cid: 'pawn', n: 9 }] });
+        const G = play(m, { hero: 'Ruy' }), t = C.townsOf(G, 0)[0], [a, b] = C.heroesOf(G, 0);
+        expect(t).toMatchObject({ name: 'Home', garrison: [{ cid: 'pawn', n: 9 }] });
+        expect(t.built).toContain('castle'); expect(t.built).not.toContain('fort'); expect(t.built).toContain('dwell1');
+        expect(t.stock[0]).toBeGreaterThan(0); expect(t.stock[1]).toBe(0);
+        expect(a).toMatchObject({ name: 'Petra', level: 6, x: 10, y: 18, army: [{ cid: 'queen', n: 2 }], worn: ['gambit'] });
+        expect(a.xp).toBeLessThan(C.xpForLevel(7));
+        expect(b.name).toBe('Ruy');
+        expect(C.heroesOf(G, 1).length).toBe(1);
+        expect(new Set([...Object.values(G.heroes), ...Object.values(G.heroes_off), ...G.pool].map(h => h.name)).size).toBe(Object.keys(MAPS.HEROES).length);
+    });
+    test('creatures can always join or always fight', () => {
+        const mood = v => { const G = play(duel(thing('monster', 15, 15, { army: [{ cid: 'pawn', n: 1 }], mood: v }))), h = first(G); h.army = [{ cid: 'queen', n: 9 }]; return C.neutralMood(G, C.battleContext(G, h, { monster: found(G, 'monster')[0] })); };
+        expect(mood('never')).toBe('fight');
+        const G = play(duel(thing('monster', 15, 15, { army: [{ cid: 'pawn', n: 1 }], mood: 'friendly' }))), h = first(G);
+        h.army = [{ cid: 'pawn', n: 1 }];
+        expect(C.neutralMood(G, C.battleContext(G, h, { monster: found(G, 'monster')[0] }))).toBe('join');
+    });
+    test('a map can be won by a town or an artifact, and lost by time', () => {
+        const m = duel(thing('town', 18, 8, { army: [], race: 'medieval' }), thing('artifact', 20, 20, { art: 'gambit' }));
+        m.goal = { type: 'town', x: 18, y: 8 };
+        let G = play(m), h = first(G);
+        h.x = 18; h.y = 9; h.move = 1500; C.stepHero(G, h, 18, 8);
+        expect([G.over, G.why]).toEqual(['won', 'goal']);
+        m.goal = { type: 'art', art: 'gambit' };
+        G = play(m); h = first(G); h.x = 20; h.y = 21; h.move = 1500; C.stepHero(G, h, 20, 20);
+        expect([G.over, G.why]).toEqual(['won', 'goal']);
+        m.goal = null; m.days = 3;
+        G = play(m);
+        for (let i = 0; i < 2 * 2; i++) C.endTurn(G);
+        expect([G.day, G.over]).toEqual([3, null]);
+        C.endTurn(G); C.endTurn(G);
+        expect([G.over, G.why]).toEqual(['lost', 'days']);
+    });
+    test('the check finds what is wrong', () => {
+        const say = m => { const p = MAPS.problems(m); return [p.errors, p.warnings].map(l => l.map(q => q.text).join(' ')); };
+        expect(say(duel())).toEqual(['', '']);
+        const alone = MAPS.blank(36);
+        expect(say(alone)[0]).toMatch(/two players/);
+        expect(() => play(alone)).toThrow();
+        const twice = duel(thing('hero', 10, 10, { owner: 0, name: 'Petra' }), thing('hero', 12, 10, { owner: 1, name: 'Petra' }));
+        expect(say(twice)[0]).toMatch(/twice/);
+        expect(say(duel(thing('hero', 29, 18, { owner: 0 })))[0]).toMatch(/somebody else/);
+        const wall = duel(thing('chest', 33, 3, {}));
+        for (let y = 0; y < 36; y++) wall.obst[y * 36 + 17] = MAPS.WATER;
+        expect(say(wall)).toEqual(['', expect.stringMatching(/Blue is cut off.*1 thing /)]);
+        const never = duel(); never.seats = ['ai', 'ai', 'both', 'both'];
+        expect(say(never)[0]).toMatch(/cannot play any/);
+    });
+    test('objects need room, and only a hero may share the gate of a town', () => {
+        const m = duel();
+        expect(MAPS.fits(m, 'chest', 6, 17)).toBe(false);
+        expect(MAPS.fits(m, 'chest', 6, 18)).toBe(false);
+        expect(MAPS.fits(m, 'hero', 6, 18)).toBe(true);
+        expect(MAPS.fits(m, 'hero', 6, 17)).toBe(false);
+        expect(MAPS.fits(m, 'chest', 6, 19)).toBe(true);
+        expect(MAPS.fits(m, 'town', 0, 5)).toBe(false);
+        expect(MAPS.fits(m, 'mine', 5, 0)).toBe(false);
+        expect(MAPS.fits(m, 'town', 7, 18, m.objects[0])).toBe(true);
+    });
+    test('a saved map comes back the same, and broken files do no harm', () => {
+        const m = MAPS.normalize(MAPS.pack(duel(thing('hero', 6, 18, { owner: 0 }))));
+        expect(MAPS.fromText(JSON.stringify(MAPS.pack(m)))).toEqual(m);
+        for (const s of ['', 'x', 'null', '[]', '{}', `{"kind":"${MAPS.KIND}","size":36,"objects":[]}`]) expect(MAPS.fromText(s)).toBeNull();
+        const bad = MAPS.pack(m);
+        bad.name = 5; bad.goal = { type: 'town', x: 1, y: 1 }; bad.seats = 'no'; bad.days = 'x'; bad.terrain = '9' + bad.terrain.slice(1);
+        bad.objects = [null, { type: 'constructor', x: 1, y: 1 }, { type: 'town', x: 0, y: 0 }, { type: 'mine', x: 5, y: 5, res: '__proto__', owner: 77 }, { type: 'chest', x: 5, y: 5 }, { type: 'monster', x: 9, y: 9, army: [{ cid: 'toString', n: 5 }] }, { type: 'hero', x: 9, y: 9 }, { type: 'chest', x: 1.5, y: 2 }];
+        const n = MAPS.normalize(bad);
+        expect(n.objects.map(o => o.type)).toEqual(['mine', 'monster']);
+        expect(n.objects[0]).toMatchObject({ res: 'wood', owner: null });
+        expect(n).toMatchObject({ name: 'My map', goal: null, days: 0, seats: ['both', 'both', 'both', 'both'] });
+        expect(n.terrain[0]).toBe(0);
+    });
+    test('a random map can be turned into one to edit, and computers finish it', async () => {
+        for (const seed of [1, 2, 3]) {
+            const R = game({ seed, opponents: 1 + (seed % 3) }), m = MAPS.fromGame(R);
+            expect(MAPS.normalize(MAPS.pack(m)).objects.length).toBe(Object.keys(R.objects).length);
+            expect(MAPS.problems(m)).toEqual({ errors: [], warnings: [] });
+        }
+        const G = play(MAPS.fromGame(game({ seed: 2 })), { allAi: true });
+        for (let i = 0; i < 500 && !G.over; i++) { await C.aiTurn(G, G.turn); C.endTurn(G); }
+        expect(G.over).toBe('done');
+    }, 30000);
+    test('a player with a hero but no town can begin', async () => {
+        const m = MAPS.blank(36); m.objects.push(thing('hero', 6, 18, { owner: 0 }), thing('town', 29, 18, { owner: 1 }));
+        const G = play(m, { allAi: true });
+        for (let i = 0; i < 30 && !G.over; i++) { await C.aiTurn(G, G.turn); C.endTurn(G); }
+        expect(G.over).toBe('done');
+    });
 });
 
 describe('adventure rules', () => {

@@ -182,6 +182,32 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .tmines button { width: 26px; height: 28px; background: var(--gold); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 0; cursor: pointer; } .tmines button:disabled { opacity: .35; cursor: default; }
 .tsample { width: min(100%, calc(100dvh - 220px)); align-self: center; border: 2px solid var(--gold); border-radius: 8px; }
 
+.faction:disabled { opacity: .4; cursor: default; } .faction:disabled:hover { border-color: var(--gold-2); }
+.mabout { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* ---- Map editor ---- */
+#mapEditor { position: fixed; inset: 0; z-index: 25; background: var(--wine-3); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 316px; gap: 8px; padding: 8px; }
+#mapEditor .mname { font-family: var(--head); font-weight: 400; font-size: 20px; color: var(--gold); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
+.mstage { position: relative; min-width: 0; min-height: 0; border: 3px solid var(--gold-2); overflow: hidden; background: #0d0808; }
+.mview { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; } .mview:focus-visible { outline-offset: -4px; }
+.mwhere { position: absolute; left: 8px; bottom: 8px; background: rgba(28, 14, 14, .88); border-radius: 7px; padding: 3px 10px; font-size: 13.5px; pointer-events: none; max-width: calc(100% - 16px); } .mwhere:empty { display: none; }
+.mzoom { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; }
+.mside { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.mmini { width: 100%; max-height: 24vh; aspect-ratio: 1; object-fit: contain; background: #000; border: 2px solid var(--gold); image-rendering: pixelated; cursor: pointer; touch-action: none; align-self: center; width: min(100%, 24vh); }
+.mtools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .mtools button { background: var(--wine-2); border: 2px solid var(--gold-2); border-radius: 7px; padding: 6px 2px; font-size: 13px; cursor: pointer; } .mtools button:hover { border-color: var(--gold); } .mtools button.on { background: var(--gold); color: var(--ink); }
+.mpanel { flex: 1; min-height: 0; overflow-y: auto; background: linear-gradient(var(--wine-2), var(--wine)); border: 3px solid var(--gold-2); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 12px; } .mpanel > * { flex: none; } .mpanel h2 { color: var(--gold); font-size: 20px; overflow-wrap: anywhere; }
+.mpanel .seg button { font-size: 13px; }
+#mapEditor input:not([type=checkbox]), #mapEditor select, #mapEditor textarea, .mform input, .mform select, .mform textarea { background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 8px; padding: 6px 9px; width: 100%; min-width: 0; }
+.mpanel label > :is(input, select, textarea):not([type=checkbox]), .mform label > :is(input, select, textarea) { display: block; margin-top: 4px; } #mapEditor option, .mform option { background: var(--wine-3); }
+.mkeep { display: flex; gap: 8px; align-items: center; font-size: 14px; } .mkeep input { width: 18px; height: 18px; accent-color: var(--gold); }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; } .swatch { background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 8px; padding: 5px; cursor: pointer; font-size: 13px; } .swatch i { display: block; height: 26px; border-radius: 5px; margin-bottom: 3px; } .swatch.on { border-color: var(--pink); background: var(--wine-2); }
+.mcolors { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .mcolors button { display: flex; align-items: center; gap: 5px; background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 7px; padding: 4px 8px; font-size: 13px; cursor: pointer; } .mcolors button.on { border-color: #fff; background: var(--wine-2); }
+.mcolors i, .mseats i { width: 13px; height: 13px; border: 2px solid var(--ink); border-radius: 50%; display: inline-block; flex: none; }
+.mitems { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; } .mitems button { background: #6d8a4f; color: #fff; border: 2px solid var(--ink); border-radius: 8px; padding: 2px 2px 5px; cursor: pointer; font-size: 11.5px; line-height: 1.15; display: flex; flex-direction: column; align-items: center; overflow-wrap: anywhere; text-shadow: 0 1px 2px #000; } .mitems img { width: 60px; height: 60px; } .mitems button:hover { border-color: var(--gold); } .mitems button.on { outline: 3px solid var(--pink); }
+.marmy { display: grid; gap: 5px; margin-top: 6px; } .marmy > div { display: grid; grid-template-columns: 34px minmax(0, 1fr) 62px auto; gap: 5px; align-items: center; }
+.mbuilt { margin-top: 6px; } .mbuilt .chip { font-size: 12.5px; } .mbuilt .chip.on { background: var(--gold); color: var(--ink); border-color: var(--ink); } .mpanel .chips { margin: 4px 0; }
+.mseats { display: grid; gap: 5px; margin-top: 4px; } .mseats label { display: grid; grid-template-columns: 96px 1fr; align-items: center; } .mseats span { display: flex; align-items: center; gap: 6px; }
+
 /* ---- Battle ---- */
 #battle { position: fixed; inset: 0; z-index: 25; display: grid; grid-template: minmax(0, 1fr) / 230px minmax(0, 1fr) 230px; gap: 14px; padding: 14px; background: var(--wine-3); }
 #boardWrap { display: grid; place-items: center; min-width: 0; min-height: 0; position: relative; }
@@ -251,5 +277,10 @@ button.mini { cursor: pointer; } button.mini.on { outline: 3px solid var(--pink)
     .tpltiles b { font-size: 11px; }
     .tbar label { flex-basis: 100%; } .tnode { width: 68px; border-width: 2px; padding: 2px; } .tnode img { height: 24px; } .tnode span { font-size: 11.5px; } .tnode em { font-size: 11px; } .tbadge { font-size: 11px; padding: 5px 6px; }
     .tmines button { width: 34px; height: 36px; } .tmines { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+    #mapEditor { display: flex; flex-direction: column; gap: 6px; padding: 6px; } #mapEditor .mname { display: none; } #mapEditor .tbar .row { gap: 5px; } #mapEditor .tbar .btn { font-size: 12.5px; padding: 5px 7px; }
+    .mstage { flex: 1 1 52%; } .mside { flex: 1 1 48%; } .mmini { display: none; } .mtools { grid-template-columns: repeat(7, auto); } .mtools button { font-size: 12px; padding: 8px 2px; }
+    .mitems { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

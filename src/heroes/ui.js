@@ -1,7 +1,7 @@
 // Chess Lords: the start menu, the adventure map, towns and heroes.
 (function (root) {
     'use strict';
-    const D = root.HeroesData, C = root.HeroesCore, A = root.HeroesArt, U = root.HeroesCommon, M = root.HeroesTemplates, TU = root.HeroesTemplateUi;
+    const D = root.HeroesData, C = root.HeroesCore, A = root.HeroesArt, U = root.HeroesCommon, M = root.HeroesTemplates, TU = root.HeroesTemplateUi, MAPS = root.HeroesMaps, MU = root.HeroesMapUi;
     const { $, esc, wait, ask, dialog, toast, sound } = U;
     const SAVE = 'chesslords-save';
     const calm = root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,10 +25,12 @@
     function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
 
     // ==== Start menu ====
-    const setup = { faction: 'classic', hero: 'random', opponents: 1, size: 36, difficulty: 'easy', template: 'none' };
+    const setup = { faction: 'classic', hero: 'random', opponents: 1, size: 36, difficulty: 'easy', template: 'none', map: 'none', seat: 0 };
     // The heroes of the chosen race, and what the picked one starts with.
     const abilityChip = h => (C.abilityOf(h).text ? `<p class="ability"><b>Special ability</b> ${esc(C.abilityOf(h).text)}</p>` : '');
     function heroChoice() {
+        const map = MU.get(setup.map);
+        if (map && !MAPS.seatInfo(map, setup.seat).free) return '<div class="heroabout"><p>The map already has your heroes on it.</p></div>';
         const f = D.FACTIONS[setup.faction], picked = f.heroes.some(h => h.name === setup.hero) ? setup.hero : 'random';
         const tile = (v, face, name) => `<button class="herotile ${picked === v ? 'on' : ''}" data-set="hero" data-v="${esc(v)}" aria-pressed="${picked === v}">${face}<b>${esc(name)}</b></button>`;
         const tiles = tile('random', '<span class="any">?</span>', 'Random') + f.heroes.map(h => tile(h.name, U.leaderImg(h.leader, 'white'), h.name)).join('');
@@ -45,6 +47,30 @@
         }
         return `<div>Starting hero<div class="herotiles">${tiles}</div></div><div class="heroabout">${about}</div>`;
     }
+    // Which map: a new one by chance, or one made by hand in the map editor.
+    function mapChoice(map, faults) {
+        const tile = (id, face, name) => `<button class="herotile ${setup.map === id ? 'on' : ''}" data-set="map" data-v="${esc(id)}" aria-pressed="${setup.map === id}">${face}<b>${esc(name)}</b></button>`;
+        const tiles = tile('none', '<span class="any">?</span>', 'Random map') + Object.entries(MU.mine()).map(([id, m]) => tile(id, `<img src="${MU.thumb(m)}" alt="">`, m.name)).join('');
+        const g = map && map.goal, town = g && g.type === 'town' && map.objects.find(o => o.type === 'town' && o.x === g.x && o.y === g.y);
+        const goal = !g ? '' : g.type === 'art' ? ` You also win by finding the ${D.ARTIFACTS[g.art].name}.` : ` You also win by capturing ${esc(town.name || `the ${MU.nameOf(town)}`)}.`;
+        const about = !map ? '' : `<p><b>${esc(map.name)}.</b> ${MAPS.SIZES[map.size]} map for ${MAPS.active(map).length} players.${goal}${map.days ? ` You have ${map.days} days.` : ''}</p>${map.about ? `<p class="mabout">${esc(map.about)}</p>` : ''}${faults.length ? `<p class="bad">This map cannot be played yet. ${esc(faults[0].text)}</p>` : ''}`;
+        return `<div>Map<div class="herotiles tpltiles">${tiles}</div></div>${map ? `<div class="heroabout">${about}<div class="row"><button class="btn small" data-go="medit">Edit map</button><button class="btn small alt" data-go="mdown">Download</button><button class="btn small alt" data-go="mdelete">Delete</button></div></div>` : ''}
+            <div class="row"><button class="btn small" data-go="mnew">New map in the editor</button><button class="btn small alt" data-go="mopen">Open a map file</button></div>`;
+    }
+    async function mapAction(go) {
+        const id = setup.map, map = MU.get(id);
+        if (go === 'mdown') { MU.download(map); return; }
+        if (go === 'mdelete') {
+            if (await ask('Delete this map?', `<p>${esc(map.name)} will be gone for good, unless you downloaded it. Games already started on it go on.</p>`, [['no', 'Go back', 'alt'], ['yes', 'Delete']]) !== 'yes') return;
+            MU.remove(id); setup.map = 'none'; showMenu(); return;
+        }
+        const from = go === 'medit' ? map : await (go === 'mnew' ? MU.create() : MU.openFile());
+        if (!from) return;
+        const r = await MU.edit(go === 'medit' ? id : null, from);
+        if (r.id) setup.map = r.id;
+        showMenu();
+        if (r.play) startNew();
+    }
     // Maps can be made from a template: one of the game's, or the player's own.
     function templateChoice(plan, faults) {
         const own = TU.mine(), tile = (id, face, name) => `<button class="herotile ${setup.template === id ? 'on' : ''}" data-set="template" data-v="${esc(id)}" aria-pressed="${setup.template === id}">${face}<b>${esc(name)}</b></button>`;
@@ -58,8 +84,14 @@
         return `<div>Map template<div class="herotiles tpltiles">${tiles}</div></div><div class="heroabout">${about}<div class="row">${tools}<button class="btn small" data-go="tnew">New template</button><button class="btn small alt" data-go="tpaste">Paste a code</button></div></div>`;
     }
     function showMenu() {
-        const plan = TU.get(setup.template), faults = plan ? M.problems(plan) : [];
-        if (!plan) setup.template = 'none';
+        const map = MU.get(setup.map);
+        if (!map) setup.map = 'none';
+        const plan = map ? null : TU.get(setup.template), faults = map ? MAPS.problems(map).errors : plan ? M.problems(plan) : [];
+        if (!plan && !map) setup.template = 'none';
+        const only = map && MAPS.open(map).filter((i, k, all) => map.seats[i] === 'you' || !all.some(q => map.seats[q] === 'you')); // the colors open to the player
+        if (map && !only.includes(setup.seat)) setup.seat = only[0] || 0;
+        const race = map && MAPS.seatInfo(map, setup.seat).race; // the map may decide it
+        if (race && race !== setup.faction) { setup.faction = race; setup.hero = 'random'; }
         const most = plan && !faults.length ? M.maxOpponents(plan) : 3;
         setup.opponents = Math.min(setup.opponents, most);
         $('#menu').hidden = false; $('#game').hidden = true;
@@ -70,12 +102,13 @@
             <p class="lead">Explore the land, claim mines, raise a town and hire an army. When armies meet, you play it out on the chess board.</p>
             ${s ? `<div class="panel"><div class="row apart"><span>Saved game: ${D.FACTIONS[s.players.find(p => p.human).faction].name}, ${C.dateText(s).toLowerCase()}</span><button class="btn big" data-go="continue">Continue</button></div></div>` : outdated() ? '<div class="panel"><p>Your saved game is from before the five races and cannot be opened any more. Starting a new game replaces it.</p></div>' : ''}
             <div class="panel"><h2>New game</h2>
-                <div class="factions">${Object.keys(D.FACTIONS).map(k => `<button class="faction ${setup.faction === k ? 'on' : ''}" data-set="faction" data-v="${k}" aria-pressed="${setup.faction === k}">
+                <div class="factions">${Object.keys(D.FACTIONS).map(k => `<button class="faction ${setup.faction === k ? 'on' : ''}" data-set="faction" data-v="${k}" aria-pressed="${setup.faction === k}" ${race && race !== k ? 'disabled' : ''}>
                     <span class="art">${U.spriteImg('town' + k, A.town(k, 1), '').replace('<img', '<img style="width:100%"')}</span><b>${D.FACTIONS[k].name}</b>
                     <span class="crew">${D.FACTIONS[k].tiers.map(c => U.creatureImg(c)).join('')}</span></button>`).join('')}</div>
-                ${heroChoice()}
-                ${templateChoice(plan, faults)}
-                <div class="opts"><div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']], setup.opponents, v => v > most)}</div><div>Map${plan ? ' (set by the template)' : ''}${seg('size', Object.entries(M.SIZES), plan ? plan.size : setup.size, () => !!plan)}</div><div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['veryhard', 'Very hard']])}</div></div>
+                ${race ? '<p class="dim">The map decides your race.</p>' : ''}${heroChoice()}
+                ${mapChoice(map, faults)}
+                ${map ? '' : templateChoice(plan, faults)}
+                <div class="opts">${map ? `<div>You play${only.length ? seg('seat', only.map(i => [i, D.PLAYER_COLORS[i].name])) : '<p class="dim">Nobody yet</p>'}</div>` : `<div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']], setup.opponents, v => v > most)}</div><div>Map${plan ? ' (set by the template)' : ''}${seg('size', Object.entries(M.SIZES), plan ? plan.size : setup.size, () => !!plan)}</div>`}<div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['veryhard', 'Very hard']])}</div></div>
                 <div class="row apart"><span class="row"><a class="btn alt" href="/single-player" style="text-decoration:none">Back</a><button class="btn alt" data-go="help">How to play</button></span><button class="btn big" data-go="new" ${faults.length ? 'disabled' : ''}>Start</button></div>
             </div>`;
     }
@@ -93,12 +126,21 @@
         if (go === 'tdelete' && await ask('Delete this template?', `<p>${esc(TU.get(tpl).name)} will be gone for good. Games already started on it keep their map.</p>`, [['no', 'Go back', 'alt'], ['yes', 'Delete']]) === 'yes') { TU.remove(tpl); setup.template = 'none'; showMenu(); }
         if (b.dataset.go === 'help') help();
         if (b.dataset.go === 'continue') begin(load());
-        if (b.dataset.go === 'new') {
-            if (load() && await ask('Start over?', '<p>Your saved game will be replaced.</p>', [['no', 'Go back', 'alt'], ['yes', 'Start new game']]) !== 'yes') return;
-            begin(C.newGame({ ...setup, template: TU.get(setup.template), seed: root.HEROES_SEED }));
-            newDay({ newDay: true, first: true });
-        }
+        if (/^m(new|open|edit|down|delete)$/.test(go)) mapAction(go);
+        if (b.dataset.go === 'new') startNew();
     });
+    async function startNew() {
+        if (load() && await ask('Start over?', '<p>Your saved game will be replaced.</p>', [['no', 'Go back', 'alt'], ['yes', 'Start new game']]) !== 'yes') return;
+        const map = MU.get(setup.map);
+        begin(C.newGame({ ...setup, map, template: map ? null : TU.get(setup.template), seed: root.HEROES_SEED }));
+        if (map && (map.about || G.goal || G.days)) await ask(map.name, `${map.about ? `<p class="mabout">${esc(map.about)}</p>` : ''}<p><b>Goal.</b> ${esc(goalText())}</p>`, [['ok', 'Begin']]);
+        newDay({ newDay: true, first: true });
+    }
+    // How the game is won, for maps made by hand
+    function goalText() {
+        const g = G.goal, other = !g ? '' : g.town ? `Capture ${G.towns[g.town].name}, or defeat` : `Find the ${D.ARTIFACTS[g.art].name}, or defeat`;
+        return `${other || 'Defeat'} every rival.${G.days ? ` You have ${G.days} days.` : ''}`;
+    }
     function paintMenuArt() {
         const c = $('#menuArt'), w = c.width = innerWidth, h = c.height = innerHeight, g = c.getContext('2d');
         const t = { faction: setup.faction, built: ['hall4', 'castle', 'mage3', 'tavern', 'market', 'silo', 'special', ...C.homes({ faction: setup.faction })] };
@@ -135,7 +177,7 @@
         update();
     }
     async function newDay(r) {
-        if (r.first) { toast(`${esc(C.townsOf(G, me.id)[0].name)} looks to you. Click a tile to send ${esc(hero().name)} exploring.`, 5000); save(); return; }
+        if (r.first) { const home = C.townsOf(G, me.id)[0]; toast(`${home ? `${esc(home.name)} looks to you. ` : ''}Click a tile to send ${esc(hero().name)} exploring.`, 5000); save(); return; }
         save();
         sound('day');
         if (r.newWeek) {
@@ -184,7 +226,7 @@
         forget(); update();
         const won = G.over === 'won';
         sound(won ? 'win' : 'lose');
-        await ask(won ? 'Victory' : 'Defeat', `<p>${won ? `All your rivals are beaten. It took you ${G.day} days.` : `Your last town and hero are gone after ${G.day} days.`}</p>`, [['ok', 'Back to the menu']], { fixed: true });
+        await ask(won ? 'Victory' : 'Defeat', `<p>${won ? `${G.why === 'goal' ? (G.goal.town ? `${esc(G.towns[G.goal.town].name)} is yours, and that wins the map.` : `You hold the ${D.ARTIFACTS[G.goal.art].name}, and that wins the map.`) : 'All your rivals are beaten.'} It took you ${G.day} days.` : G.why === 'days' ? 'Your time has run out.' : `Your last town and hero are gone after ${G.day} days.`}</p>`, [['ok', 'Back to the menu']], { fixed: true });
         G = null; showMenu();
     }
     function banner(text, color) {
@@ -218,7 +260,7 @@
     const ACTS = {
         end: endTurn, help, book: () => hero() && spellBook(hero()), next: nextHero,
         menu: async () => {
-            const v = await ask('Menu', '<p class="dim">The game saves itself at the start of every day.</p>', [['close', 'Close', 'alt'], ['sound', U.isMuted() ? 'Sound on' : 'Sound off', 'alt'], ['save', 'Save now'], ['quit', 'Save and quit']]);
+            const v = await ask('Menu', `${G.goal || G.days ? `<p><b>Goal.</b> ${esc(goalText())}</p>` : ''}<p class="dim">The game saves itself at the start of every day.</p>`, [['close', 'Close', 'alt'], ['sound', U.isMuted() ? 'Sound on' : 'Sound off', 'alt'], ['save', 'Save now'], ['quit', 'Save and quit']]);
             if (v === 'sound') { U.toggleMute(); sound('gain'); }
             if (v === 'save') toast(save() ? 'Saved.' : 'This browser does not allow saving.');
             if (v === 'quit') { save(); showMenu(); }
@@ -431,6 +473,7 @@
             case 'tower': return ['Lookout Tower', 'Reveals the land around it.'];
             case 'shrine': return ['Shrine', `Teaches ${D.SPELLS[o.spell].name}.`];
             case 'hut': return ['Hermit\'s Hut', `Teaches ${D.SKILLS[o.skill].name}.`];
+            case 'sign': return ['Sign', esc(o.text)];
             case 'vault': return ['Vault', o.looted ? 'Cleaned out.' : `Guarded by ${C.stacks(o.army).map(q => `${q.n} ${D.CREATURES[q.cid].plural}`).join(', ')}. There is treasure inside.${risk('vault', o)}`];
         }
         return null;

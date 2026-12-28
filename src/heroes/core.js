@@ -5,6 +5,7 @@
     'use strict';
     const D = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.HeroesData;
     const M = (typeof module !== 'undefined' && module.exports) ? require('./templates.js') : root.HeroesTemplates;
+    const MAPS = (typeof module !== 'undefined' && module.exports) ? require('./maps.js') : root.HeroesMaps;
 
     const SAVE_VERSION = 2; // games from before the five races cannot be opened
     const MAX_STACKS = 7;
@@ -477,7 +478,7 @@
         }
         town.builtToday = true;
         reveal(G, pid, town.x, town.y, 7);
-        if (old !== null) checkEliminated(G);
+        if (old !== null || G.goal) checkEliminated(G);
     }
 
     // ---- Fog ----
@@ -648,6 +649,7 @@
         if (o.type === 'campfire') { const r = { gold: o.gold, [o.res]: o.n }; gain(p, r); return { kind: 'gain', res: r, x: o.x, y: o.y }; }
         if (o.type === 'artifact') {
             giveArtifact(h, o.art);
+            if (G.goal) checkEliminated(G);
             const a = D.ARTIFACTS[o.art];
             return { kind: 'message', title: a.name, text: `${h.name} finds a tier ${a.tier} artifact: ${D.artifactText(o.art)}.`, art: o.art };
         }
@@ -743,6 +745,7 @@
                 h.visited.push(o.id); h.skills[o.skill] = 1;
                 return msg('Hermit\'s Hut', `${h.name} learns Basic ${s.name}: ${s.text[0]}.`);
             }
+            case 'sign': return msg('Sign', o.text || 'The writing has faded.');
             case 'vault': return again('Vault', 'It has been cleaned out.');
         }
         return { kind: 'moved' };
@@ -933,6 +936,8 @@
     function neutralMood(G, ctx) {
         if (!ctx.monster) return 'fight';
         const m = G.objects[ctx.monster];
+        if (m.mood === 'never') return 'fight';
+        if (m.mood === 'friendly') return joinOffer(G, ctx).army.length ? 'join' : 'fight';
         const ratio = attackerPower(G, ctx) / Math.max(0.5, defenderPower(G, ctx));
         const dip = skillRank(G.heroes[ctx.att], 'diplomacy'), all = stacks(m.army);
         // Bugs cannot be talked to, nor can a group with a Bug in it
@@ -1032,7 +1037,7 @@
         for (const o of Object.values(G.objects)) {
             if (o.type === 'dwelling') o.stock += D.CREATURES[o.cid].grow;
             // wandering creatures multiply, but never beyond what a good hero can lead an army against
-            if (o.type === 'monster' && armyValue(o.army) < 36) { const s = stacks(o.army)[0]; s.n = Math.min(24, s.n + Math.max(rnd(G) < 0.5 ? 1 : 0, Math.floor(s.n * 0.12))); }
+            if (o.type === 'monster' && !o.still && armyValue(o.army) < 36) { const s = stacks(o.army)[0]; s.n = Math.min(24, s.n + Math.max(rnd(G) < 0.5 ? 1 : 0, Math.floor(s.n * 0.12))); }
         }
         for (const p of G.players) {
             for (const h of heroesOf(G, p.id)) h.stables = false;
@@ -1055,6 +1060,14 @@
         const human = G.players.find(p => p.human);
         if (human && !human.alive) G.over = 'lost';
         else if (alive.length <= 1) G.over = human ? 'won' : 'done';
+        else if (human && goalReached(G, human)) { G.over = 'won'; G.why = 'goal'; }
+        else if (human && G.days && G.day > G.days) { G.over = 'lost'; G.why = 'days'; }
+    }
+    // Maps made by hand can be won in another way too.
+    function goalReached(G, p) {
+        const g = G.goal;
+        if (!g) return false;
+        return g.town ? G.towns[g.town].owner === p.id : heroesOf(G, p.id).some(h => [...h.worn, ...h.pack].includes(g.art));
     }
 
     // ---- Spells ----
@@ -1277,13 +1290,8 @@
     }
 
     // ---- New game and map generation ----
-    function newGame(opts) {
+    function emptyGame(opts, N) {
         const seed = (opts.seed !== undefined ? opts.seed : Math.floor(Math.random() * 1e9)) | 0;
-        // a map template says how large the map is and how many can play on it
-        const plan = opts.template ? M.normalize(opts.template) : null;
-        if (opts.template && (!plan || M.problems(plan).length)) throw new Error('This map template cannot be played.');
-        const N = plan ? plan.size : opts.size || 36;
-        const diff = D.DIFFICULTY[opts.difficulty || 'normal'];
         const G = {
             v: SAVE_VERSION, seed, rng: seed, size: N, day: 1, turn: 0, difficulty: opts.difficulty || 'normal', nextId: 1,
             terrain: new Array(N * N).fill(0), obst: new Array(N * N).fill(0), road: new Array(N * N).fill(0), grid: new Array(N * N).fill(0),
@@ -1291,25 +1299,36 @@
         };
         for (let k = 0; k < 8; k++) rnd(G);
         for (const f in D.FACTIONS) D.FACTIONS[f].heroes.forEach(q => G.pool.push({ name: q.name, faction: f }));
+        return G;
+    }
+    function addPlayer(G, diff, human, color, faction) {
+        const s = human ? diff.human : diff.ai, N = G.size;
+        G.players.push({
+            id: G.players.length, name: human ? 'You' : D.PLAYER_COLORS[color].name, color, faction, human, alive: true, townless: 0,
+            res: { wood: s.wood, ore: s.ore, mercury: s.rare, sulfur: s.rare, crystal: s.rare, gems: s.rare, gold: s.gold },
+            fog: new Array(N * N).fill(human ? 0 : 1), heroes: [], tavern: [null, null],
+        });
+    }
+    // The hero a player begins with. The human may have picked one, everyone else gets any hero of their race.
+    function firstHero(G, p, wish) {
+        const i = p.human && wish ? G.pool.findIndex(c => c.faction === p.faction && c.name === wish) : -1;
+        return i >= 0 ? makeHero(G, G.pool.splice(i, 1)[0]) : drawHero(G, [p.faction]);
+    }
+    function newGame(opts) {
+        if (opts.map) return newMapGame(opts);
+        // a map template says how large the map is and how many can play on it
+        const plan = opts.template ? M.normalize(opts.template) : null;
+        if (opts.template && (!plan || M.problems(plan).length)) throw new Error('This map template cannot be played.');
+        const diff = D.DIFFICULTY[opts.difficulty || 'normal'];
+        const G = emptyGame(opts, plan ? plan.size : opts.size || 36);
         const keys = Object.keys(D.FACTIONS);
         const others = shuffle(G, keys.filter(f => f !== opts.faction));
         const count = Math.min(plan ? 1 + M.maxOpponents(plan) : 4, 1 + (opts.opponents || 1));
-        for (let i = 0; i < count; i++) {
-            const faction = i === 0 && opts.faction ? opts.faction : others.pop() || pick(G, keys);
-            const human = i === 0 && !opts.allAi;
-            const s = human ? diff.human : diff.ai;
-            G.players.push({
-                id: i, name: human ? 'You' : D.PLAYER_COLORS[i].name, color: i, faction, human, alive: true, townless: 0,
-                res: { wood: s.wood, ore: s.ore, mercury: s.rare, sulfur: s.rare, crystal: s.rare, gems: s.rare, gold: s.gold },
-                fog: new Array(N * N).fill(human ? 0 : 1), heroes: [], tavern: [null, null],
-            });
-        }
+        for (let i = 0; i < count; i++) addPlayer(G, diff, i === 0 && !opts.allAi, i, i === 0 && opts.faction ? opts.faction : others.pop() || pick(G, keys));
         generateMap(G, diff, plan);
         for (const p of G.players) {
             const t = townsOf(G, p.id)[0];
-            // the human may have picked one, everyone else gets any hero of their race
-            const i = p.human && opts.hero ? G.pool.findIndex(c => c.faction === p.faction && c.name === opts.hero) : -1;
-            const h = i >= 0 ? makeHero(G, G.pool.splice(i, 1)[0]) : drawHero(G, [p.faction]);
+            const h = firstHero(G, p, opts.hero);
             firstGift(h.army, p.faction);
             placeHero(G, h, p.id, t.x, t.y);
             visitTown(G, h, t);
@@ -1319,7 +1338,133 @@
         return G;
     }
 
+    // The spells a town could teach
+    function townSpells(G) {
+        const byLevel = l => shuffle(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level === l));
+        return [byLevel(1).slice(0, 3), byLevel(2).slice(0, 2), byLevel(3).slice(0, 2)];
+    }
+    // The levels a hero already has when the game begins; each brings a skill by chance.
+    function raiseTo(G, h, level) {
+        while (h.level < level) {
+            h.xp = xpForLevel(h.level + 1) - 1;
+            const [up] = gainXp(G, h, 1);
+            if (up.choices.length) learnSkill(h, up.choices[0]);
+        }
+        h.mana = manaMax(h);
+    }
+
+    // ---- A game on a map made by hand (see maps.js) ----
+    // opts.seat is the color you play; every other color on the map belongs to the computer.
+    function newMapGame(opts) {
+        const map = MAPS.normalize(opts.map);
+        if (!map || MAPS.problems(map).errors.length) throw new Error('This map cannot be played.');
+        const diff = D.DIFFICULTY[opts.difficulty || 'normal'], G = emptyGame(opts, map.size), keys = Object.keys(D.FACTIONS);
+        const seats = MAPS.active(map), open = MAPS.open(map), must = open.find(i => map.seats[i] === 'you');
+        const mine = must !== undefined ? must : open.includes(opts.seat) ? opts.seat : open[0];
+        const order = [mine, ...seats.filter(i => i !== mine)], race = i => MAPS.seatInfo(map, i).race;
+        const fixed = order.map(race), spare = shuffle(G, keys.filter(f => !fixed.includes(f) && f !== opts.faction));
+        order.forEach((color, i) => addPlayer(G, diff, i === 0 && !opts.allAi, color, fixed[i] || (i === 0 && opts.faction) || spare.pop() || pick(G, keys)));
+        const pidOf = color => (color === null ? null : order.indexOf(color) < 0 ? null : order.indexOf(color));
+
+        G.terrain = map.terrain; G.obst = map.obst; G.road = map.road;
+        const band = bandMaker(G, diff);
+        const art = o => (o.art !== 'any' ? o.art : pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === (o.tier || rint(G, 1, 4)))));
+        const guards = (o, value) => (o.army ? o.army.map(a => ({ ...a })) : band(value * (0.85 + rnd(G) * 0.3), null));
+        const things = map.objects.filter(o => o.type !== 'hero'), names = new Set(things.map(o => o.name).filter(Boolean));
+        for (const o of things) {
+            for (const [i, j] of MAPS.solid(o.type)) G.obst[idx(G, o.x + i, o.y + j)] = OB.STRUCTURE;
+            const { x, y, type } = o, put = more => addObject(G, { type, x, y, ...more });
+            switch (type) {
+                case 'town': addMapTown(G, o, pidOf(o.owner), names); break;
+                case 'monster': put({ army: guards(o, MAPS.STRENGTH[o.strength]), temper: rnd(G), mood: o.mood, still: o.still }); break;
+                case 'mine': put({ res: o.res, owner: pidOf(o.owner) }); break;
+                case 'dwelling': put({ cid: o.cid, stock: D.CREATURES[o.cid].grow, owner: pidOf(o.owner), big: D.CREATURES[o.cid].value >= 4 }); break;
+                case 'resource': {
+                    const res = o.res === 'any' ? pick(G, D.RESOURCES) : o.res;
+                    put({ res, n: o.n || (res === 'gold' ? rint(G, 5, 10) * 100 : D.RARE.includes(res) ? rint(G, 2, 4) : rint(G, 4, 8)) });
+                    break;
+                }
+                case 'chest': put({ gold: o.gold || pick(G, [1000, 1500, 1500, 2000]) }); break;
+                case 'campfire': put({ gold: rint(G, 4, 6) * 100, res: pick(G, D.RARE), n: rint(G, 2, 4) }); break;
+                case 'artifact': put({ art: art(o) }); break;
+                case 'vault': put({ army: guards(o, 14), loot: { gold: o.gold }, art: art(o) }); break;
+                case 'shrine': put({ spell: o.spell !== 'any' ? o.spell : pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level < 3)) }); break;
+                case 'hut': put({ skill: o.skill !== 'any' ? o.skill : pick(G, Object.keys(D.SKILLS)) }); break;
+                case 'stat': put({ stat: o.stat }); break;
+                case 'sign': put({ text: o.text }); break;
+                default: put(type === 'windmill' || type === 'waterwheel' ? { week: 0 } : {});
+            }
+        }
+        // heroes with a name are taken before anybody draws one
+        const placed = map.objects.filter(o => o.type === 'hero').sort((a, b) => !!b.name - !!a.name);
+        const born = placed.map(o => {
+            const i = o.name ? G.pool.findIndex(c => c.name === o.name) : -1;
+            return i >= 0 ? makeHero(G, G.pool.splice(i, 1)[0]) : null;
+        });
+        for (const p of G.players) {
+            let wish = opts.hero;
+            const settle = (h, x, y) => {
+                placeHero(G, h, p.id, x, y);
+                const t = townAt(G, x, y);
+                if (t) visitTown(G, h, t);
+            };
+            placed.forEach((o, i) => {
+                if (pidOf(o.owner) !== p.id) return;
+                const h = born[i] || firstHero(G, p, wish) || drawHero(G, keys);
+                if (!born[i]) wish = null;
+                if (o.army) h.army = o.army.map(a => ({ ...a })); else if (!p.heroes.length) firstGift(h.army, h.faction);
+                raiseTo(G, h, o.level);
+                for (const a of o.arts) giveArtifact(h, a);
+                h.mana = manaMax(h);
+                settle(h, o.x, o.y);
+            });
+            for (const t of townsOf(G, p.id)) reveal(G, p.id, t.x, t.y, 7);
+            if (!p.heroes.length) { const t = townsOf(G, p.id)[0], h = firstHero(G, p, wish); firstGift(h.army, p.faction); settle(h, t.x, t.y); }
+            for (const o of Object.values(G.objects)) if (o.type === 'mine' && o.owner === p.id) reveal(G, p.id, o.x, o.y, 3);
+        }
+        for (const p of G.players) fillTavern(G, p.id);
+        G.map = { name: map.name, about: map.about };
+        if (map.days) G.days = map.days;
+        if (map.goal && map.goal.type === 'art') G.goal = { art: map.goal.art };
+        if (map.goal && map.goal.type === 'town') { const t = townAt(G, map.goal.x, map.goal.y); if (t.owner !== 0) G.goal = { town: t.id }; } // no use when it is yours from the start
+        return G;
+    }
+    function addMapTown(G, o, owner, names) {
+        const faction = o.race !== 'any' ? o.race : owner !== null ? G.players[owner].faction : pick(G, Object.keys(D.FACTIONS)), f = D.FACTIONS[faction];
+        const name = o.name || shuffle(G, f.towns).find(n => !names.has(n)) || 'New ' + pick(G, f.towns);
+        names.add(name);
+        const t = { id: 't' + G.nextId++, x: o.x, y: o.y, faction, owner, name, built: [], stock: f.tiers.map(() => 0), garrison: [], builtToday: false, spells: townSpells(G) };
+        t.built = o.built ? MAPS.settle(o.built.filter(b => homeTier(b) < f.tiers.length), id => buildingInfo(t, id).req) : MAPS.START_TOWN[owner === null ? 'neutral' : 'own'].slice();
+        homes(t).forEach((id, i) => { if (t.built.includes(id)) t.stock[i] = weeklyGrowth(t, i); });
+        if (hasSpecial(t, 'shop')) stockShop(G, t);
+        if (o.army) t.garrison = o.army.map(a => ({ ...a }));
+        else if (owner === null) t.garrison = f.tiers.slice(0, 3).map(cid => ({ cid, n: Math.max(1, Math.round(16 / 3 / D.CREATURES[cid].value)) }));
+        G.towns[t.id] = t;
+        addObject(G, { type: 'town', town: t.id, x: o.x, y: o.y });
+    }
+
     const SAND = 4; // terrain of the middle, home to no race
+    // Creatures that guard something: `value` says how strong they are together.
+    function bandMaker(G, diff) {
+        const used = {};
+        return (value, terrainFaction) => {
+            value *= diff.guards;
+            // a single kind of creature, a group of 3 to 12, or up to 20 for the greatest treasures
+            const most = value > 60 ? 20 : 13;
+            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= most; });
+            const local = all.filter(k => terrainFaction && D.FACTIONS[terrainFaction].tiers.includes(k));
+            // the kinds seen least so far come first, so guards stay varied
+            const pool = local.length && rnd(G) < 0.5 ? local : all.length ? all : ['queen'];
+            const least = Math.min(...pool.map(c => used[c] || 0));
+            const cid = pick(G, pool.filter(c => (used[c] || 0) === least));
+            used[cid] = (used[cid] || 0) + 1;
+            const n = Math.max(1, Math.round(value / D.CREATURES[cid].value));
+            const army = [{ cid, n }];
+            // slow or harmless pieces bring escorts, so there is always a fight
+            if (['queenbug', 'clown', 'ghost', 'ant', 'pig'].includes(cid)) army[0].n = Math.max(2, Math.ceil(n * 0.6)), army.push({ cid: pick(G, ['swordsman', 'knight', 'bishop']), n: Math.max(1, Math.round(value * 0.4 / 2.2)) });
+            return army;
+        };
+    }
     // The zones of a map made without a template: four corners around a rich middle.
     function usualZones(G) {
         const N = G.size;
@@ -1460,24 +1605,7 @@
         }
         for (const t of towns) G.road[idx(G, t.x, t.y)] = 1;
 
-        const used = {};
-        const bandFor = (value, terrainFaction) => {
-            value *= diff.guards;
-            // a single kind of creature, a group of 3 to 12, or up to 20 for the greatest treasures
-            const most = value > 60 ? 20 : 13;
-            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= most; });
-            const local = all.filter(k => terrainFaction && D.FACTIONS[terrainFaction].tiers.includes(k));
-            // the kinds seen least so far come first, so guards stay varied
-            const pool = local.length && rnd(G) < 0.5 ? local : all.length ? all : ['queen'];
-            const least = Math.min(...pool.map(c => used[c] || 0));
-            const cid = pick(G, pool.filter(c => (used[c] || 0) === least));
-            used[cid] = (used[cid] || 0) + 1;
-            const n = Math.max(1, Math.round(value / D.CREATURES[cid].value));
-            const army = [{ cid, n }];
-            // slow or harmless pieces bring escorts, so there is always a fight
-            if (['queenbug', 'clown', 'ghost', 'ant', 'pig'].includes(cid)) army[0].n = Math.max(2, Math.ceil(n * 0.6)), army.push({ cid: pick(G, ['swordsman', 'knight', 'bishop']), n: Math.max(1, Math.round(value * 0.4 / 2.2)) });
-            return army;
-        };
+        const bandFor = bandMaker(G, diff);
         const guard = (x, y, value, faction) => {
             G.obst[idx(G, x, y)] = 0;
             return addObject(G, { type: 'monster', x, y, army: bandFor(value * (0.85 + rnd(G) * 0.3), faction), temper: rnd(G) });
