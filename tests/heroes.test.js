@@ -114,7 +114,7 @@ describe('adventure rules', () => {
         }
     });
     test('artifacts are worth 1, 3, 7, 12 or 18 steps of a property by tier, and every kind has all five', () => {
-        const step = { ...D.STAT_STEP, sight: 1, gold: 200 }, other = ['bandage', 'hourglass'];
+        const step = { ...D.STAT_STEP, sight: 1, gold: 200 }, other = ['bandage', 'hourglass', 'magiccrown', 'sorcery'];
         for (const [id, a] of Object.entries(D.ARTIFACTS)) {
             if (other.includes(id)) continue;
             const { name, slot, tier, ...gives } = a;
@@ -519,6 +519,46 @@ describe('adventure rules', () => {
         h.spells = [];
         C.renewSpells(G);
         expect(ones()).toEqual(all);
+    });
+    test('the Sorceress Book opens every spell while worn, but not without Wisdom', () => {
+        const G = game(), h = first(G);
+        h.name = 'Nobody'; h.spells = ['bolt']; h.skills = { wisdom: 1 }; h.worn = []; h.mana = 99;
+        expect(C.knownSpells(h)).toEqual(['bolt']);
+        expect(C.castMapSpell(G, h, 'sight').ok).toBe(false);
+        h.worn = ['sorcery'];
+        expect(C.knownSpells(h).sort()).toEqual(Object.keys(D.SPELLS).sort());
+        expect(h.spells).toEqual(['bolt']);
+        expect(C.castMapSpell(G, h, 'sight').ok).toBe(true);
+        expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
+        expect(C.castMapSpell(G, h, 'portal').text).toBe('Needs Advanced Wisdom.');
+        h.worn = [];
+        expect(C.knownSpells(h)).toEqual(['bolt']);
+    });
+    test('the Mage Orb gives 9 Power and 9 Knowledge', () => {
+        const h = first(game()), was = [C.stat(h, 'pow'), C.stat(h, 'know')];
+        h.worn = ['mageorb'];
+        expect([C.stat(h, 'pow'), C.stat(h, 'know')]).toEqual(was.map(n => n + 9));
+        expect(D.ARTIFACTS.mageorb.tier).toBe(5);
+    });
+    test('the Magic Crown brings a Queen to every battle, anywhere on the board, and she never joins the army', () => {
+        const seen = new Set();
+        for (let i = 0; i < 40; i++) {
+            const h = lord({ worn: ['magiccrown'] }), foe = lord({ worn: i % 2 ? ['magiccrown'] : [] });
+            const B = R.create({ name: 'A', hero: h, led: true, human: true, army: [{ cid: 'pawn', n: 6 }] }, { name: 'D', hero: foe, led: true, army: [{ cid: 'pawn', n: 6 }] });
+            const count = () => B.state.pieces.length, before = count();
+            R.start(B, () => i / 40);
+            const queens = B.state.pieces.filter(p => /Queen\.png/.test(p.icon));
+            expect(count()).toBe(before + 1 + i % 2);
+            expect(queens[0]).toMatchObject({ color: B.attColor, cid: null });
+            expect(new Set(B.state.pieces.map(p => p.x + ',' + p.y)).size).toBe(count());
+            expect(R.boardValue(B, B.attColor)).toBe(6);
+            if (B.state.turn === B.attColor && !B.quiet) expect(R.isResting(B, queens[0])).toBe(false);
+            seen.add(queens[0].y > 3);
+        }
+        expect(seen.size).toBe(2);
+        const h = first(game()), power = C.heroPower(h);
+        h.worn = ['magiccrown'];
+        expect(C.heroPower(h)).toBeGreaterThan(power);
     });
     test('gold artifacts pay every day, and the Chess Clock gives one opening move only', () => {
         const G = game(), h = first(G);
