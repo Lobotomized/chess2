@@ -55,8 +55,9 @@
         const goal = !g ? '' : g.type === 'art' ? ` You also win by finding the ${D.ARTIFACTS[g.art].name}.` : ` You also win by capturing ${esc(town.name || `the ${MU.nameOf(town)}`)}.`;
         const about = !map ? '' : `<p><b>${esc(map.name)}.</b> ${MAPS.SIZES[map.size]} map for ${MAPS.active(map).length} players.${goal}${map.days ? ` You have ${map.days} days.` : ''}</p>${map.about ? `<p class="mabout">${esc(map.about)}</p>` : ''}${faults.length ? `<p class="bad">This map cannot be played yet. ${esc(faults[0].text)}</p>` : ''}`;
         return `<div>Map<div class="herotiles tpltiles">${tiles}</div></div>${map ? `<div class="heroabout">${about}<div class="row"><button class="btn small" data-go="medit">Edit map</button><button class="btn small alt" data-go="mdown">Download</button><button class="btn small alt" data-go="mdelete">Delete</button></div></div>` : ''}
-            <div class="row"><button class="btn small" data-go="mnew">New map in the editor</button><button class="btn small alt" data-go="mopen">Open a map file</button></div>`;
+`;
     }
+    $('#menuBox').addEventListener('toggle', e => { if (e.target.matches('.zones')) zonesOpen = e.target.open; }, true);
     async function mapAction(go) {
         const id = setup.map, map = MU.get(id);
         if (go === 'mdown') { MU.download(map); return; }
@@ -71,6 +72,7 @@
         showMenu();
         if (r.play) startNew();
     }
+    let zonesOpen = false;
     // Maps can be made from a template: one of the game's, or the player's own.
     function templateChoice(plan, faults) {
         const own = TU.mine(), tile = (id, face, name) => `<button class="herotile ${setup.template === id ? 'on' : ''}" data-set="template" data-v="${esc(id)}" aria-pressed="${setup.template === id}">${face}<b>${esc(name)}</b></button>`;
@@ -81,7 +83,7 @@
             : `<p><b>${esc(plan.name)}.</b> ${M.SIZES[plan.size]} map with ${plan.zones.length} zones${faults.length ? '' : `, up to ${n} ${n === 1 ? 'opponent' : 'opponents'}`}.</p>${faults.length ? '<p class="bad">This template cannot be played yet. Edit it to see what is missing.</p>' : ''}`;
         const tools = !plan ? '' : TU.isPreset(setup.template) ? '<button class="btn small alt" data-go="tedit">Edit a copy</button>'
             : '<button class="btn small alt" data-go="tedit">Edit</button><button class="btn small alt" data-go="tshare">Share</button><button class="btn small alt" data-go="tdelete">Delete</button>';
-        return `<div>Map template<div class="herotiles tpltiles">${tiles}</div></div><div class="heroabout">${about}<div class="row">${tools}<button class="btn small" data-go="tnew">New template</button><button class="btn small alt" data-go="tpaste">Paste a code</button></div></div>`;
+        return `<details class="zones" ${zonesOpen || plan ? 'open' : ''}><summary>Zone templates for random maps</summary><div class="herotiles tpltiles">${tiles}</div><div class="heroabout">${about}<div class="row">${tools}<button class="btn small alt" data-go="tnew">New zone template</button><button class="btn small alt" data-go="tpaste">Paste a code</button></div></div></details>`;
     }
     function showMenu() {
         const map = MU.get(setup.map);
@@ -101,6 +103,7 @@
         $('#menuBox').innerHTML = `<h1>Chess Lords</h1>
             <p class="lead">Explore the land, claim mines, raise a town and hire an army. When armies meet, you play it out on the chess board.</p>
             ${s ? `<div class="panel"><div class="row apart"><span>Saved game: ${D.FACTIONS[s.players.find(p => p.human).faction].name}, ${C.dateText(s).toLowerCase()}</span><button class="btn big" data-go="continue">Continue</button></div></div>` : outdated() ? '<div class="panel"><p>Your saved game is from before the five races and cannot be opened any more. Starting a new game replaces it.</p></div>' : ''}
+            <div class="panel"><div class="row apart"><span><h2>Map editor</h2>Build your own map: paint the land, place towns, heroes, creatures and treasure, then play it.</span><span class="row"><button class="btn alt" data-go="mopen">Open a map file</button><button class="btn big" data-go="mnew">Open map editor</button></span></div></div>
             <div class="panel"><h2>New game</h2>
                 <div class="factions">${Object.keys(D.FACTIONS).map(k => `<button class="faction ${setup.faction === k ? 'on' : ''}" data-set="faction" data-v="${k}" aria-pressed="${setup.faction === k}" ${race && race !== k ? 'disabled' : ''}>
                     <span class="art">${U.spriteImg('town' + k, A.town(k, 1), '').replace('<img', '<img style="width:100%"')}</span><b>${D.FACTIONS[k].name}</b>
