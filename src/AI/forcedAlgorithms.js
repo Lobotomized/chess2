@@ -68,7 +68,8 @@ function isRookLike(p) {
     });
 }
 
-// The classic King. Other royal pieces have no checkmate or have extra ways to win.
+// A King that steps one square: the classic one, or the RPG and Chess Lords one that has to be captured.
+// Other royal pieces have extra moves or extra ways to win.
 function isClassicKing(p) {
     return p.icon === p.color + 'King.png' && !!p.moves && p.moves.length === 8 &&
         EIGHT_DIRECTIONS.every(([x, y]) => p.moves.some(m => m.x === x && m.y === y && m.type === 'absolute' && !m.impotent));
@@ -110,6 +111,7 @@ function describeWalls(others, color, squareAt, squareCount) {
     for (let p of others) {
         const at = squareAt(p.x, p.y);
         if (at === undefined || !canStandAsWall(p)) return null;
+        if (p.color !== color && p.willMoveAgain) return null; // only frozen for a few turns (Chess Lords)
         walls[at] = p.color === color ? 'mine' : 'enemy';
     }
 
@@ -278,9 +280,8 @@ function keepSliderMateSolution(key, solution) {
     if (sliderMateSolutions.size > SLIDER_MATES_KEPT) sliderMateSolutions.delete(sliderMateSolutions.keys().next().value);
 }
 
-// The best forced mate with my king and one of my sliders, or null:
-// { king, slider, enemyKing, solution, movesLeft }
-function findSliderMate(pieces, board, color) {
+// Both kings and each of my sliders that could mate with everything else standing still, or null
+function findSliderMateCandidates(pieces, board, color) {
     if (board.length > SLIDER_MATE_MAX_SQUARES) return null;
     const king = pieces.find(p => p.color === color && isClassicKing(p));
     const enemyKing = pieces.find(p => p.color !== color && isClassicKing(p));
@@ -301,6 +302,16 @@ function findSliderMate(pieces, board, color) {
         const reach = sliderReach(slider);
         candidates.push({ slider, reach, wallInfo, key: JSON.stringify([boardKey, reach.map(String), wallInfo]) });
     }
+
+    return { king, enemyKing, candidates };
+}
+
+// The best forced mate with my king and one of my sliders, or null:
+// { king, slider, enemyKing, solution, movesLeft }
+function findSliderMate(pieces, board, color) {
+    const setup = findSliderMateCandidates(pieces, board, color);
+    if (!setup) return null;
+    const { king, enemyKing, candidates } = setup;
 
     const best = (options) => {
         let found = null;
@@ -331,16 +342,25 @@ function findSliderMate(pieces, board, color) {
 function isStalemate(pieces, board, kingColor) {
     const copy = JSONfn.parse(JSONfn.stringify({ pieces, board, turn: kingColor }));
     const king = copy.pieces.find(p => p.color === kingColor && isClassicKing(p));
+    if (!king.afterEnemyPlayerMove) return false; // the RPG and Chess Lords King has no stalemate, it just gets captured
     king.options = undefined;
     king.afterEnemyPlayerMove(copy, {});
     return copy.won === 'tie';
+}
+
+// The RPG and Chess Lords King has to walk into an attack once it is mated. Take it then,
+// but only to finish a mate that was solved here: spotting any other capture is up to the bot.
+function captureMatedKing(state, color) {
+    const setup = findSliderMateCandidates(state.pieces, state.board, color);
+    if (!setup || setup.enemyKing.afterEnemyPlayerMove || !setup.candidates.some(c => sliderMateSolutions.has(c.key))) return null;
+    return generateMovesFromPiecesAlphaBeta(state, color).find(m => m.won === color) || null;
 }
 
 // The next move of a forced king + slider mate, or null if there is none.
 // The bot's filters are not used here: they could remove the only move that keeps the mate.
 function findSliderMateMove(state, color) {
     const mate = findSliderMate(state.pieces, state.board, color);
-    if (!mate) return null;
+    if (!mate) return captureMatedKing(state, color);
     const myPieces = state.pieces.filter(p => p.color === color);
     const options = [];
     for (let m of generateMovesFromPiecesAlphaBeta(state, color)) {

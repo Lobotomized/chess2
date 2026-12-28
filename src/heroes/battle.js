@@ -721,7 +721,7 @@
         const again = B.rewound[color], undone = again && again.ply === B.ply && !B.quiet && again.move;
         const pieces = B.state.pieces.map(p => {
             const w = B.wards[p.uid];
-            if (isResting(B, p) || frozenLeft(B, p) || (undone && p.color === color && p.x === undone.from.x && p.y === undone.from.y)) return Object.assign({}, p, { moves: [], conditionalMoves: undefined });
+            if (isResting(B, p) || frozenLeft(B, p) || (undone && p.color === color && p.x === undone.from.x && p.y === undone.from.y)) return Object.assign({}, p, { moves: [], conditionalMoves: undefined, willMoveAgain: true });
             if (!w || w.until > (p.color === color ? B.ply + 1 : B.ply)) return p;
             const q = Object.assign({}, p);
             if (w.orig) q.afterThisPieceTaken = w.orig; else delete q.afterThisPieceTaken;

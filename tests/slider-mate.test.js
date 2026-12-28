@@ -176,7 +176,7 @@ describe('sliderAndKingMate', () => {
                 // pieces: 'whiteKing 2 2' style list. Everything has moved already.
                 function place(color, ...list){
                     const make = {King: kingFactory, Queen: queenFactory, Rook: rookFactory, Pawn: pawnFactory, Knight: knightFactory,
-                        Bishop: bishopFactory, Shroom: shroomFactory, Ladybug: ladybugFactory, Cyborg: cyborgFactory};
+                        Bishop: bishopFactory, Shroom: shroomFactory, SimpleKing: simpleKingFactory, Ladybug: ladybugFactory, Cyborg: cyborgFactory};
                     const pieces = list.map(text => {
                         const [, side, name, x, y] = text.match(/^(white|black)(\\w+) (\\d) (\\d)$/);
                         const piece = make[name](side, +x, +y);
@@ -238,6 +238,16 @@ describe('sliderAndKingMate', () => {
             expect(mateIn(...base, 'blackShroom 0 4')).toBeGreaterThan(0);
         });
 
+        test('an enemy piece that is only frozen for a few turns is not a wall', () => {
+            const frozen = (extra) => c.run(`(() => {
+                const st = place('white', ${base.map(t => `'${t}'`).join(', ')}, 'blackKnight 0 4');
+                Object.assign(st.pieces[3], {moves: []}, ${extra});
+                return movesLeft(st, 'white');
+            })()`);
+            expect(frozen('{}')).toBeGreaterThan(0);
+            expect(frozen('{willMoveAgain: true}')).toBe(0);
+        });
+
         test('pieces whose moves depend on the others are not treated as walls', () => {
             expect(mateIn(...base, 'whiteLadybug 0 6')).toBe(0);
             expect(mateIn(...base, 'blackCyborg 0 6')).toBe(0);
@@ -253,6 +263,20 @@ describe('sliderAndKingMate', () => {
                 return mate ? mate.solution.defenderToMove({x: 7, y: 7}, {x: 7, y: 0}, {x: 0, y: 0}) : 0;
             })()`);
             expect(solved).toBe(0);
+        });
+
+        // The RPG and Chess Lords use a King without checkmate: it is captured the move after
+        test.each(['201', '202', '203', 'customEvolution'])('level %s also mates the King that has to be captured', async (level) => {
+            for (const slider of ['Queen', 'Rook']) {
+                c.run(`var st = place('black', 'blackSimpleKing 2 2', 'black${slider} 4 4', 'whiteSimpleKing 6 0', 'whitePawn 0 5', 'blackPawn 0 4')`);
+                const promised = c.run(`movesLeft(st, 'black')`);
+                expect(promised).toBeGreaterThan(0);
+                for (let played = 0; !c.run('st.won') && played <= promised; played++) {
+                    expect(c.run(`__applyMove(st, ${await botMove('black', level)})`)).toBe(true);
+                    if (!c.run('st.won')) c.run(`__applyMove(st, defend(st, 'black') || __legalMoves(st)[0])`);
+                }
+                expect(c.run('st.won')).toBe('black');
+            }
         });
 
         test.each(['-5', '-4', '-3', '-2', '-1', '0', '1', '2', '3', '4', '5', '6', '101', '201', '202', '203'])('level %s plays the mate', async (level) => {
