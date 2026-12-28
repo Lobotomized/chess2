@@ -1173,7 +1173,7 @@ describe('battle board', () => {
             expect(has(R.movesOf(B, r), 4, 4)).toBe(true);
         });
         test('Myrmecology 2 puts a Queen Bug on any empty square, who waits a turn and never joins the army', () => {
-            const B = duel({ pow: 9 }), k = R.heroPieces(B, 'black')[0];
+            const B = duel({ pow: 1 }), k = R.heroPieces(B, 'black')[0];
             put(B, 'white', 'rook', 7, 7); put(B, 'black', 'rook', 0, 0);
             expect(R.targets(B, 'white', 'brood')).toHaveLength(60);
             expect(R.cast(B, 'white', 'brood', { x: k.x, y: k.y })).toBeNull();
