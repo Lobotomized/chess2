@@ -1,6 +1,7 @@
 // Chess Lords (/heroes): the adventure rules, the battle board, and the two together.
 const C = require('../src/heroes/core.js');
 const D = require('../src/heroes/data.js');
+const M = require('../src/heroes/templates.js');
 const R = require('../src/heroes/battle.js');
 const pieces = require('../pieceDefinitions.js');
 const { JSONfn } = require('../helperFunctions.js');
@@ -51,6 +52,86 @@ describe('map', () => {
             for (const o of Object.values(G.objects)) expect([o.type, seed, size, seen.has(o.y * N + o.x)]).toEqual([o.type, seed, size, true]);
         }
     });
+});
+
+describe('map templates', () => {
+    const plans = Object.entries({ ...M.PRESETS, blank: M.blank() });
+    // Every open tile reachable from (x, y) without coming near a monster in `shut`
+    const walk = (G, from, shut) => {
+        const N = G.size, hit = new Set(), todo = [from.y * N + from.x];
+        while (todo.length) {
+            const i = todo.pop(), x = i % N, y = (i / N) | 0;
+            if (hit.has(i) || G.obst[i] || shut.some(m => C.cheb(m.x, m.y, x, y) <= 1)) continue;
+            hit.add(i);
+            const o = G.objects[G.grid[i]];
+            if (o && !['monster', 'resource', 'chest', 'campfire', 'artifact'].includes(o.type) && hit.size > 1) continue;
+            for (const [dx, dy] of C.DIRS) if (C.inside(G, x + dx, y + dy)) todo.push((y + dy) * N + x + dx);
+        }
+        return hit;
+    };
+    const centre = (T, id) => { const p = M.tileOf(T, T.zones.find(z => z.id === id)); return { x: p.x, y: p.y + 1 }; };
+
+    test('the templates of the game can all be played', () => {
+        for (const [, T] of plans) expect(M.problems(T)).toEqual([]);
+        expect(plans.map(([k, T]) => [k, M.maxOpponents(T)])).toEqual([['crossroads', 3], ['longroad', 1], ['crownlands', 3], ['blank', 1]]);
+    });
+    test.each(plans)('%s: everything can be reached, and the same seed gives the same map', (k, T) => {
+        for (let seed = 1; seed <= 8; seed++) {
+            const G = game({ seed, template: T, opponents: 3 }), hit = walk(G, first(G), []);
+            expect(G.size).toBe(T.size);
+            expect(G.players.length).toBe(1 + M.maxOpponents(T));
+            for (const p of G.players) expect(C.townsOf(G, p.id).length).toBe(1);
+            for (const o of Object.values(G.objects)) expect([o.type, seed, hit.has(o.y * G.size + o.x)]).toEqual([o.type, seed, true]);
+            expect(JSON.stringify(game({ seed, template: T, opponents: 3 }))).toBe(JSON.stringify(G));
+        }
+    });
+    test.each(plans)('%s: only its connections lead from zone to zone, and guards block them', (k, T) => {
+        for (let seed = 1; seed <= 3; seed++) {
+            // one zone at a time gets guards on all its connections: then there is no way out
+            for (const z of T.zones) {
+                const G = game({ seed, template: { ...T, links: T.links.map(l => ({ ...l, guard: l.a === z.id || l.b === z.id ? 'strong' : 'none' })) }, opponents: 3 });
+                const hit = walk(G, centre(T, z.id), Object.values(G.objects).filter(o => o.type === 'monster' && C.armyValue(o.army) > 25));
+                for (const q of T.zones) if (q !== z) { const c = centre(T, q.id); expect([seed, z.id, q.id, hit.has(c.y * G.size + c.x)]).toEqual([seed, z.id, q.id, false]); }
+            }
+        }
+    });
+    test('zones hold what the template says', () => {
+        const T = M.blank();
+        Object.assign(T.zones[1], { town: false, land: 'bugs', treasure: 'poor', mines: { wood: 2, ore: 0, rare: 0, gold: 2 } });
+        const G = game({ template: T, opponents: 3 }), mines = {};
+        expect(Object.keys(G.towns).length).toBe(2);
+        for (const o of Object.values(G.objects)) if (o.type === 'mine') mines[o.res] = (mines[o.res] || 0) + 1;
+        expect(mines.wood).toBe(4); expect(mines.ore).toBe(2); expect(mines.gold).toBe(4);
+        const c = M.tileOf(T, T.zones[1]);
+        expect(G.terrain[C.idx(G, c.x, c.y)]).toBe(D.FACTIONS.bugs.terrain);
+        // "You" and "A rival" are always who they say
+        for (let seed = 1; seed < 9; seed++) { const Q = game({ seed, template: T }); expect(C.townsOf(Q, 0)[0].x).toBeLessThan(C.townsOf(Q, 1)[0].x); }
+    });
+    test('start zones without a player get a neutral town', () => {
+        const G = game({ template: M.PRESETS.crossroads, opponents: 1 });
+        expect(Object.values(G.towns).map(t => t.owner).sort()).toEqual([0, 1, null, null, null]);
+    });
+    test('a template that cannot be played says why, and starts no game', () => {
+        const bad = f => { const T = M.blank(); f(T); expect(() => game({ template: T })).toThrow(); return M.problems(T).map(p => p.text).join(' '); };
+        expect(bad(T => { T.zones[0].who = 'none'; })).toMatch(/place to start/);
+        expect(bad(T => { T.zones[2].who = 'none'; })).toMatch(/rival/);
+        expect(bad(T => { T.links.pop(); })).toMatch(/No connections/);
+        expect(bad(T => { T.zones[1].x = 20; })).toMatch(/too little room/);
+        expect(bad(T => { T.links.push({ a: 1, b: 3, guard: 'weak', road: true }); })).toMatch(/do not touch/);
+    });
+    test('a shared code gives the same template back, and nonsense gives nothing', () => {
+        for (const [, T] of plans) expect(M.fromCode(M.toCode(T))).toEqual(T);
+        for (const s of ['', 'hello', '[]', '{}', 'null', '{"zones":[]}', '{"zones":[null,4]}']) expect(M.fromCode(s)).toBeNull();
+        const T = M.fromCode('{"size":9999,"name":7,"zones":[{"id":1,"x":1e9,"who":"<b>","mines":{"gold":500}},{"id":1},{"id":2}],"links":[{"a":1,"b":2,"guard":"x"},{"a":2,"b":1},{"a":1,"b":9},{"a":2,"b":2}]}');
+        expect(T).toMatchObject({ size: 48, name: 'My template', links: [{ a: 1, b: 2, guard: 'normal', road: true }] });
+        expect(T.zones.length).toBe(2);
+        expect(T.zones[0]).toMatchObject({ x: 100, y: 50, who: 'none', mines: { gold: 3, wood: 1 } });
+    });
+    test('computer players can finish a game on a template', async () => {
+        const G = game({ seed: 2, template: M.PRESETS.longroad, allAi: true });
+        for (let i = 0; i < 500 && !G.over; i++) { await C.aiTurn(G, G.turn); C.endTurn(G); }
+        expect(G.over).toBe('done');
+    }, 30000);
 });
 
 describe('adventure rules', () => {

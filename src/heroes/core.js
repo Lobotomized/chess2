@@ -4,6 +4,7 @@
 (function (root) {
     'use strict';
     const D = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.HeroesData;
+    const M = (typeof module !== 'undefined' && module.exports) ? require('./templates.js') : root.HeroesTemplates;
 
     const SAVE_VERSION = 2; // games from before the five races cannot be opened
     const MAX_STACKS = 7;
@@ -1278,7 +1279,10 @@
     // ---- New game and map generation ----
     function newGame(opts) {
         const seed = (opts.seed !== undefined ? opts.seed : Math.floor(Math.random() * 1e9)) | 0;
-        const N = opts.size || 36;
+        // a map template says how large the map is and how many can play on it
+        const plan = opts.template ? M.normalize(opts.template) : null;
+        if (opts.template && (!plan || M.problems(plan).length)) throw new Error('This map template cannot be played.');
+        const N = plan ? plan.size : opts.size || 36;
         const diff = D.DIFFICULTY[opts.difficulty || 'normal'];
         const G = {
             v: SAVE_VERSION, seed, rng: seed, size: N, day: 1, turn: 0, difficulty: opts.difficulty || 'normal', nextId: 1,
@@ -1289,7 +1293,7 @@
         for (const f in D.FACTIONS) D.FACTIONS[f].heroes.forEach(q => G.pool.push({ name: q.name, faction: f }));
         const keys = Object.keys(D.FACTIONS);
         const others = shuffle(G, keys.filter(f => f !== opts.faction));
-        const count = Math.min(4, 1 + (opts.opponents || 1));
+        const count = Math.min(plan ? 1 + M.maxOpponents(plan) : 4, 1 + (opts.opponents || 1));
         for (let i = 0; i < count; i++) {
             const faction = i === 0 && opts.faction ? opts.faction : others.pop() || pick(G, keys);
             const human = i === 0 && !opts.allAi;
@@ -1300,7 +1304,7 @@
                 fog: new Array(N * N).fill(human ? 0 : 1), heroes: [], tavern: [null, null],
             });
         }
-        generateMap(G, diff);
+        generateMap(G, diff, plan);
         for (const p of G.players) {
             const t = townsOf(G, p.id)[0];
             // the human may have picked one, everyone else gets any hero of their race
@@ -1316,7 +1320,8 @@
     }
 
     const SAND = 4; // terrain of the middle, home to no race
-    function generateMap(G, diff) {
+    // The zones of a map made without a template: four corners around a rich middle.
+    function usualZones(G) {
         const N = G.size;
         const m = Math.round(N * 0.19);
         const corners = shuffle(G, [[m, m], [N - 1 - m, N - 1 - m], [N - 1 - m, m], [m, N - 1 - m]]);
@@ -1329,19 +1334,48 @@
         const zones = corners.map(([x, y], i) => ({ x, y, owner: i < G.players.length ? i : null, faction: i < G.players.length ? G.players[i].faction : spare.pop() || pick(G, Object.keys(D.FACTIONS)) }));
         const c = (N - 1) / 2;
         zones.push({ x: Math.round(c), y: Math.round(c), owner: null, center: true, faction: pick(G, Object.keys(D.FACTIONS)) });
-        zones.forEach(z => { z.terrain = z.center ? SAND : D.FACTIONS[z.faction].terrain; z.tiles = []; });
+        zones.forEach(z => { z.terrain = z.center ? SAND : D.FACTIONS[z.faction].terrain; z.town = true; });
+        return zones;
+    }
+    // The zones a template asks for. Start zones nobody needs are left with a neutral town.
+    function plannedZones(G, plan) {
+        const starts = who => shuffle(G, plan.zones.filter(z => z.who === who));
+        const you = starts('you'), any = starts('any'), rivals = starts('rival');
+        const seats = [you.length ? you[0] : any.shift(), ...rivals, ...any];
+        const spare = shuffle(G, Object.keys(D.FACTIONS).filter(f => !G.players.some(p => p.faction === f)));
+        return plan.zones.map(z => {
+            const seat = seats.indexOf(z), owner = seat >= 0 && seat < G.players.length ? seat : null;
+            const faction = owner !== null ? G.players[owner].faction : D.FACTIONS[z.land] ? z.land : spare.pop() || pick(G, Object.keys(D.FACTIONS));
+            return {
+                ...M.tileOf(plan, z), owner, faction, plan: z, town: z.town, center: z.treasure === 'rich' && owner === null,
+                terrain: owner === null && z.land === 'sand' ? SAND : D.FACTIONS[faction].terrain,
+            };
+        });
+    }
+
+    function generateMap(G, diff, plan) {
+        const N = G.size;
+        const zones = plan ? plannedZones(G, plan) : usualZones(G);
+        zones.forEach(z => { z.tiles = []; });
 
         // wobbly borders between zones
         const phase = [rnd(G) * 9, rnd(G) * 9, rnd(G) * 9];
         const wob = (x, y) => 1.6 * Math.sin(x * 0.55 + phase[0]) + 1.6 * Math.sin(y * 0.6 + phase[1]) + Math.sin((x + y) * 0.35 + phase[2]);
-        const zoneOf = new Array(N * N), border = new Array(N * N).fill(false);
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let zoneOf = new Array(N * N), border = new Array(N * N).fill(false);
+        if (plan) {
+            // as wobbly as the template allows: every zone keeps its room and its neighbours
+            let L;
+            for (const k of [0.7, 0.45, 0.2, 0]) { L = M.layout(plan, (x, y) => wob(x, y) * k); if (!M.shapeProblems(plan, L).length) break; }
+            zoneOf = L.owner; border = L.border;
+        } else for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
             const ds = zones.map((z, i) => [Math.hypot(x - z.x + wob(y, i * 7) * 0.7, y - z.y + wob(x, i * 5) * 0.7) * (z.center ? 1.18 : 1), i]).sort((a, b) => a[0] - b[0]);
-            const i = idx(G, x, y);
-            zoneOf[i] = ds[0][1];
-            G.terrain[i] = zones[ds[0][1]].terrain;
-            zones[ds[0][1]].tiles.push([x, y]);
-            border[i] = ds[1][0] - ds[0][0] < 1.9;
+            zoneOf[idx(G, x, y)] = ds[0][1];
+            border[idx(G, x, y)] = ds[1][0] - ds[0][0] < 1.9;
+        }
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+            const i = idx(G, x, y), z = zones[zoneOf[i]];
+            G.terrain[i] = z.terrain;
+            z.tiles.push([x, y]);
             if (border[i]) G.obst[i] = OB.MOUNTAIN;
             else if (x === 0 || y === 0 || x === N - 1 || y === N - 1) G.obst[i] = rnd(G) < 0.8 ? OB.TREE : 0;
         }
@@ -1356,17 +1390,21 @@
                 x += d[0]; y += d[1];
             }
         }
+        const strength = z => (z.plan ? M.GUARDS[z.plan.guards] : 1);
         const isFree = (x, y) => inside(G, x, y) && !G.obst[idx(G, x, y)] && !G.grid[idx(G, x, y)];
 
         // towns
         const towns = [];
+        // with many zones of one race its names run out, and only then does one come back
+        const townName = (f, zi) => f.towns.find(n => !towns.some(t => t.name === n)) || `New ${f.towns[zi % f.towns.length]}`;
         zones.forEach((z, zi) => {
             const f = D.FACTIONS[z.faction];
-            for (let j = -2; j <= 3; j++) for (let i = -3; i <= 3; i++) G.obst[idx(G, z.x + i, z.y + j)] = 0;
+            for (let j = -2; j <= 3; j++) for (let i = -3; i <= 3; i++) if (!plan || !border[idx(G, z.x + i, z.y + j)]) G.obst[idx(G, z.x + i, z.y + j)] = 0;
+            if (!z.town) return;
             for (const [i, j] of [[-1, 0], [1, 0], [-1, -1], [0, -1], [1, -1]]) G.obst[idx(G, z.x + i, z.y + j)] = OB.STRUCTURE;
             const id = 't' + G.nextId++;
             const t = {
-                id, x: z.x, y: z.y, faction: z.faction, owner: z.owner, name: f.towns[zi % f.towns.length],
+                id, x: z.x, y: z.y, faction: z.faction, owner: z.owner, name: plan ? townName(f, zi) : f.towns[zi % f.towns.length],
                 built: z.owner !== null ? ['hall1', 'tavern', 'dwell1'] : ['hall1', 'tavern', 'dwell1', 'dwell2', 'fort'],
                 stock: f.tiers.map(() => 0), garrison: [], builtToday: false, spells: [[], [], []],
             };
@@ -1377,15 +1415,17 @@
                 t.stock[1] = weeklyGrowth(t, 1);
                 // equal shares for each kind, so every race is as hard to take
                 const kinds = z.center ? f.tiers : f.tiers.slice(0, 3);
-                t.garrison = kinds.map(cid => ({ cid, n: Math.max(1, Math.round((z.center ? 38 : 16) / kinds.length / D.CREATURES[cid].value)) }));
+                t.garrison = kinds.map(cid => ({ cid, n: Math.max(1, Math.round((z.center ? 38 : 16) * strength(z) / kinds.length / D.CREATURES[cid].value)) }));
             }
             G.towns[id] = t; towns.push(t);
             addObject(G, { type: 'town', town: id, x: z.x, y: z.y });
         });
 
         // roads: every corner to the centre and to its neighbours, cut through the borders
-        const carve = (ax, ay, bx, by, road) => {
-            const fake = Dcarve(G, ax, ay, bx, by, border);
+        const kept = new Uint8Array(N * N); // ways between zones that nothing may be built on
+        const onRoad = (x, y) => G.road[idx(G, x, y)] || kept[idx(G, x, y)];
+        const carve = (ax, ay, bx, by, road, extra) => {
+            const fake = Dcarve(G, ax, ay, bx, by, border, extra);
             for (const [x, y] of fake) {
                 const i = idx(G, x, y);
                 if (G.obst[i] !== OB.STRUCTURE) G.obst[i] = 0;
@@ -1397,11 +1437,26 @@
         const link = (a, b, road) => {
             const path = carve(a.x, a.y + 1, b.x, b.y + 1, road);
             const cut = path.filter(([x, y]) => border[idx(G, x, y)]);
-            if (cut.length) passes.push({ at: cut[Math.floor(cut.length / 2)], big: !b.center });
+            if (cut.length) passes.push({ at: cut[Math.floor(cut.length / 2)], value: b.center ? 22 : 26 });
         };
-        for (let i = 0; i < 4; i++) link(zones[i], zones[4], true);
-        for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
-            if (zones[i].x === zones[j].x || zones[i].y === zones[j].y) link(zones[i], zones[j], false);
+        // a connection of a template stays inside its two zones, and clear of any third one
+        const plannedLink = l => {
+            const [a, b] = [l.a, l.b].map(id => plan.zones.findIndex(z => z.id === id));
+            const path = carve(zones[a].x, zones[a].y + 1, zones[b].x, zones[b].y + 1, l.road, i => {
+                if (zoneOf[i] !== a && zoneOf[i] !== b) return Infinity;
+                for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const o = zoneOf[i + q * N + p]; if (o !== a && o !== b) return 60; }
+                return 0;
+            });
+            for (const [x, y] of path) kept[idx(G, x, y)] = 1;
+            const cross = path.findIndex(([x, y]) => zoneOf[idx(G, x, y)] === b);
+            if (M.LINK_GUARDS[l.guard]) passes.push({ at: path[cross], value: M.LINK_GUARDS[l.guard] });
+        };
+        if (plan) plan.links.forEach(plannedLink);
+        else {
+            for (let i = 0; i < 4; i++) link(zones[i], zones[4], true);
+            for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+                if (zones[i].x === zones[j].x || zones[i].y === zones[j].y) link(zones[i], zones[j], false);
+            }
         }
         for (const t of towns) G.road[idx(G, t.x, t.y)] = 1;
 
@@ -1427,7 +1482,7 @@
             G.obst[idx(G, x, y)] = 0;
             return addObject(G, { type: 'monster', x, y, army: bandFor(value * (0.85 + rnd(G) * 0.3), faction), temper: rnd(G) });
         };
-        for (const p of passes) if (!G.grid[idx(G, p.at[0], p.at[1])]) guard(p.at[0], p.at[1], p.big ? 26 : 22, null);
+        for (const p of passes) if (!G.grid[idx(G, p.at[0], p.at[1])]) guard(p.at[0], p.at[1], p.value, null);
 
         // everything else goes on free spots, spread over its zone
         const spot = (z, near, far, solid) => {
@@ -1435,9 +1490,9 @@
                 const list = shuffle(G, z.tiles).filter(([x, y]) => {
                     const d = Math.hypot(x - z.x, y - z.y);
                     if (d < near - relax || d > far + relax * 3 || x < 2 || y < 2 || x > N - 3 || y > N - 4) return false;
-                    if (border[idx(G, x, y)] || !isFree(x, y) || G.road[idx(G, x, y)]) return false;
+                    if (border[idx(G, x, y)] || !isFree(x, y) || onRoad(x, y)) return false;
                     if (Math.abs(x - z.x) <= 1 && y < z.y && y >= z.y - 3) return false; // hidden behind the town
-                    if (solid && (G.road[idx(G, x, y - 1)] || G.grid[idx(G, x, y - 1)] || !isFree(x, y + 1) || G.road[idx(G, x, y + 1)])) return false;
+                    if (solid && (onRoad(x, y - 1) || G.grid[idx(G, x, y - 1)] || !isFree(x, y + 1) || onRoad(x, y + 1))) return false;
                     const gap = relax === 2 ? 1 : 2;
                     for (let j = -gap; j <= gap; j++) for (let i = -gap; i <= gap; i++) if (inside(G, x + i, y + j) && G.grid[idx(G, x + i, y + j)]) return false;
                     return true;
@@ -1454,19 +1509,46 @@
             if (!isPickup(obj)) G.obst[idx(G, x, y - 1)] = OB.STRUCTURE;
             const o = addObject(G, { ...obj, x, y });
             if (guardValue) {
-                for (const i of [-1, 0, 1]) if (isFree(x + i, y - 1) && !G.road[idx(G, x + i, y - 1)]) G.obst[idx(G, x + i, y - 1)] = pick(G, [OB.TREE, OB.ROCK]);
+                for (const i of [-1, 0, 1]) if (isFree(x + i, y - 1) && !onRoad(x + i, y - 1)) G.obst[idx(G, x + i, y - 1)] = pick(G, [OB.TREE, OB.ROCK]);
                 if (isFree(x, y + 1)) guard(x, y + 1, guardValue, z.faction);
             }
             return o;
         };
         const art = tier => pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === tier));
         const home = cid => ({ type: 'dwelling', cid, stock: D.CREATURES[cid].grow, owner: null });
-        const far = N * 0.34;
         for (const z of zones) {
-            const f = D.FACTIONS[z.faction];
+            const f = D.FACTIONS[z.faction], p = z.plan;
             const rares = shuffle(G, D.RARE.filter(r => r !== f.rare));
-            const k = z.owner === null ? 1.5 : 1; // empty lands are guarded better
-            if (!z.center) {
+            const k = (z.owner === null ? 1.5 : 1) * strength(z); // empty lands are guarded better
+            // in a template zones differ in size, and a small one holds less
+            const open = z.tiles.filter(([x, y]) => !border[idx(G, x, y)]).length;
+            const far = p ? Math.max(6, Math.sqrt(open / Math.PI) * 1.5) : N * 0.34;
+            const share = p ? Math.min(1.6, Math.max(0.4, open / (N * N * 0.14))) : 1;
+            // guards of a template zone, never so few that only a lone Queen fits
+            const held = v => Math.min(100, Math.max(4, v));
+            if (p) {
+                const mine = (n, near, res, value) => { for (let i = 0; i < n; i++) put(z, near, far, { type: 'mine', res: typeof res === 'string' ? res : res[i], owner: null }, held(value * k)); };
+                mine(p.mines.wood, 3, 'wood', 4);
+                mine(p.mines.ore, 3, 'ore', 4);
+                mine(p.mines.rare, 5, [f.rare, ...rares], 10);
+                mine(p.mines.gold, 6, 'gold', 20);
+            }
+            if (p && p.treasure === 'rich') {
+                const s = strength(z);
+                put(z, 4, far, { type: 'artifact', art: art(5) }, held(100 * s));
+                put(z, 4, far, { type: 'artifact', art: art(4) }, held(75 * s));
+                for (let i = 0; i < 3; i++) put(z, 4, far, { type: 'artifact', art: art(3) }, held(32 * s));
+                put(z, 4, far, { type: 'vault', army: bandFor(held(30 * s), null), loot: { gold: 6000 }, art: art(3) });
+                put(z, 4, far, { ...home('scarycat'), big: true }, held(20 * s));
+            } else if (p) {
+                put(z, 4, far, { ...home(f.tiers[1]), big: false }, 0);
+                put(z, 5, far, { type: 'artifact', art: art(1) }, held(7 * k));
+                if (p.treasure === 'normal') {
+                    put(z, 6, far, { ...home(f.tiers[f.tiers.length - 2]), big: true }, held(9 * k));
+                    put(z, 6, far, { type: 'artifact', art: art(2) }, held(15 * k));
+                    put(z, 6, far, { type: 'vault', army: bandFor(held(14 * strength(z)), null), loot: { gold: 2500, [pick(G, D.RARE)]: 4 }, art: art(rnd(G) < 0.6 ? 1 : 2) });
+                }
+            } else if (!z.center) {
                 put(z, 3, 6, { type: 'mine', res: 'wood', owner: null }, 4 * k);
                 put(z, 3, 6, { type: 'mine', res: 'ore', owner: null }, 4 * k);
                 put(z, 5, far, { type: 'mine', res: f.rare, owner: null }, 9 * k);
@@ -1491,16 +1573,16 @@
                 { type: 'stone' }, { type: 'windmill', week: 0 }, { type: 'waterwheel', week: 0 }, { type: 'well' }, { type: 'stables' }, { type: 'tower' },
                 { type: 'shrine', spell: pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level < 3)) },
                 { type: 'hut', skill: pick(G, Object.keys(D.SKILLS)) },
-            ]).slice(0, Math.round(5 + N / 12));
+            ]).slice(0, Math.round((5 + N / 12) * share));
             for (const s of sites) put(z, 3, far + 2, s, 0);
-            const loose = Math.round(N / 3.4);
+            const loose = Math.round(N / 3.4 * share);
             for (let i = 0; i < loose; i++) {
                 const r = rnd(G);
                 const res = r < 0.2 ? 'gold' : r < 0.45 ? 'wood' : r < 0.7 ? 'ore' : pick(G, D.RARE);
                 put(z, 2, far + 3, { type: 'resource', res, n: res === 'gold' ? rint(G, 5, 10) * 100 : res === 'wood' || res === 'ore' ? rint(G, 4, 8) : rint(G, 2, 4) }, 0);
             }
-            for (let i = 0; i < Math.round(N / 9); i++) put(z, 4, far + 3, { type: 'chest', gold: pick(G, [1000, 1500, 1500, 2000]) }, rnd(G) < 0.35 ? 6 * k : 0);
-            for (let i = 0; i < Math.round(N / 18); i++) put(z, 4, far + 3, { type: 'campfire', gold: rint(G, 4, 6) * 100, res: pick(G, D.RARE), n: rint(G, 2, 4) }, 0);
+            for (let i = 0; i < Math.round(N / 9 * share); i++) put(z, 4, far + 3, { type: 'chest', gold: pick(G, [1000, 1500, 1500, 2000]) }, rnd(G) < 0.35 ? (p ? held(6 * k) : 6 * k) : 0);
+            for (let i = 0; i < Math.round(N / 18 * share); i++) put(z, 4, far + 3, { type: 'campfire', gold: rint(G, 4, 6) * 100, res: pick(G, D.RARE), n: rint(G, 2, 4) }, 0);
         }
 
         // nothing may hide behind a tree or a mountain
@@ -1509,7 +1591,23 @@
             if (o.y + 1 < N && !border[i] && (G.obst[i] === OB.TREE || G.obst[i] === OB.MOUNTAIN)) G.obst[i] = 0;
         }
 
-        // nothing may be cut off
+        // nothing may be cut off, and in a template not even from the rest of its zone:
+        // a way around through the mountains would pass by the guards
+        if (plan) {
+            for (const o of Object.values(G.objects)) {
+                const zi = zoneOf[idx(G, o.x, o.y)], z = zones[zi], from = { x: z.x, y: z.y + 1 };
+                const home = i => zoneOf[i] === zi && !border[i];
+                if (o.type === 'monster' || connected(G, from, o, home)) continue;
+                carve(from.x, from.y, o.x, o.y, false, i => (home(i) ? 0 : Infinity));
+                if (!connected(G, from, o, home)) removeObject(G, o);
+            }
+            // a guard shut in with nothing to guard
+            for (const o of Object.values(G.objects)) {
+                const i = idx(G, o.x, o.y), z = zones[zoneOf[i]];
+                if (o.type === 'monster' && !border[i] && !connected(G, { x: z.x, y: z.y + 1 }, o, q => zoneOf[q] === zoneOf[i] && !border[q])) removeObject(G, o);
+            }
+            return;
+        }
         const start = { x: towns[0].x, y: towns[0].y + 1 };
         for (const o of Object.values(G.objects)) {
             const target = o.type === 'monster' ? null : o;
@@ -1517,8 +1615,9 @@
         }
     }
 
-    // Cheapest way through the landscape, used to cut roads.
-    function Dcarve(G, ax, ay, bx, by, border) {
+    // Cheapest way through the landscape, used to cut roads. `extra` can make tiles
+    // dearer, or close them with Infinity.
+    function Dcarve(G, ax, ay, bx, by, border, extra) {
         const N = G.size, dist = new Array(N * N).fill(Infinity), prev = new Array(N * N).fill(-1), done = new Array(N * N).fill(false);
         const s = idx(G, ax, ay), e = idx(G, bx, by);
         dist[s] = 0;
@@ -1534,7 +1633,7 @@
                 if (nx < 1 || ny < 1 || nx > N - 2 || ny > N - 2) continue;
                 const v = idx(G, nx, ny);
                 if (done[v] || G.obst[v] === OB.STRUCTURE || (G.grid[v] && v !== e)) continue;
-                const c = (border[v] ? 9 : G.obst[v] ? 5 : G.road[v] ? 0.7 : 1.4) + ((nx * 7 + ny * 13) % 5) * 0.12;
+                const c = (border[v] ? 9 : G.obst[v] ? 5 : G.road[v] ? 0.7 : 1.4) + ((nx * 7 + ny * 13) % 5) * 0.12 + (extra ? extra(v) : 0);
                 if (dist[u] + c < dist[v]) { dist[v] = dist[u] + c; prev[v] = u; open.add(v); }
             }
         }
@@ -1542,7 +1641,7 @@
         for (let i = e; i >= 0; i = prev[i]) out.push([i % N, (i / N) | 0]);
         return out.reverse();
     }
-    function connected(G, a, b) {
+    function connected(G, a, b, within) {
         const N = G.size, todo = [idx(G, a.x, a.y)], hit = new Uint8Array(N * N), goal = idx(G, b.x, b.y);
         hit[todo[0]] = 1;
         while (todo.length) {
@@ -1555,7 +1654,7 @@
                 const nx = x + dx, ny = y + dy;
                 if (!inside(G, nx, ny)) continue;
                 const n = idx(G, nx, ny);
-                if (!hit[n] && !G.obst[n]) { hit[n] = 1; todo.push(n); }
+                if (!hit[n] && !G.obst[n] && (!within || within(n))) { hit[n] = 1; todo.push(n); }
             }
         }
         return false;

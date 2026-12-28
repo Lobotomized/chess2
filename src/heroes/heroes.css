@@ -157,6 +157,31 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .seg button { flex: 1; background: var(--wine-3); border: 0; border-right: 2px solid var(--ink); padding: 7px 4px; cursor: pointer; }
 .seg button:last-child { border: 0; } .seg button.on { background: var(--gold); color: var(--ink); }
 
+.seg button:disabled { cursor: default; } .seg button:disabled:not(.on) { opacity: .45; }
+.tpltiles img { width: 64px; height: 64px; border: 2px solid var(--ink); border-radius: 6px; } .tpltiles .any { width: 64px; height: 64px; }
+.tpltiles b { max-width: 100%; overflow-wrap: anywhere; }
+
+/* ---- Map template editor ---- */
+#templates { position: fixed; inset: 0; z-index: 25; background: var(--wine-3); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 340px; gap: 12px; padding: 12px; }
+.tbar { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+.tbar label { display: flex; align-items: center; gap: 8px; flex: 0 1 340px; } .tbar input { flex: 1; min-width: 0; }
+#templates input, #templates select, .tcode { background: var(--wine); border: 2px solid var(--gold-2); border-radius: 8px; padding: 7px 10px; }
+#templates select { display: block; width: 100%; margin-top: 4px; } #templates option { background: var(--wine); }
+.tcode { width: 100%; font: 13px/1.4 ui-monospace, monospace; color: inherit; resize: vertical; }
+.tstage { container-type: size; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: 8px; min-height: 0; }
+.tmap { position: relative; width: min(100cqw, 100cqh - 66px); aspect-ratio: 1; border: 3px solid var(--gold); border-radius: 8px; overflow: hidden; }
+.tzones, .tlines { position: absolute; inset: 0; width: 100%; height: 100%; } .tlines { pointer-events: none; }
+.tstate { height: 58px; width: 100%; overflow-y: auto; text-align: center; } .tstate .ask { color: var(--gold); }
+.tnode { position: absolute; transform: translate(-50%, -50%); width: 88px; display: flex; flex-direction: column; align-items: center; background: rgba(42, 21, 23, .9); border: 3px solid var(--gold-2); border-radius: 10px; padding: 3px 4px; cursor: grab; touch-action: none; user-select: none; line-height: 1.15; }
+.tnode img { height: 34px; pointer-events: none; } .tnode span { font-size: 13px; white-space: nowrap; } .tnode em { font-style: normal; font-size: 12px; color: var(--dim); }
+.tnode.start { border-color: #74b6ee; } .tnode:hover { border-color: var(--gold); } .tnode.bad { border-color: #ff3b2f; } .tnode.on { border-color: #fff; background: var(--wine-2); } .tnode.moving { cursor: grabbing; z-index: 2; }
+.tbadge { position: absolute; transform: translate(-50%, -50%); color: var(--ink); border: 2px solid var(--ink); border-radius: 20px; font-size: 12px; line-height: 1; padding: 6px 8px; cursor: pointer; } .tbadge.on { outline: 3px solid #fff; }
+.tpanel { background: linear-gradient(var(--wine-2), var(--wine)); border: 3px solid var(--gold-2); border-radius: 12px; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 13px; } .tpanel > * { flex: none; } .tpanel h2 { color: var(--gold); font-size: 22px; }
+.tpanel .seg button { font-size: 13.5px; } .chip i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); }
+.tmines { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; } .tmines .chip { gap: 5px; padding: 4px 6px; } .tmines img { width: 20px; height: 20px; } .tmines span { flex: 1; } .tmines b { min-width: 9px; text-align: center; }
+.tmines button { width: 26px; height: 28px; background: var(--gold); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 0; cursor: pointer; } .tmines button:disabled { opacity: .35; cursor: default; }
+.tsample { width: min(100%, calc(100dvh - 220px)); align-self: center; border: 2px solid var(--gold); border-radius: 8px; }
+
 /* ---- Battle ---- */
 #battle { position: fixed; inset: 0; z-index: 25; display: grid; grid-template: minmax(0, 1fr) / 230px minmax(0, 1fr) 230px; gap: 14px; padding: 14px; background: var(--wine-3); }
 #boardWrap { display: grid; place-items: center; min-width: 0; min-height: 0; position: relative; }
@@ -219,5 +244,12 @@ button.mini { cursor: pointer; } button.mini.on { outline: 3px solid var(--pink)
     .dlg { padding: 12px; } .dlg.book > .row.end { bottom: -12px; margin: 0 -12px -12px; padding: 9px 12px; } .recruit { grid-template-columns: 54px minmax(0, 1fr); } .recruit .buy { grid-column: 1 / 3; }
     .townacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; } .townacts .btn { padding: 8px 4px; }
     .army { gap: 3px; } .slot { padding: 2px 1px 13px; } .armyline { grid-template-columns: 46px minmax(0, 1fr); gap: 6px; } .armyline .face { width: 46px; height: 56px; }
+}
+@media (max-width: 720px) {
+    #templates { display: flex; flex-direction: column; gap: 8px; padding: 8px; overflow-y: auto; } #templates > * { flex: none; }
+    .tstage { container-type: normal; display: block; } .tmap { width: min(100%, 62dvh); margin: 0 auto 6px; } .tstate { height: auto; min-height: 42px; }
+    .tpltiles b { font-size: 11px; }
+    .tbar label { flex-basis: 100%; } .tnode { width: 68px; border-width: 2px; padding: 2px; } .tnode img { height: 24px; } .tnode span { font-size: 11.5px; } .tnode em { font-size: 11px; } .tbadge { font-size: 11px; padding: 5px 6px; }
+    .tmines button { width: 34px; height: 36px; } .tmines { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
