@@ -1,7 +1,7 @@
 // Chess Lords: the start menu, the adventure map, towns and heroes.
 (function (root) {
     'use strict';
-    const D = root.HeroesData, C = root.HeroesCore, A = root.HeroesArt, U = root.HeroesCommon;
+    const D = root.HeroesData, C = root.HeroesCore, A = root.HeroesArt, U = root.HeroesCommon, M = root.HeroesTemplates, TU = root.HeroesTemplateUi;
     const { $, esc, wait, ask, dialog, toast, sound } = U;
     const SAVE = 'chesslords-save';
     const calm = root.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,7 +25,7 @@
     function forget() { try { localStorage.removeItem(SAVE); } catch (e) { /* storage blocked */ } }
 
     // ==== Start menu ====
-    const setup = { faction: 'classic', hero: 'random', opponents: 1, size: 36, difficulty: 'easy' };
+    const setup = { faction: 'classic', hero: 'random', opponents: 1, size: 36, difficulty: 'easy', template: 'none' };
     // The heroes of the chosen race, and what the picked one starts with.
     const abilityChip = h => (C.abilityOf(h).text ? `<p class="ability"><b>Special ability</b> ${esc(C.abilityOf(h).text)}</p>` : '');
     function heroChoice() {
@@ -45,11 +45,27 @@
         }
         return `<div>Starting hero<div class="herotiles">${tiles}</div></div><div class="heroabout">${about}</div>`;
     }
+    // Maps can be made from a template: one of the game's, or the player's own.
+    function templateChoice(plan, faults) {
+        const own = TU.mine(), tile = (id, face, name) => `<button class="herotile ${setup.template === id ? 'on' : ''}" data-set="template" data-v="${esc(id)}" aria-pressed="${setup.template === id}">${face}<b>${esc(name)}</b></button>`;
+        const pic = t => `<img src="${TU.thumb(t)}" alt="">`;
+        const tiles = tile('none', '<span class="any">?</span>', 'Standard') + Object.entries({ ...M.PRESETS, ...own }).map(([id, t]) => tile(id, pic(t), t.name)).join('');
+        const n = plan && M.maxOpponents(plan);
+        const about = !plan ? '<p class="dim">Four corners around a rich middle. Pick a template for another kind of map, or make your own.</p>'
+            : `<p><b>${esc(plan.name)}.</b> ${M.SIZES[plan.size]} map with ${plan.zones.length} zones${faults.length ? '' : `, up to ${n} ${n === 1 ? 'opponent' : 'opponents'}`}.</p>${faults.length ? '<p class="bad">This template cannot be played yet. Edit it to see what is missing.</p>' : ''}`;
+        const tools = !plan ? '' : TU.isPreset(setup.template) ? '<button class="btn small alt" data-go="tedit">Edit a copy</button>'
+            : '<button class="btn small alt" data-go="tedit">Edit</button><button class="btn small alt" data-go="tshare">Share</button><button class="btn small alt" data-go="tdelete">Delete</button>';
+        return `<div>Map template<div class="herotiles tpltiles">${tiles}</div></div><div class="heroabout">${about}<div class="row">${tools}<button class="btn small" data-go="tnew">New template</button><button class="btn small alt" data-go="tpaste">Paste a code</button></div></div>`;
+    }
     function showMenu() {
+        const plan = TU.get(setup.template), faults = plan ? M.problems(plan) : [];
+        if (!plan) setup.template = 'none';
+        const most = plan && !faults.length ? M.maxOpponents(plan) : 3;
+        setup.opponents = Math.min(setup.opponents, most);
         $('#menu').hidden = false; $('#game').hidden = true;
         paintMenuArt();
         const s = load();
-        const seg = (key, list) => `<div class="seg">${list.map(([v, l]) => `<button data-set="${key}" data-v="${v}" class="${String(setup[key]) === String(v) ? 'on' : ''}" aria-pressed="${String(setup[key]) === String(v)}">${l}</button>`).join('')}</div>`;
+        const seg = (key, list, now = setup[key], off = () => false) => `<div class="seg">${list.map(([v, l]) => `<button data-set="${key}" data-v="${v}" class="${String(now) === String(v) ? 'on' : ''}" aria-pressed="${String(now) === String(v)}" ${off(v) ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
         $('#menuBox').innerHTML = `<h1>Chess Lords</h1>
             <p class="lead">Explore the land, claim mines, raise a town and hire an army. When armies meet, you play it out on the chess board.</p>
             ${s ? `<div class="panel"><div class="row apart"><span>Saved game: ${D.FACTIONS[s.players.find(p => p.human).faction].name}, ${C.dateText(s).toLowerCase()}</span><button class="btn big" data-go="continue">Continue</button></div></div>` : outdated() ? '<div class="panel"><p>Your saved game is from before the five races and cannot be opened any more. Starting a new game replaces it.</p></div>' : ''}
@@ -58,19 +74,28 @@
                     <span class="art">${U.spriteImg('town' + k, A.town(k, 1), '').replace('<img', '<img style="width:100%"')}</span><b>${D.FACTIONS[k].name}</b>
                     <span class="crew">${D.FACTIONS[k].tiers.map(c => U.creatureImg(c)).join('')}</span></button>`).join('')}</div>
                 ${heroChoice()}
-                <div class="opts"><div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']])}</div><div>Map${seg('size', [[36, 'Small'], [48, 'Medium'], [60, 'Large']])}</div><div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['veryhard', 'Very hard']])}</div></div>
-                <div class="row apart"><span class="row"><a class="btn alt" href="/single-player" style="text-decoration:none">Back</a><button class="btn alt" data-go="help">How to play</button></span><button class="btn big" data-go="new">Start</button></div>
+                ${templateChoice(plan, faults)}
+                <div class="opts"><div>Opponents${seg('opponents', [[1, '1'], [2, '2'], [3, '3']], setup.opponents, v => v > most)}</div><div>Map${plan ? ' (set by the template)' : ''}${seg('size', Object.entries(M.SIZES), plan ? plan.size : setup.size, () => !!plan)}</div><div>Difficulty${seg('difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard'], ['veryhard', 'Very hard']])}</div></div>
+                <div class="row apart"><span class="row"><a class="btn alt" href="/single-player" style="text-decoration:none">Back</a><button class="btn alt" data-go="help">How to play</button></span><button class="btn big" data-go="new" ${faults.length ? 'disabled' : ''}>Start</button></div>
             </div>`;
     }
     $('#menuBox').addEventListener('click', async e => {
         const b = e.target.closest('button');
         if (!b) return;
         if (b.dataset.set) { const v = b.dataset.v; setup[b.dataset.set] = isNaN(v) ? v : +v; if (b.dataset.set === 'faction') setup.hero = 'random'; showMenu(); return; }
+        const go = b.dataset.go, tpl = setup.template;
+        if (go === 'tnew' || go === 'tedit' || go === 'tpaste') {
+            const id = await (go === 'tpaste' ? TU.paste() : go === 'tnew' ? TU.edit(null, M.blank()) : TU.edit(tpl, TU.get(tpl)));
+            if (id) setup.template = id;
+            showMenu();
+        }
+        if (go === 'tshare') TU.share(TU.get(tpl));
+        if (go === 'tdelete' && await ask('Delete this template?', `<p>${esc(TU.get(tpl).name)} will be gone for good. Games already started on it keep their map.</p>`, [['no', 'Go back', 'alt'], ['yes', 'Delete']]) === 'yes') { TU.remove(tpl); setup.template = 'none'; showMenu(); }
         if (b.dataset.go === 'help') help();
         if (b.dataset.go === 'continue') begin(load());
         if (b.dataset.go === 'new') {
             if (load() && await ask('Start over?', '<p>Your saved game will be replaced.</p>', [['no', 'Go back', 'alt'], ['yes', 'Start new game']]) !== 'yes') return;
-            begin(C.newGame({ ...setup, seed: root.HEROES_SEED }));
+            begin(C.newGame({ ...setup, template: TU.get(setup.template), seed: root.HEROES_SEED }));
             newDay({ newDay: true, first: true });
         }
     });
