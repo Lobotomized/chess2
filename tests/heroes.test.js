@@ -301,21 +301,29 @@ describe('adventure rules', () => {
         }
     });
     test.each([
-        ['medieval', 'Bram', { pow: 0, know: 1, lead: 34, log: 0, init: 0 }],
-        ['medieval', 'Ferrow', { pow: 0, know: 1, lead: 18, log: 4, init: 0 }],
-        ['medieval', 'Nettle', { pow: 2, know: 3, lead: 18, log: 0, init: 0 }],
-        ['classic', 'Gideon', { pow: 1, know: 1, lead: 32, log: 4, init: 4 }],
-        ['bugs', 'Humm', { pow: 3, know: 3, lead: 55, log: 3, init: 3 }],
-        ['bugs', 'Pip', { pow: 1, know: 1, lead: 43, log: 12, init: 1 }],
-        ['promoters', 'Eirik', { pow: 1, know: 1, lead: 50, log: 2, init: 1 }],
-        ['cyborgs', 'Dr. Ohm', { pow: 4, know: 3, lead: 23, log: 1, init: 1 }],
-        ['bugs', 'Kessith', { pow: 6, know: 6, lead: 43, log: 1, init: 1 }],
-        ['classic', 'Ruy', { pow: 1, know: 1, lead: 28, log: 7, init: 2 }],
-        ['classic', 'Petra', { pow: 6, know: 3, lead: 28, log: 1, init: 1 }],
+        ['medieval', 'Bram', { pow: 0, know: 1, lead: 36, log: 0, init: 0 }],
+        ['medieval', 'Ferrow', { pow: 0, know: 1, lead: 20, log: 4, init: 0 }],
+        ['medieval', 'Nettle', { pow: 2, know: 3, lead: 20, log: 0, init: 0 }],
+        ['classic', 'Gideon', { pow: 1, know: 1, lead: 28, log: 3, init: 3 }],
+        ['bugs', 'Humm', { pow: 2, know: 2, lead: 48, log: 2, init: 2 }],
+        ['bugs', 'Pip', { pow: 1, know: 1, lead: 32, log: 9, init: 1 }],
+        ['promoters', 'Eirik', { pow: 1, know: 1, lead: 40, log: 2, init: 1 }],
+        ['cyborgs', 'Dr. Ohm', { pow: 4, know: 3, lead: 24, log: 1, init: 1 }],
+        ['bugs', 'Kessith', { pow: 5, know: 5, lead: 32, log: 1, init: 1 }],
+        ['classic', 'Ruy', { pow: 1, know: 1, lead: 24, log: 6, init: 1 }],
+        ['classic', 'Petra', { pow: 5, know: 3, lead: 20, log: 1, init: 1 }],
     ])('%s: %s has its own starting properties', (faction, hero, props) => {
         const G = C.newGame({ seed: 3, faction, opponents: 1, hero });
         expect(C.heroesOf(G, 0)[0]).toMatchObject({ name: hero, ...props });
         expect(C.startingHero(faction, hero)).toMatchObject(props);
+    });
+    test('the starting points of a hero depend only on the hero piece, and lead the starting army', () => {
+        const totals = { shrooms: 20, king: 15, northking: 15, doctor: 15, twokings: 10, crystal: 15, empowered: 12, hats: 10, twocrystals: 9 };
+        for (const f of Object.keys(D.FACTIONS)) for (const q of D.FACTIONS[f].heroes) {
+            const h = C.startingHero(f, q.name);
+            expect([q.name, Object.keys(D.STAT_STEP).reduce((n, k) => n + h[k] / D.STAT_STEP[k], 0)]).toEqual([q.name, totals[q.leader]]);
+            expect(C.leadRoom(h)).toBeGreaterThanOrEqual(0);
+        }
     });
     describe('special abilities', () => {
         const start = (hero, o) => { const G = C.newGame({ seed: 3, faction: 'classic', opponents: 1, hero, ...o }); return [G, C.heroesOf(G, 0)[0]]; };
@@ -330,7 +338,7 @@ describe('adventure rules', () => {
         });
         test('Ruy is 15% faster, on top of Marching', () => {
             const [, h] = start('Ruy');
-            expect(C.moveMax(h)).toBe(Math.round(1825 * 1.25));
+            expect(C.moveMax(h)).toBe(Math.round(1750 * 1.25));
         });
         test('Petra knows Magic Sword, casts it without Wisdom and kills 1 point more', () => {
             const [G, h] = start('Petra');
@@ -343,9 +351,9 @@ describe('adventure rules', () => {
                 const B = R.start(R.create({ name: 'A', hero: { ...h, name }, led: true, human: true, army }, { name: 'D', hero: lord(), led: true, army }));
                 return R.targets(B, B.attColor, 'sword').map(t => B.state.pieces.find(p => p.x === t.x && p.y === t.y).cid).sort();
             };
-            expect(hits('Petra')).toEqual(['knight', 'pawn', 'pawn', 'pawn', 'pawn']); // up to 3.2
-            expect(hits('Nobody')).toEqual(['pawn', 'pawn', 'pawn', 'pawn']); // up to 2.2
-            expect(C.spellText(h, 'sword')).toContain('3.2');
+            expect(hits('Petra')).toEqual(['knight', 'pawn', 'pawn', 'pawn', 'pawn']); // up to 3
+            expect(hits('Nobody')).toEqual(['pawn', 'pawn', 'pawn', 'pawn']); // up to 2
+            expect(C.spellText(h, 'sword')).toContain('up to 3.');
             // a game saved before she had it
             h.spells = [];
             C.renewSpells(G);
@@ -1165,7 +1173,7 @@ describe('battle board', () => {
             expect(has(R.movesOf(B, r), 4, 4)).toBe(true);
         });
         test('Myrmecology 2 puts a Queen Bug on any empty square, who waits a turn and never joins the army', () => {
-            const B = duel({ pow: 9 }), k = R.heroPieces(B, 'black')[0];
+            const B = duel({ pow: 1 }), k = R.heroPieces(B, 'black')[0];
             put(B, 'white', 'rook', 7, 7); put(B, 'black', 'rook', 0, 0);
             expect(R.targets(B, 'white', 'brood')).toHaveLength(60);
             expect(R.cast(B, 'white', 'brood', { x: k.x, y: k.y })).toBeNull();
