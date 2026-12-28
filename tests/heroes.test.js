@@ -233,7 +233,7 @@ describe('adventure rules', () => {
                 const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
                 expect(C.leadRoom(hero)).toBeGreaterThan(0);
                 for (const a of army) { expect(D.FACTIONS[f].tiers).toContain(a.cid); expect(C.canUse(a.cid, q.leader)).toBeTruthy(); }
-                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 14.25, Gideon: 14.5, Maud: 14.4, Bram: 8.1, Isolde: 8.7, Ferrow: 8.6, Zzik: 8.1, 'Tamsin Threelegs': 8.1, 'Dr. Vesper': 9, Eirik: 9, 'Yrsa and Dr. Crake': 9.75 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
+                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 14.25, Gideon: 14.5, Maud: 14.4, Bram: 8.1, Isolde: 8.7, Ferrow: 8.6, Zzik: 8.1, 'Tamsin Threelegs': 8.1, 'Dr. Vesper': 9, Eirik: 9, 'Yrsa and Dr. Crake': 9.75, Vex: 9 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
             }
         }
         // the first hero gets two more of the third creature on top
@@ -327,14 +327,30 @@ describe('adventure rules', () => {
     });
     describe('special abilities', () => {
         const start = (hero, o) => { const G = C.newGame({ seed: 3, faction: 'classic', opponents: 1, hero, ...o }); return [G, C.heroesOf(G, 0)[0]]; };
-        test('every Classic, Medieval, Bugs and Promoters hero has one', () => {
-            for (const q of ['classic', 'medieval', 'bugs', 'promoters'].flatMap(f => D.FACTIONS[f].heroes)) expect(C.abilityOf(q).text).toBeTruthy();
+        test('every hero has one', () => {
+            for (const q of Object.values(D.FACTIONS).flatMap(f => f.heroes)) expect(C.abilityOf(q).text).toBeTruthy();
             expect(C.abilityOf(null)).toEqual({});
         });
-        test.each([['Aldous', 'classic'], ['Humm', 'bugs'], ['Sigrid and Dr. Pall', 'promoters']])('%s earns 750 gold a day', (hero, faction) => {
+        test.each([['Aldous', 'classic'], ['Humm', 'bugs'], ['Sigrid and Dr. Pall', 'promoters'], ['Rivet', 'cyborgs']])('%s earns 750 gold a day', (hero, faction) => {
             const [G, h] = start(hero, { faction }), now = C.income(G, 0).gold;
             h.name = 'Nobody';
             expect(now - C.income(G, 0).gold).toBe(750);
+        });
+        test('Brunt and Bolt bring 2 mercury a day', () => {
+            const [G, h] = start('Brunt and Bolt', { faction: 'cyborgs' }), now = C.income(G, 0);
+            h.name = 'Nobody';
+            expect(now).toEqual({ ...C.income(G, 0), mercury: C.income(G, 0).mercury + 2 });
+        });
+        test.each([['Ada Coil', { clairvoyance: 10, astrology: 15 }], ['Dr. Ohm', { fireball: 10 }]])('%s knows spells for half the mana and needs no Wisdom', (hero, costs) => {
+            const [G, h] = start(hero, { faction: 'cyborgs' });
+            h.skills = {};
+            for (const id of Object.keys(D.SPELLS)) expect(C.spellCost(h, id)).toBe(costs[id] || D.SPELLS[id].mana);
+            for (const id of Object.keys(costs)) { expect(h.spells).toContain(id); expect(C.wisdomFor(h, id)).toBe(''); }
+            expect(C.spellCost(h, 'fireball', lord({ skills: { resistance: 2 } }))).toBe(hero === 'Dr. Ohm' ? 15 : 30);
+            expect(new Set(h.spells).size).toBe(Object.keys(costs).length + 1); // and a random one
+            h.spells = [];
+            C.renewSpells(G);
+            expect(h.spells).toEqual(Object.keys(costs));
         });
         test('Ruy is 15% faster, on top of Marching', () => {
             const [, h] = start('Ruy');
@@ -448,7 +464,7 @@ describe('adventure rules', () => {
         });
         test('some heroes lead one creature for less, and nobody else does', () => {
             for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.25, 5], ['Gideon', 'rook', 3.75, 2], ['Maud', 'knight', 1.875, 5], ['Bram', 'ghost', 0.45, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 1.875, 3], ['Zzik', 'ant', 0.45, 18], ['Tamsin Threelegs', 'spider', 3.75, 2],
-                ['Dr. Vesper', 'gargoyle', 3, 2], ['Eirik', 'fencer', 3, 2], ['Yrsa and Dr. Crake', 'shield', 1.875, 2]]) {
+                ['Dr. Vesper', 'gargoyle', 3, 2], ['Eirik', 'fencer', 3, 2], ['Yrsa and Dr. Crake', 'shield', 1.875, 2], ['Vex', 'executor', 1.875, 3]]) {
                 const { army: own, leader } = Object.values(D.FACTIONS).flatMap(f => f.heroes).find(q => q.name === name);
                 expect(own[cid]).toBe(n);
                 expect(C.ptsFor(cid, { name })).toBe(pts);
@@ -466,17 +482,20 @@ describe('adventure rules', () => {
             }
         });
     });
-    test('Hakon gains 1 Knowledge at every level on top of the usual step', () => {
+    test('Hakon gains 1 Knowledge at every level, and Flux and Gauss 1 Initiative, on top of the usual step', () => {
         const gain = name => {
             const G = game(), h = first(G), sum = () => Object.keys(D.STAT_STEP).reduce((n, k) => n + h[k] / D.STAT_STEP[k], 0);
             h.name = name; h.skills = {};
-            const before = sum(), know = h.know, ups = C.gainXp(G, h, C.xpForLevel(4) - h.xp);
+            const before = sum(), know = h.know, init = h.init, ups = C.gainXp(G, h, C.xpForLevel(4) - h.xp);
             expect(h.level).toBe(4);
-            return { steps: sum() - before, know: h.know - know, also: ups.map(u => u.also) };
+            return { steps: sum() - before, know: h.know - know, init: h.init - init, also: ups.map(u => u.also) };
         };
         const hakon = gain('Hakon');
         expect(hakon).toMatchObject({ steps: 6, also: ['know', 'know', 'know'] });
         expect(hakon.know).toBeGreaterThanOrEqual(3);
+        const flux = gain('Flux and Gauss');
+        expect(flux).toMatchObject({ steps: 6, also: ['init', 'init', 'init'] });
+        expect(flux.init).toBeGreaterThanOrEqual(3);
         expect(gain('Nobody')).toMatchObject({ steps: 3, also: [undefined, undefined, undefined] });
     });
     test('Dr. Marrow pays 5 mana less for level 2 spells only', () => {
