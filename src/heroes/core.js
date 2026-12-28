@@ -170,6 +170,8 @@
     // How many more of a creature the hero can lead.
     const roomFor = (h, cid) => (mayLead(cid, h.leader) ? Math.max(0, howMany(cid, leadRoom(h), h)) : 0);
     function sightOf(h) { return 5 + [0, 3, 6, 9][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
+    // What a hero can cast from: the spells they learned, or all while an artifact opens them.
+    const knownSpells = h => (sumArt(h, 'allSpells') ? Object.keys(D.SPELLS) : h.spells);
     function savedPieces(h) { return skillRank(h, 'medic') + sumArt(h, 'saved'); }
     // Opening moves: free quiet moves before the battle starts.
     function openingMoves(h) {
@@ -190,9 +192,11 @@
     // What a hero adds to an army when a battle is resolved without a board.
     function heroFactor(h) {
         if (!h) return 1;
-        return h.mana >= 5 && h.spells.some(s => !wisdomFor(h, s)) ? 1 + stat(h, 'pow') * 0.02 : 1;
+        return h.mana >= 5 && knownSpells(h).some(s => !wisdomFor(h, s)) ? 1 + stat(h, 'pow') * 0.02 : 1;
     }
-    function heroPower(h) { return armyPower(h.army, h.leader) * heroFactor(h); }
+    // The Queens that artifacts bring to every battle, for the estimates.
+    const guests = h => (h && sumArt(h, 'queens') ? [{ cid: 'queen', n: sumArt(h, 'queens') }] : []);
+    function heroPower(h) { return armyPower([...h.army, ...guests(h)], h.leader) * heroFactor(h); }
 
     // `c` is a hero of the pool: {name, faction}. The rest is in data.js.
     function makeHero(G, c) {
@@ -799,7 +803,7 @@
     function defenderPower(G, ctx) {
         const h = ctx.def && G.heroes[ctx.def];
         const leader = h ? h.leader : ctx.town ? D.FACTIONS[G.towns[ctx.town].faction].captain : null;
-        return armyPower(defenderArmy(G, ctx), leader) * heroFactor(h) * (1 + 0.12 * (ctx.walls || 0));
+        return armyPower([...defenderArmy(G, ctx), ...guests(h)], leader) * heroFactor(h) * (1 + 0.12 * (ctx.walls || 0));
     }
     function attackerPower(G, ctx) { return heroPower(G.heroes[ctx.att]); }
 
@@ -1083,7 +1087,7 @@
     function castMapSpell(G, h, id) {
         const s = D.SPELLS[id], cost = spellCost(h, id);
         if (wisdomFor(h, id)) return { ok: false, text: `${wisdomFor(h, id)}.` };
-        if (s.where !== 'map' || !h.spells.includes(id) || h.mana < cost) return { ok: false, text: 'Not enough mana.' };
+        if (s.where !== 'map' || !knownSpells(h).includes(id) || h.mana < cost) return { ok: false, text: 'Not enough mana.' };
         if (id === 'sight') reveal(G, h.owner, h.x, h.y, 12);
         if (id === 'fleet') {
             if (h.fleetDay === G.day) return { ok: false, text: 'Only once a day.' };
@@ -1561,7 +1565,7 @@
         MAX_STACKS, MAX_HEROES, HIRE_COST, TRUCE, OB, DIRS, MINES, STAT_SITES,
         rnd, idx, inside, cheb, objAt, heroAt, townAt, townOf, heroesOf, townsOf, seen, reveal, isPickup, guardNear,
         SAVE_VERSION, stacks, armyCount, armyValue, armyPower, armyPoints, ptsFor, pointsOf, howMany, canUse, mayLead, leadMax, leadRoom, roomFor, fillArmy, bestArmy, homes, homePaths, captainLead, townGuard, addToArmy, removeFromArmy, mergeArmies, canAdd,
-        xpForLevel, startingHero, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, spellCost, resistOf, wisdomFor, abilityOf, spellBonus, spellText, heroPower, heroFactor,
+        xpForLevel, startingHero, renewSpells, skillRank, stat, manaMax, moveMax, sightOf, savedPieces, openingMoves, knownSpells, sumArt, spellCost, resistOf, wisdomFor, abilityOf, spellBonus, spellText, heroPower, heroFactor,
         gainXp, learnSkill, giveArtifact, toggleArtifact, hasSpecial, stockShop, artifactPrice, buyArtifact, hireHero, visitTown,
         canPay, pay, gain, tradeRate, trade, income,
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,

@@ -35,7 +35,7 @@
         return new Promise(resolve => {
             // ---- Panels ----
             const myTurn = () => B.state.turn === ME && B.phase === 'fight' && !busy;
-            const mySpells = () => { const h = meSide.hero; return h ? h.spells.filter(id => D.SPELLS[id].where === 'battle').sort((a, b) => !!C.wisdomFor(h, a) - !!C.wisdomFor(h, b)) : []; };
+            const mySpells = () => { const h = meSide.hero; return h ? C.knownSpells(h).filter(id => D.SPELLS[id].where === 'battle').sort((a, b) => !!C.wisdomFor(h, a) - !!C.wisdomFor(h, b)) : []; };
             const face = (s, color) => {
                 if (s.hero) return U.heroImg(s.hero, color);
                 if (s.led) return U.leaderImg(s.leader, color, 'Captain');
@@ -77,7 +77,7 @@
                         const m = R.morphOf(B, p);
                         if (m) return `<b>${c ? c.name : 'Summoned piece'}</b> <span class="pts">${U.points(R.pieceValue(p))}</span>: turned into a Knight by Polymorph for ${m.turns} more ${m.turns === 1 ? 'turn' : 'turns'}.${state}`;
                         if (p.cid === 'hero') return `<b>${esc(B.sides[p.color].name)}</b>: ${esc(D.LEADERS[B.sides[p.color].leader].text)}${state}`;
-                        return `<b>${c ? c.name : p.icon.includes('QueenBug') ? 'Summoned Queen Bug' : p.icon.includes('Ant') ? 'Summoned Ant' : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''} <span class="pts">${U.points(R.pieceValue(p))}${c && c.front && !promoted ? ', frontline' : ''}</span>: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
+                        return `<b>${c ? c.name : p.icon.includes('QueenBug') ? 'Summoned Queen Bug' : p.icon.includes('Ant') ? 'Summoned Ant' : /Queen\./.test(p.icon) ? 'Summoned Queen' : 'Summoned piece'}</b>${promoted ? ' (promoted)' : ''} <span class="pts">${U.points(R.pieceValue(p))}${c && c.front && !promoted ? ', frontline' : ''}</span>: ${c ? esc(c.text) : 'lasts until the battle ends.'}${state}`;
                     }
                 }
                 const stone = hover && R.stoneAt(B, hover.x, hover.y);

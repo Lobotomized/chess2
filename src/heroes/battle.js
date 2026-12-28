@@ -200,8 +200,16 @@
         return true;
     }
 
-    function start(B) {
+    function start(B, rnd) {
         B.phase = 'fight';
+        // Queens from an artifact stand anywhere, on both halves, and may move at once
+        for (const color of ['white', 'black']) for (let n = B.sides[color].hero ? C.sumArt(B.sides[color].hero, 'queens') : 0; n > 0; n--) {
+            const free = B.state.board.filter(s => !at(B, s.x, s.y));
+            if (!free.length) break;
+            summon(B, color, 'queenFactory', randomOf(free, rnd));
+            B.resting = {};
+            say(B, `A Queen joins ${B.sides[color].name} for this battle.`);
+        }
         for (const color of ['white', 'black']) B.sides[color].startValue = boardValue(B, color);
         // nobody can lose their hero in the first two rounds
         for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, SAFE_PLIES); }
@@ -655,7 +663,7 @@
         const s = B.sides[color], h = s.hero;
         if (!h) return null;
         const pow = C.stat(h, 'pow'), worth = t => pieceValue(at(B, t.x, t.y));
-        const has = id => h.spells.includes(id) && !canCast(B, color, id);
+        const known = C.knownSpells(h), has = id => known.includes(id) && !canCast(B, color, id);
         for (const [id, turns] of [['clairvoyance', 1], ['astrology', 2]]) if (has(id) && !B.rewound[color] && lostMuch(B, color, turns)) return cast(B, color, id);
         const danger = heroesInDanger(B, color).length;
         // the cheapest help first: a wall in the way, then a harmless attacker

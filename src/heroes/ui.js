@@ -726,7 +726,7 @@
     async function spellBook(h) {
         const pow = C.stat(h, 'pow');
         const v = await dialog(`<h2>${esc(h.name)}'s spells</h2><p class="dim">${h.mana} of ${C.manaMax(h)} mana, Power ${pow}. Battle spells are cast from the battle screen.</p>
-            ${h.spells.map(id => {
+            ${C.knownSpells(h).slice().sort((a, b) => !!C.wisdomFor(h, a) - !!C.wisdomFor(h, b)).map(id => {
                 const map = D.SPELLS[id].where === 'map', lock = C.wisdomFor(h, id), cost = C.spellCost(h, id), poor = map && h.mana < cost;
                 const facts = `<i class="num">${cost} mana</i>${lock ? ` <span class="bad">${lock}</span>` : poor ? ' <span class="bad">Not enough mana</span>' : map ? ' <span class="good">Cast now</span>' : ''}`;
                 return U.spellCard(id, h, facts, map ? `data-close="${id}" ${lock || poor ? 'disabled' : ''}` : undefined);
