@@ -13,11 +13,22 @@
     const KIND = 'chess-lords-map';
     const SIZES = { 36: 'Small', 48: 'Medium', 60: 'Large' };
     const MAX_OBJECTS = 1500, STACKS = 7, MAX_LEVEL = 15;
-    const WATER = 3, STRUCTURE = 9;
+    const WATER = 3, STRUCTURE = 9, SAND = 4; // sand is home to no race
     const SEATS = { both: 'You or the computer', you: 'You only', ai: 'Computer only' };
     const STRENGTH = { weak: 6, normal: 14, strong: 34 };
     const MOODS = { any: 'By chance', friendly: 'Always joins', never: 'Always fights' };
     const TIERS = [1, 2, 3, 4, 5];
+    // Random things are decided when a game begins. Their level says among what: 0 is any level.
+    // Creatures and their homes go by D.levelOf, artifacts by tier, and these by the lists here.
+    const PLACES = {
+        1: [{ type: 'well' }, { type: 'stables' }, { type: 'tower' }],
+        2: [{ type: 'windmill' }, { type: 'waterwheel' }, { type: 'shrine' }],
+        3: [{ type: 'stone' }, { type: 'hut' }, ...['pow', 'know', 'lead', 'log'].map(stat => ({ type: 'stat', stat }))],
+    };
+    const MINES = { 1: ['wood', 'ore'], 2: D.RARE, 3: ['gold'] };
+    // What a random pile or treasure is worth in gold: few gems weigh up many logs.
+    const LOOT = { 1: 750, 2: 1500, 3: 2500, 4: 4000, 5: 6000 };
+    const lootLevel = worth => TIERS.reduce((a, b) => (Math.abs(LOOT[b] - worth) < Math.abs(LOOT[a] - worth) ? b : a));
     // what a town has when nothing else was chosen
     const START_TOWN = { own: ['hall1', 'tavern', 'dwell1'], neutral: ['hall1', 'tavern', 'dwell1', 'dwell2', 'fort'] };
 
@@ -54,18 +65,22 @@
         return all.filter(id => !all.some(q => D.BUILDINGS[q] && D.BUILDINGS[q].replaces === id));
     }
 
-    // Everything that can be put on a map, with its properties made valid.
+    // Everything that can be put on a map, with its properties made valid. `power` is how
+    // strong creatures nobody chose are together, 0 for the usual, in the measure of STRENGTH.
+    const power = v => whole(v, 0, 500, 0);
     const FIELDS = {
-        town: o => ({ owner: seatOf(o.owner), race: known(D.FACTIONS, o.race, 'any'), name: text(o.name, 24), army: army(o.army), built: Array.isArray(o.built) ? [...new Set(o.built.filter(b => has(D.BUILDINGS, b) || /^dwell[1-6]$/.test(b)))] : null }),
+        town: o => ({ owner: seatOf(o.owner), race: known(D.FACTIONS, o.race, 'any'), name: text(o.name, 24), army: army(o.army), built: Array.isArray(o.built) ? [...new Set(o.built.filter(b => has(D.BUILDINGS, b) || /^dwell[1-6]$/.test(b)))] : null, land: !!o.land, power: power(o.power) }),
         hero: o => ({ owner: seatOf(o.owner) || 0, name: known(HEROES, o.name, ''), level: whole(o.level, 1, MAX_LEVEL, 1), army: army(o.army), arts: Array.isArray(o.arts) ? o.arts.filter(a => known(D.ARTIFACTS, a)).slice(0, 12) : [] }),
-        monster: o => { const a = army(o.army); return { army: a && a.length ? a : null, strength: known(STRENGTH, o.strength, 'normal'), mood: known(MOODS, o.mood, 'any'), still: !!o.still }; },
-        mine: o => ({ res: D.RESOURCES.includes(o.res) ? o.res : 'wood', owner: seatOf(o.owner) }),
-        dwelling: o => ({ cid: known(D.CREATURES, o.cid, 'pawn'), owner: seatOf(o.owner) }),
-        resource: o => ({ res: D.RESOURCES.includes(o.res) ? o.res : 'any', n: whole(o.n, 0, 50000, 0) }),
+        monster: o => { const a = army(o.army); return { army: a && a.length ? a : null, strength: known(STRENGTH, o.strength, 'normal'), level: whole(o.level, 0, 5, 0), power: power(o.power), mood: known(MOODS, o.mood, 'any'), still: !!o.still }; },
+        mine: o => ({ res: D.RESOURCES.includes(o.res) || o.res === 'any' ? o.res : 'wood', level: whole(o.level, 0, 3, 0), owner: seatOf(o.owner) }),
+        dwelling: o => ({ cid: o.cid === 'any' ? 'any' : known(D.CREATURES, o.cid, 'pawn'), level: whole(o.level, 0, 5, 0), owner: seatOf(o.owner) }),
+        resource: o => ({ res: D.RESOURCES.includes(o.res) ? o.res : 'any', n: whole(o.n, 0, 50000, 0), level: whole(o.level, 0, 5, 0) }),
         chest: o => ({ gold: whole(o.gold, 0, 20000, 0) }),
         campfire: () => ({}),
+        treasure: o => ({ level: whole(o.level, 0, 5, 0) }),
+        place: o => ({ level: whole(o.level, 0, 3, 0) }),
         artifact: o => ({ art: known(D.ARTIFACTS, o.art, 'any'), tier: whole(o.tier, 0, 5, 0) }),
-        vault: o => { const a = army(o.army); return { army: a && a.length ? a : null, gold: whole(o.gold, 0, 50000, 2500), art: known(D.ARTIFACTS, o.art, 'any'), tier: whole(o.tier, 0, 5, 0) }; },
+        vault: o => { const a = army(o.army); return { army: a && a.length ? a : null, level: whole(o.level, 0, 5, 0), power: power(o.power), gold: whole(o.gold, 0, 50000, 2500), art: known(D.ARTIFACTS, o.art, 'any'), tier: whole(o.tier, 0, 5, 0) }; },
         stat: o => ({ stat: ['pow', 'know', 'lead', 'log'].includes(o.stat) ? o.stat : 'pow' }),
         shrine: o => ({ spell: known(D.SPELLS, o.spell, 'any') }),
         hut: o => ({ skill: known(D.SKILLS, o.skill, 'any') }),
@@ -75,7 +90,7 @@
     const makeObject = o => ({ type: o.type, x: o.x, y: o.y, ...FIELDS[o.type](o) });
 
     // ---- What stands where ----
-    const LOOSE = ['monster', 'resource', 'chest', 'artifact', 'campfire', 'hero', 'sign'];
+    const LOOSE = ['monster', 'resource', 'chest', 'artifact', 'campfire', 'treasure', 'hero', 'sign'];
     // The tiles behind the entrance that an object fills, as steps from it.
     const solid = type => (type === 'town' ? [[-1, 0], [1, 0], [-1, -1], [0, -1], [1, -1]] : LOOSE.includes(type) ? [] : [[0, -1]]);
     // tile -> { o: the object, door: whether it is entered here }. A hero may stand in the gate of a town.
@@ -169,7 +184,7 @@
             const k = todo.pop(), q = at.get(k);
             if (hit[k] || map.obst[k] || (q && !q.door)) continue;
             hit[k] = 1;
-            if (q && k !== first && !['monster', 'resource', 'chest', 'campfire', 'artifact'].includes(q.o.type)) continue; // buildings end a walk
+            if (q && k !== first && !['monster', 'resource', 'chest', 'campfire', 'treasure', 'artifact'].includes(q.o.type)) continue; // buildings end a walk
             const x = k % N, y = (k / N) | 0;
             for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (x + i >= 0 && y + j >= 0 && x + i < N && y + j < N) todo.push(k + j * N + i);
         }
@@ -205,19 +220,44 @@
         return { errors, warnings };
     }
 
+    const strengthOf = list => list.reduce((a, b) => a + b.n * D.CREATURES[b.cid].value, 0);
+    // The same map, with everything on it left to chance: each thing becomes a random one of
+    // its level. What belongs to a player's start stays, and so does what the map is won by.
+    function randomize(map) {
+        const main = list => D.levelOf(list.reduce((a, b) => (strengthOf([b]) > strengthOf([a]) ? b : a)).cid);
+        const troop = o => (o.army ? { army: null, level: main(o.army), power: Math.max(1, Math.round(strengthOf(o.army))) } : {});
+        const wins = art => art !== 'any' && map.goal && map.goal.art === art, art = o => (o.art === 'any' || wins(o.art) ? {} : { art: 'any', tier: D.ARTIFACTS[o.art].tier });
+        const levelIn = (table, hit) => +Object.keys(table).find(l => table[l].some(hit));
+        const turn = o => {
+            switch (o.type) {
+                case 'town': return o.owner === null ? { race: 'any', name: '', ...(o.army ? { army: null, power: Math.round(strengthOf(o.army)) } : {}), land: map.terrain[o.y * map.size + o.x] !== SAND } : { land: o.race === 'any' };
+                case 'monster': return troop(o);
+                case 'vault': return { ...troop(o), ...art(o) };
+                case 'artifact': return art(o);
+                case 'mine': return o.res === 'any' ? {} : { res: 'any', level: levelIn(MINES, r => r === o.res) };
+                case 'dwelling': return o.cid === 'any' ? {} : { cid: 'any', level: D.levelOf(o.cid) };
+                case 'resource': return o.res === 'any' ? {} : { res: 'any', n: 0, level: lootLevel(o.n ? o.n * D.WORTH[o.res] : o.res === 'gold' ? 750 : 1500) };
+                case 'chest': return { type: 'treasure', level: lootLevel(o.gold || 1500) };
+                case 'campfire': return { type: 'treasure', level: 2 };
+                default: { const level = levelIn(PLACES, p => p.type === o.type); return level ? { type: 'place', level } : {}; }
+            }
+        };
+        return { ...map, objects: map.objects.map(o => makeObject({ ...o, ...turn(o) })) };
+    }
+
     // A map out of a game that has just begun, to go on from a random one.
     function fromGame(G) {
         const map = blank(G.size), seat = p => (p === null || p === undefined ? null : G.players[p].color);
         map.terrain = G.terrain.slice(); map.road = G.road.slice(); map.obst = G.obst.map(o => (o === STRUCTURE ? 0 : o));
         for (const o of Object.values(G.objects)) {
             const t = o.type === 'town' && G.towns[o.town];
-            map.objects.push(makeObject(t ? { type: 'town', x: o.x, y: o.y, owner: seat(t.owner), race: t.owner === null ? t.faction : 'any' }
+            map.objects.push(makeObject(t ? { type: 'town', x: o.x, y: o.y, owner: seat(t.owner), race: t.owner === null ? t.faction : 'any', power: t.owner === null ? Math.round(strengthOf(t.garrison)) : 0 }
                 : { ...o, owner: seat(o.owner), ...(o.loot ? { gold: o.loot.gold } : {}) }));
         }
         return map;
     }
 
-    const api = { KIND, SIZES, WATER, SEATS, STRENGTH, MOODS, TIERS, MAX_LEVEL, MAX_OBJECTS, STACKS, HEROES, START_TOWN, homesOf, withNeeds, settle, makeObject, solid, occupancy, fits, clearFor, blank, pack, normalize, fromText, active, open, seatInfo, problems, fromGame };
+    const api = { KIND, SIZES, WATER, SEATS, STRENGTH, MOODS, TIERS, MAX_LEVEL, MAX_OBJECTS, STACKS, HEROES, START_TOWN, homesOf, withNeeds, settle, makeObject, solid, occupancy, fits, clearFor, blank, pack, normalize, fromText, active, open, seatInfo, problems, fromGame, randomize, PLACES, MINES, LOOT, SAND };
     if (node) module.exports = api;
     else root.HeroesMaps = api;
 })(typeof self !== 'undefined' ? self : this);

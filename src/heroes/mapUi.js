@@ -20,7 +20,10 @@
         return kept;
     }
     function store(all) { try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(Object.entries(all).map(([k, m]) => [k, M.pack(m)])))); return true; } catch (e) { return false; } }
-    const get = id => mine()[id] || null;
+    // Maps that come with the game. Editing one makes a copy.
+    const PRESETS = Object.fromEntries(Object.entries(root.HeroesMapPresets).map(([id, m]) => [id, M.normalize(m)]));
+    const isPreset = id => Object.prototype.hasOwnProperty.call(PRESETS, id);
+    const get = id => (isPreset(id) ? PRESETS[id] : mine()[id] || null);
     function put(id, map) {
         const key = id || 'map' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
         return store({ ...mine(), [key]: map }) ? key : null;
@@ -79,6 +82,12 @@
         };
         // something that is only decided when the game begins
         const chance = (px, py, size) => { g.font = `${t * size}px 'Lilita One', sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = t * .1; g.strokeStyle = A.INK; g.strokeText('?', px, py); g.fillStyle = '#f7c948'; g.fillText('?', px, py); };
+        const level = (n, px, py) => {
+            if (!n) return;
+            const r = t * .2;
+            g.fillStyle = '#7a1f2b'; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, t * .035); g.beginPath(); g.arc(px, py, r, 0, 7); g.fill(); g.stroke();
+            g.fillStyle = '#fff'; g.font = `${t * .3}px 'Lilita One', sans-serif`; g.textAlign = 'center'; g.fillText(n, px, py + t * .105);
+        };
         switch (o.type) {
             case 'town': at(A.town(o.race === 'any' ? 'classic' : o.race, 1), .12, .98); if (o.race === 'any') chance(cx, by - t * .75, .8); flag(cx + t * .95, by - t * .05, t, flagOf(o.owner)); break;
             case 'hero':
@@ -90,16 +99,18 @@
             case 'monster':
                 g.fillStyle = 'rgba(20,10,5,.28)'; g.beginPath(); g.ellipse(cx, by - t * .08, t * .34, t * .1, 0, 0, 7); g.fill();
                 if (o.army) A.drawPiece(g, D.CREATURES[o.army[0].cid].icon, 'black', cx, by - t * .05, t * .95, t * 1.02);
-                else { g.globalAlpha *= .55; A.drawPiece(g, D.CREATURES.pawn.icon, 'black', cx, by - t * .05, t * .95, t * 1.02); g.globalAlpha /= .55; chance(cx, by - t * .2, .8); }
+                else { g.globalAlpha *= .55; A.drawPiece(g, D.CREATURES.pawn.icon, 'black', cx, by - t * .05, t * .95, t * 1.02); g.globalAlpha /= .55; chance(cx, by - t * .2, .8); level(o.level, cx + t * .3, by - t * .8); }
                 break;
-            case 'mine': at(A.mine(o.res), .05, .98); flag(cx + t * .5, by - t * .05, t, flagOf(o.owner)); break;
-            case 'dwelling': at(A.site({ ...o, big: D.CREATURES[o.cid].value >= 4 }), .05); A.drawPiece(g, D.CREATURES[o.cid].icon, 'white', cx + t * .42, by, t * .46, t * .5); break;
-            case 'resource': if (o.res === 'any') { at(A.resource('wood'), 0, 1.1); chance(cx, by - t * .15, .7); } else at(A.resource(o.res), 0, 1.1); break;
+            case 'mine': at(A.mine(o.res === 'any' ? M.MINES[o.level || 1][0] : o.res), .05, .98); if (o.res === 'any') { chance(cx, by - t * .35, .85); level(o.level, cx + t * .55, by - t * 1.2); } flag(cx + t * .5, by - t * .05, t, flagOf(o.owner)); break;
+            case 'dwelling': if (o.cid === 'any') { at(A.site({ ...o, cid: 'pawn', big: o.level > 3 }), .05); chance(cx, by - t * .35, .85); level(o.level, cx + t * .55, by - t * 1.2); break; } at(A.site({ ...o, big: D.CREATURES[o.cid].value >= 4 }), .05); A.drawPiece(g, D.CREATURES[o.cid].icon, 'white', cx + t * .42, by, t * .46, t * .5); break;
+            case 'resource': if (o.res === 'any') { at(A.resource('wood'), 0, 1.1); chance(cx, by - t * .15, .7); level(o.level, cx + t * .32, by - t * .65); } else at(A.resource(o.res), 0, 1.1); break;
             case 'chest': at(A.chest()); break;
+            case 'treasure': at(A.chest()); chance(cx, by - t * .15, .7); level(o.level, cx + t * .32, by - t * .75); break;
+            case 'place': at(A.site({ type: M.PLACES[o.level || 1][0].type }), .05); chance(cx, by - t * .35, .85); level(o.level, cx + t * .5, by - t * 1.2); break;
             case 'campfire': at(A.campfire(), 0, .95); break;
             case 'artifact':
                 g.fillStyle = 'rgba(255,244,190,.55)'; g.beginPath(); g.arc(cx, by - t * .42, t * .42, 0, 7); g.fill();
-                if (o.art === 'any') chance(cx, by - t * .15, .85); else at(A.artifact(o.art));
+                if (o.art === 'any') { chance(cx, by - t * .15, .85); level(o.tier, cx + t * .32, by - t * .75); } else at(A.artifact(o.art));
                 break;
             default: at(A.site(o), .05);
         }
@@ -115,34 +126,44 @@
 
     // ---- What an object is called ----
     const PLACES = { stone: 'Standing Stone', windmill: 'Windmill', waterwheel: 'Water Wheel', well: 'Old Well', stables: 'Stables', tower: 'Lookout Tower', shrine: 'Shrine', hut: 'Hermit\'s Hut', vault: 'Vault', sign: 'Sign' };
+    const chanceOf = (what, level) => (level ? `Random ${what}, level ${level}` : `Random ${what}`);
     function nameOf(o) {
         switch (o.type) {
             case 'town': return o.name || (o.race === 'any' ? 'Town' : `${D.FACTIONS[o.race].name} town`);
             case 'hero': return o.name || 'Hero';
-            case 'monster': return o.army ? o.army.map(a => `${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}`).join(', ') : `${cap(o.strength)} creatures`;
-            case 'mine': return C.MINES[o.res].name;
-            case 'dwelling': return `${D.CREATURES[o.cid].name} dwelling`;
-            case 'resource': return o.res === 'any' ? 'Any resource' : cap(o.res);
+            case 'monster': return o.army ? o.army.map(a => `${a.n} ${a.n > 1 ? D.CREATURES[a.cid].plural : D.CREATURES[a.cid].name}`).join(', ') : o.level ? chanceOf('creatures', o.level) : `Random creatures, ${o.power ? `strength ${o.power}` : o.strength}`;
+            case 'mine': return o.res === 'any' ? chanceOf('mine', o.level) : C.MINES[o.res].name;
+            case 'dwelling': return o.cid === 'any' ? chanceOf('dwelling', o.level) : `${D.CREATURES[o.cid].name} dwelling`;
+            case 'resource': return o.res === 'any' ? chanceOf('resource', o.level) : cap(o.res);
+            case 'treasure': return chanceOf('treasure', o.level);
+            case 'place': return chanceOf('object', o.level);
             case 'chest': return 'Treasure chest';
             case 'campfire': return 'Campfire';
-            case 'artifact': return o.art !== 'any' ? D.ARTIFACTS[o.art].name : o.tier ? `Any tier ${o.tier} artifact` : 'Any artifact';
+            case 'artifact': return o.art !== 'any' ? D.ARTIFACTS[o.art].name : chanceOf('item', o.tier);
             case 'stat': return C.STAT_SITES[o.stat];
             default: return PLACES[o.type];
         }
     }
     // What can be placed, by group
     const OWNED = ['town', 'hero', 'mine', 'dwelling'];
+    const levels = (most, make) => [0, ...M.TIERS].filter(n => n <= most).map(make);
+    const CHANCE = {
+        creatures: levels(5, level => ({ type: 'monster', level })), items: levels(5, tier => ({ type: 'artifact', tier })), resources: levels(5, level => ({ type: 'resource', res: 'any', level })),
+        treasure: levels(5, level => ({ type: 'treasure', level })), objects: levels(3, level => ({ type: 'place', level })), mines: levels(3, level => ({ type: 'mine', res: 'any', level })), dwellings: levels(5, level => ({ type: 'dwelling', cid: 'any', level })),
+    };
+    const HEADS = { creatures: 'Creatures', items: 'Items', resources: 'Resources', treasure: 'Treasure', objects: 'Objects', mines: 'Mines', dwellings: 'Dwellings' };
     const GROUPS = {
+        Random: Object.keys(CHANCE).flatMap(k => CHANCE[k].map(o => ({ ...o, head: HEADS[k] }))),
         Towns: [{ type: 'town', race: 'any' }, ...Object.keys(D.FACTIONS).map(race => ({ type: 'town', race }))],
         Heroes: [{ type: 'hero' }, ...Object.keys(M.HEROES).map(name => ({ type: 'hero', name }))],
         Creatures: [...Object.keys(M.STRENGTH).map(strength => ({ type: 'monster', strength })), ...Object.keys(D.CREATURES).map(cid => ({ type: 'monster', army: [{ cid, n: Math.max(1, Math.round(14 / D.CREATURES[cid].value)) }] }))],
         Mines: D.RESOURCES.map(res => ({ type: 'mine', res })),
-        Treasure: [{ type: 'resource', res: 'any' }, ...D.RESOURCES.map(res => ({ type: 'resource', res })), { type: 'chest' }, { type: 'campfire' }, { type: 'vault' }],
-        Artifacts: [{ type: 'artifact' }, ...M.TIERS.map(tier => ({ type: 'artifact', tier })), ...Object.keys(D.ARTIFACTS).sort((a, b) => D.ARTIFACTS[a].tier - D.ARTIFACTS[b].tier).map(art => ({ type: 'artifact', art }))],
+        Treasure: [...D.RESOURCES.map(res => ({ type: 'resource', res })), { type: 'chest' }, { type: 'campfire' }, { type: 'vault' }],
+        Artifacts: [...Object.keys(D.ARTIFACTS).sort((a, b) => D.ARTIFACTS[a].tier - D.ARTIFACTS[b].tier).map(art => ({ type: 'artifact', art }))],
         Places: [...Object.keys(C.STAT_SITES).map(stat => ({ type: 'stat', stat })), ...['stone', 'shrine', 'hut', 'well', 'stables', 'tower', 'windmill', 'waterwheel', 'sign'].map(type => ({ type }))],
         Dwellings: Object.keys(D.CREATURES).map(cid => ({ type: 'dwelling', cid })),
     };
-    for (const k in GROUPS) GROUPS[k] = GROUPS[k].map(o => M.makeObject({ x: 0, y: 0, owner: null, ...o }));
+    for (const k in GROUPS) GROUPS[k] = GROUPS[k].map(o => ({ ...M.makeObject({ x: 0, y: 0, owner: null, ...o }), ...(o.head ? { head: o.head } : {}) }));
     const BRUSHES = { land: 'Terrain', water: 'Water', road: 'Roads', wild: 'Obstacles', erase: 'Eraser' };
     // Toolbar pictures, 16 by 16
     const icon = d => `<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#111" stroke-width="1.2" stroke-linejoin="round">${d}</svg>`;
@@ -211,11 +232,11 @@
             fresh: ['New map', 'fresh'], open: ['Open a file', 'open'], save: ['Save', 'save', 'Ctrl+S'], saveAs: ['Save as a copy'], down: ['Download as a file'], play: ['Play this map', 'play'], close: ['Close the editor'],
             undo: ['Undo', 'undo', 'Ctrl+Z'], redo: ['Redo', 'redo', 'Ctrl+Y'], copy: ['Copy', 'copy', 'Ctrl+C'], paste: ['Paste', null, 'Ctrl+V'], delete: ['Delete', 'delete', 'Del'], props: ['Properties', 'props', 'Enter'],
             arrow: ['Select and move', 'arrow', 'Esc'], grid: ['Grid', 'grid', 'G'], blocked: ['Blocked tiles', 'blocked'], in: ['Zoom in', 'in', '+'], out: ['Zoom out', 'out', '−'], whole: ['Whole map'],
-            settings: ['Map specifications', 'settings'], check: ['Check map', 'check'], help: ['How it works'],
+            settings: ['Map specifications', 'settings'], chance: ['Make everything random'], check: ['Check map', 'check'], help: ['How it works'],
         };
         const MENUS = {
             File: ['fresh', 'open', '-', 'save', 'saveAs', 'down', '-', 'play', '-', 'close'], Edit: ['undo', 'redo', '-', 'copy', 'paste', 'delete', '-', 'props'],
-            View: ['grid', 'blocked', '-', 'in', 'out', 'whole'], Player: ['p0', 'p1', 'p2', 'p3', 'pnone'], Tools: ['arrow', '-', 'settings', 'check'], Help: ['help'],
+            View: ['grid', 'blocked', '-', 'in', 'out', 'whole'], Player: ['p0', 'p1', 'p2', 'p3', 'pnone'], Tools: ['arrow', '-', 'settings', 'check', '-', 'chance'], Help: ['help'],
         };
         D.PLAYER_COLORS.forEach((c, i) => { ACTS['p' + i] = [c.name]; }); ACTS.pnone = ['Nobody (neutral)'];
         const BAR = ['fresh', 'open', 'save', '|', 'undo', 'redo', '|', 'copy', 'delete', 'props', '|', 'arrow', 'grid', 'blocked', 'in', 'out', '|', 'settings', 'check', 'play'];
@@ -368,7 +389,8 @@
             return `<div>Belongs to${colors('owner', o.owner, true)}</div>
                 <label>Race${select('race', [['any', o.owner === null ? 'Any' : 'Picked by the player'], ...Object.keys(D.FACTIONS).map(f => [f, D.FACTIONS[f].name])], o.race)}</label>
                 <label>Name<input data-p="name" maxlength="24" value="${esc(o.name)}" placeholder="Any name of the race"></label>
-                ${armyFields(o, 'Garrison', o.owner === null ? 'A few creatures' : 'Nobody')}
+                ${o.race === 'any' ? `<div>Land around it${seg('land', [['no', 'Stays'], ['yes', 'Suits the race']], o.land ? 'yes' : 'no')}</div>` : ''}
+                ${armyFields(o, 'Garrison', o.owner === null ? 'By chance' : 'Nobody')}${o.army || o.owner !== null ? '' : powerField(o, '16')}
                 <div>Buildings${seg('built', [['usual', 'As usual'], ['own', 'Choose']], o.built ? 'own' : 'usual')}
                 ${o.built ? `<div class="chips mbuilt">${all.map(b => `<button class="chip ${have.includes(b) ? 'on' : ''}" data-k="build" data-v="${b}" aria-pressed="${have.includes(b)}" ${b === 'hall1' ? 'disabled' : ''}>${label(b)}</button>`).join('')}</div><p class="dim">What a building needs comes with it.</p>` : ''}</div>`;
         }
@@ -380,17 +402,25 @@
                 ${armyFields(o, 'Army', 'Their own')}
                 <div>Artifacts<div class="chips">${o.arts.map((a, i) => `<button class="chip" data-k="artless" data-v="${i}" title="Remove">${U.artImg(a)}${D.ARTIFACTS[a].name} ×</button>`).join('')}</div>${select('artmore', [['', 'Add an artifact'], ...artList], '')}</div>`;
         }
-        const artField = o => `<label>Artifact${select('art', [['any', 'Any'], ...M.TIERS.map(t => ['t' + t, `Any of tier ${t}`]), ...artList], o.art === 'any' ? (o.tier ? 't' + o.tier : 'any') : o.art)}</label>`;
+        const artField = o => `<label>Artifact${select('art', [['any', 'Random'], ...M.TIERS.map(t => ['t' + t, `Random, level ${t}`]), ...artList], o.art === 'any' ? (o.tier ? 't' + o.tier : 'any') : o.art)}</label>`;
+        const levelField = (o, most, what) => `<div>Level${seg('level', [[0, 'Any'], ...M.TIERS.filter(n => n <= most).map(n => [n, n])], o.level)}</div>${what ? `<p class="dim">${what}</p>` : ''}`;
+        const listed = names => names.join(', ') + '.';
+        const kinds = l => listed(Object.keys(D.CREATURES).filter(c => !D.CREATURES[c].needs && D.levelOf(c) === l).map(c => D.CREATURES[c].plural));
+        const powerField = (o, hint) => `<label>Exact strength, in points${number('power', o.power, 500, hint)}</label><p class="dim">A Pawn counts 1, a Rook 5 and a Queen 9.</p>`;
+        const troopFields = (o, usual) => `${levelField(o, 5, o.level ? kinds(o.level) : 'Any creatures that make a group of a good size.')}${powerField(o, usual)}`;
+        const PLACE_NAMES = { 1: 'An Old Well, Stables or a Lookout Tower.', 2: 'A Windmill, a Water Wheel or a Shrine.', 3: 'A Standing Stone, a Hermit\'s Hut or a place that raises a property for good.' };
         const FIELDS = {
             town: townFields, hero: heroFields,
-            monster: o => `<div>Creatures${seg('army', [['usual', 'By chance'], ['own', 'Choose']], o.army ? 'own' : 'usual')}</div>${o.army ? armyFields(o, '') : `<div>Strength${seg('strength', Object.keys(M.STRENGTH).map(s => [s, cap(s)]), o.strength)}</div>`}
+            monster: o => `<div>Creatures${seg('army', [['usual', 'By chance'], ['own', 'Choose']], o.army ? 'own' : 'usual')}</div>${o.army ? armyFields(o, '') : `${o.power ? '' : `<div>Strength${seg('strength', Object.keys(M.STRENGTH).map(s => [s, cap(s)]), o.strength)}</div>`}${troopFields(o, `${M.STRENGTH[o.strength]}, as above`)}`}
                 <div>Mood${seg('mood', Object.entries(M.MOODS), o.mood)}</div><div>Every week${seg('still', [['no', 'They multiply'], ['yes', 'They stay as many']], o.still ? 'yes' : 'no')}</div>`,
-            mine: o => `<div>Belongs to${colors('owner', o.owner, true)}</div><label>Kind${select('res', D.RESOURCES.map(r => [r, C.MINES[r].name]), o.res)}</label>`,
-            dwelling: o => `<div>Belongs to${colors('owner', o.owner, true)}</div><label>Creature${select('cid', creatures, o.cid)}</label>`,
-            resource: o => `<label>Kind${select('res', [['any', 'Any'], ...D.RESOURCES.map(r => [r, cap(r)])], o.res)}</label><label>How many${number('n', o.n, 50000, 'By chance')}</label>`,
+            mine: o => `<div>Belongs to${colors('owner', o.owner, true)}</div><label>Kind${select('res', [['any', 'Random'], ...D.RESOURCES.map(r => [r, C.MINES[r].name])], o.res)}</label>${o.res === 'any' ? levelField(o, 3, { 0: 'Any mine at all.', 1: 'Wood or ore.', 2: 'Mercury, sulfur, crystal or gems.', 3: 'Gold.' }[o.level] + ' The mines around a town come out different from each other.') : ''}`,
+            dwelling: o => `<div>Belongs to${colors('owner', o.owner, true)}</div><label>Creature${select('cid', [['any', 'Random'], ...creatures], o.cid)}</label>${o.cid === 'any' ? levelField(o, 5, 'Only creatures that every hero can lead.') : ''}`,
+            place: o => levelField(o, 3, PLACE_NAMES[o.level] || 'Any object of level 1 to 3.'),
+            treasure: o => levelField(o, 5, `A chest or a campfire${o.level ? ` worth about ${M.LOOT[o.level]} gold` : ' of level 1 to 3'}.`),
+            resource: o => `<label>Kind${select('res', [['any', 'Random'], ...D.RESOURCES.map(r => [r, cap(r)])], o.res)}</label>${o.res === 'any' && !o.n ? levelField(o, 5, o.level ? `${['wood', 'gems'].map(r => `About ${Math.round(M.LOOT[o.level] / D.WORTH[r])} ${r}`).join(', ').replace(', About', ',')} or ${M.LOOT[o.level]} gold, which are worth the same.` : 'An ordinary pile of any resource.') : `<label>How many${number('n', o.n, 50000, 'By chance')}</label>`}`,
             chest: o => `<label>Gold${number('gold', o.gold, 20000, '1000 to 2000')}</label><p class="dim">The hero may take experience instead, 500 less than the gold.</p>`,
             artifact: artField,
-            vault: o => `${armyFields(o, 'Guards', 'By chance')}<label>Gold${number('gold', o.gold, 50000, '0')}</label>${artField(o)}`,
+            vault: o => `${armyFields(o, 'Guards', 'By chance')}${o.army ? '' : troopFields(o, '14')}<label>Gold${number('gold', o.gold, 50000, '0')}</label>${artField(o)}`,
             stat: o => `<label>Kind${select('stat', Object.entries(C.STAT_SITES).map(([k, n]) => [k, `${n}, +${D.STAT_STEP[k]} ${D.STAT_NAMES[k]}`]), o.stat)}</label>`,
             shrine: o => `<label>Spell${select('spell', [['any', 'Any'], ...Object.keys(D.SPELLS).map(s => [s, `${D.SPELLS[s].name} (level ${D.SPELLS[s].level})`])], o.spell)}</label>`,
             hut: o => `<label>Skill${select('skill', [['any', 'Any'], ...Object.keys(D.SKILLS).map(s => [s, D.SKILLS[s].name])], o.skill)}</label>`,
@@ -402,7 +432,7 @@
         // The picture on the button of a palette
         const TAB_PICS = { land: () => `<i style="background:linear-gradient(135deg, ${A.LAND[0].base} 50%, ${A.LAND[2].base} 50%)"></i>`, water: () => '<i style="background:#5fa8c4"></i>', road: () => `<i style="background:linear-gradient(135deg, ${A.LAND[0].base} 33%, #d3b283 33% 67%, ${A.LAND[0].base} 67%)"></i>`,
             wild: () => U.spriteImg('tab-tree', A.tree(0, 1), ''), erase: () => '<i class="rub"></i>' };
-        const sample = k => { const o = GROUPS[k].find(q => (q.type === 'artifact' ? q.art !== 'any' : q.type === 'monster' ? q.army : q.type === 'town' ? q.race !== 'any' : q.type === 'hero' ? q.name : q.res !== 'any')) || GROUPS[k][0]; return `<img src="${pic(o)}" alt="">`; };
+        const sample = k => { const o = k === 'Random' ? GROUPS[k][0] : GROUPS[k].find(q => (q.type === 'artifact' ? q.art !== 'any' : q.type === 'monster' ? q.army : q.type === 'town' ? q.race !== 'any' : q.type === 'hero' ? q.name : q.res !== 'any')) || GROUPS[k][0]; return `<img src="${pic(o)}" alt="">`; };
         const swatch = (key, list, v) => `<div class="wpics" role="group">${list.map(([a, l, inner]) => `<button data-k="${key}" data-v="${a}" class="${String(v) === String(a) ? 'on' : ''}" aria-pressed="${String(v) === String(a)}" title="${l}">${inner}<span>${l}</span></button>`).join('')}</div>`;
         function panelHtml() {
             const title = `<h3>${isBrush(tab) ? BRUSHES[tab] : tab}</h3>`;
@@ -413,7 +443,7 @@
             if (tab === 'erase') return `${title}${brushes()}<div>Erase${seg('wipe', [['all', 'All'], ['wild', 'Obstacles'], ['road', 'Roads'], ['things', 'Objects']], wipe)}</div>`;
             const list = GROUPS[tab];
             return `${title}<p class="wpicked">${item ? `<b>${esc(nameOf(item))}</b>: click the map to place it.` : 'Pick one, then click the map.'}</p>
-                <div class="wobjects">${list.map((o, i) => `<button class="${item && item.from === o ? 'on' : ''}" data-k="item" data-v="${i}" aria-pressed="${!!item && item.from === o}" title="${esc(nameOf(o))}" aria-label="${esc(nameOf(o))}"><img src="${pic(o)}" alt=""></button>`).join('')}</div>
+                <div class="wobjects">${list.map((o, i) => `${o.head && (!i || list[i - 1].head !== o.head) ? `<h4>${o.head}</h4>` : ''}<button class="${item && item.from === o ? 'on' : ''}" data-k="item" data-v="${i}" aria-pressed="${!!item && item.from === o}" title="${esc(nameOf(o))}" aria-label="${esc(nameOf(o))}"><img src="${pic(o)}" alt=""></button>`).join('')}</div>
                 <label class="mkeep"><input type="checkbox" data-p="again" ${again ? 'checked' : ''}> Place several</label>`;
         }
         const propsHtml = () => `<div class="wtitle"><span>${esc(nameOf(sel))} properties</span></div><div class="wfields">${(FIELDS[sel.type] || (() => '<p>There is nothing to set here.</p>'))(sel)}</div><div class="row end"><button class="btn" data-ok>OK</button><button class="btn" data-close="">Cancel</button></div>`;
@@ -534,7 +564,7 @@
                 o.x = x; o.y = y; M.clearFor(map, o);
             });
         }
-        function setItem(i) { const o = GROUPS[tab][i]; item = { ...JSON.parse(JSON.stringify(o)), from: o }; if (OWNED.includes(o.type)) item.owner = o.type === 'hero' && owner === null ? 0 : owner; }
+        function setItem(i) { const o = GROUPS[tab][i]; item = { ...M.makeObject(JSON.parse(JSON.stringify(o))), from: o }; if (OWNED.includes(o.type)) item.owner = o.type === 'hero' && owner === null ? 0 : owner; }
 
         // ---- Mouse and touch ----
         const tileAt = e => { const r = view.getBoundingClientRect(); return { x: Math.floor((e.clientX - r.left - RULE + cam.x) / cam.t), y: Math.floor((e.clientY - r.top - RULE + cam.y) / cam.t) }; };
@@ -710,18 +740,21 @@
             item: v => { const o = GROUPS[tab][+v]; if (item && item.from === o) item = null; else setItem(+v); tool = 'select'; sel = null; }, arrow: () => { tool = 'select'; item = null; }, grid: () => { grid = !grid; }, blocked: () => { blocked = !blocked; },
         };
         const EDIT = {
-            owner: v => { sel.owner = v === 'none' ? null : +v; }, strength: v => { sel.strength = v; }, mood: v => { sel.mood = v; }, still: v => { sel.still = v === 'yes'; },
+            owner: v => { sel.owner = v === 'none' ? null : +v; }, strength: v => { sel.strength = v; }, mood: v => { sel.mood = v; }, still: v => { sel.still = v === 'yes'; }, level: v => { sel.level = +v; },
             army: v => { sel.army = v === 'usual' ? null : sel.army || ARMY(sel); }, armyless: v => { sel.army.splice(+v, 1); if (!sel.army.length && ['monster', 'vault'].includes(sel.type)) sel.army = null; },
             armymore: () => { const c = Object.keys(D.CREATURES).find(k => !sel.army.some(a => a.cid === k)); sel.army.push({ cid: c, n: 5 }); },
             artless: v => { sel.arts.splice(+v, 1); }, built: v => { sel.built = v === 'usual' ? null : M.withNeeds(M.START_TOWN[sel.owner === null ? 'neutral' : 'own'], reqs(sel)); },
             build: v => { const need = reqs(sel), have = M.withNeeds(sel.built, need); sel.built = have.includes(v) ? have.filter(b => !M.withNeeds([b], need).includes(v)) : M.withNeeds([...have, v], need); },
-            delete: () => drop(sel), fill: () => { map.terrain.fill(land); },
+            land: v => { sel.land = v === 'yes'; }, delete: () => drop(sel), fill: () => { map.terrain.fill(land); },
         };
         for (const i of [0, 1, 2, 3, null]) SET['p' + (i === null ? 'none' : i)] = () => { owner = i; if (item && OWNED.includes(item.type)) item.owner = item.type === 'hero' && i === null ? 0 : i; };
         const DO = {
-            ...FILE, help, props, whole: () => { cam.t = Math.max(8, Math.min(VW, VH) / map.size); clamp(); overview(); },
+            ...FILE, help, props, whole: () => { cam.t = Math.max(8, Math.min(VW, VH) / map.size); center({ x: (map.size - 1) / 2, y: (map.size - 1) / 2 }); overview(); },
             undo: () => swap(undo, redo), redo: () => swap(redo, undo), save, play, close, check, settings,
             in: () => { zoom(1.25, VW / 2, VH / 2); overview(); }, out: () => { zoom(.8, VW / 2, VH / 2); overview(); },
+            chance: async () => {
+                if (await ask('Make everything random?', '<p>Creatures, items, resources, mines and other objects on this map each become a random one of the same level. Players, land and roads stay. Undo takes it back.</p>', [['yes', 'Make random'], ['no', 'Cancel', 'alt']], { cls: 'win' }) === 'yes') { sel = null; change(() => { map = M.randomize(map); }); }
+            },
             copy: () => { clip = JSON.parse(JSON.stringify(sel)); if (clip.type === 'hero') clip.name = ''; toast('Copied.'); },
             paste: () => { item = { ...clip }; tool = 'select'; sel = null; const p = clipAt; clipAt = null; if (p && inside(p) && M.fits(map, item.type, p.x, p.y, null, occ)) place(p); else render(); },
         };
@@ -745,8 +778,9 @@
                 if (p === 'acid') sel.army[+i].cid = v; else if (p === 'an') sel.army[+i].n = +v;
                 else if (p === 'artmore') { if (v) sel.arts.push(v); }
                 else if (p === 'art') { sel.tier = /^t\d$/.test(v) ? +v[1] : 0; sel.art = D.ARTIFACTS[v] ? v : 'any'; }
-                else if (['level', 'n', 'gold'].includes(p)) sel[p] = +v || 0;
+                else if (['level', 'n', 'gold', 'power'].includes(p)) sel[p] = +v || 0;
                 else sel[p] = v;
+                if (p === 'res' && v === 'any' && sel.type === 'resource') sel.n = 0;
                 // the same rules as for an opened file
                 const o = M.makeObject(sel);
                 for (const q of Object.keys(o)) sel[q] = o[q];
@@ -779,5 +813,5 @@
         return done;
     }
 
-    root.HeroesMapUi = { mine, get, put, remove, thumb, create, openFile, download, nameOf, edit };
+    root.HeroesMapUi = { PRESETS, isPreset, mine, get, put, remove, thumb, create, openFile, download, nameOf, edit };
 })(self);

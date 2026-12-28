@@ -50,11 +50,11 @@
     // Which map: a new one by chance, or one made by hand in the map editor.
     function mapChoice(map, faults) {
         const tile = (id, face, name) => `<button class="herotile ${setup.map === id ? 'on' : ''}" data-set="map" data-v="${esc(id)}" aria-pressed="${setup.map === id}">${face}<b>${esc(name)}</b></button>`;
-        const tiles = tile('none', '<span class="any">?</span>', 'Random map') + Object.entries(MU.mine()).map(([id, m]) => tile(id, `<img src="${MU.thumb(m)}" alt="">`, m.name)).join('');
+        const tiles = tile('none', '<span class="any">?</span>', 'Random map') + Object.entries({ ...MU.PRESETS, ...MU.mine() }).map(([id, m]) => tile(id, `<img src="${MU.thumb(m)}" alt="">`, m.name)).join('');
         const g = map && map.goal, town = g && g.type === 'town' && map.objects.find(o => o.type === 'town' && o.x === g.x && o.y === g.y);
         const goal = !g ? '' : g.type === 'art' ? ` You also win by finding the ${D.ARTIFACTS[g.art].name}.` : ` You also win by capturing ${esc(town.name || `the ${MU.nameOf(town)}`)}.`;
         const about = !map ? '' : `<p><b>${esc(map.name)}.</b> ${MAPS.SIZES[map.size]} map for ${MAPS.active(map).length} players.${goal}${map.days ? ` You have ${map.days} days.` : ''}</p>${map.about ? `<p class="mabout">${esc(map.about)}</p>` : ''}${faults.length ? `<p class="bad">This map cannot be played yet. ${esc(faults[0].text)}</p>` : ''}`;
-        return `<div>Map<div class="herotiles tpltiles">${tiles}</div></div>${map ? `<div class="heroabout">${about}<div class="row"><button class="btn small" data-go="medit">Edit map</button><button class="btn small alt" data-go="mdown">Download</button><button class="btn small alt" data-go="mdelete">Delete</button></div></div>` : ''}
+        return `<div>Map<div class="herotiles tpltiles">${tiles}</div></div>${map ? `<div class="heroabout">${about}<div class="row"><button class="btn small" data-go="medit">${MU.isPreset(setup.map) ? 'Edit a copy' : 'Edit map'}</button><button class="btn small alt" data-go="mdown">Download</button>${MU.isPreset(setup.map) ? '' : '<button class="btn small alt" data-go="mdelete">Delete</button>'}</div></div>` : ''}
 `;
     }
     $('#menuBox').addEventListener('toggle', e => { if (e.target.matches('.zones')) zonesOpen = e.target.open; }, true);
@@ -67,7 +67,7 @@
         }
         const from = go === 'medit' ? map : await (go === 'mnew' ? MU.create() : MU.openFile());
         if (!from) return;
-        const r = await MU.edit(go === 'medit' ? id : null, from);
+        const r = await MU.edit(go === 'medit' && !MU.isPreset(id) ? id : null, from);
         if (r.id) setup.map = r.id;
         showMenu();
         if (r.play) startNew();
