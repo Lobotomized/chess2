@@ -75,6 +75,21 @@ self.addEventListener("message", async function(e) {
             if(obj.AIPower !== 'customEvolution') {
                 obj.AIPower = parseInt(obj.AIPower)
             }
+            // A forced king + Queen/Rook-like mate comes before any level's own search.
+            // Custom bots check it further down, together with the other forced algorithms.
+            if(obj.AIPower !== 'customEvolution'){
+                let mateMove = null;
+                try {
+                    mateMove = findSliderMateMove(obj.state, obj.color);
+                } catch (e) {
+                    console.error('Forced mate check failed', e); // the level's own search still answers
+                }
+                if(mateMove){
+                    mateMove.removedTurns = obj.removedTurns;
+                    postMessage(JSONfn.stringify(mateMove));
+                    return;
+                }
+            }
             if(obj.AIPower === -1){
                 if(obj.state.pieces.length > 20){
                     obj.AIPower = 1;
