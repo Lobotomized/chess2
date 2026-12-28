@@ -343,13 +343,11 @@
         return true;
     }
     function gain(p, res) { for (const k in res) p.res[k] += res[k]; }
-    // Price in gold: how much one unit of a resource is worth on the market.
-    const WORTH = { gold: 1, wood: 250, ore: 250, mercury: 500, sulfur: 500, crystal: 500, gems: 500 };
     // Units of `from` you must hand over for one unit of `to`.
     function tradeRate(G, pid, from, to) {
         const m = townsOf(G, pid).filter(t => t.built.includes('market')).length;
         const eff = Math.min(0.6, 0.15 + 0.1 * m);
-        const r = WORTH[to] / WORTH[from] / eff;
+        const r = D.WORTH[to] / D.WORTH[from] / eff;
         return r >= 1 ? { give: Math.ceil(r), get: 1 } : { give: 1, get: Math.floor(1 / r) };
     }
     function trade(G, pid, from, to, times) {
@@ -1369,13 +1367,16 @@
         G.terrain = map.terrain; G.obst = map.obst; G.road = map.road;
         const band = bandMaker(G, diff);
         const art = o => (o.art !== 'any' ? o.art : pick(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier === (o.tier || rint(G, 1, 4)))));
-        const guards = (o, value) => (o.army ? o.army.map(a => ({ ...a })) : band(value * (0.85 + rnd(G) * 0.3), null));
-        const things = map.objects.filter(o => o.type !== 'hero'), names = new Set(things.map(o => o.name).filter(Boolean));
-        for (const o of things) {
-            for (const [i, j] of MAPS.solid(o.type)) G.obst[idx(G, o.x + i, o.y + j)] = OB.STRUCTURE;
+        const guards = (o, value) => (o.army ? o.army.map(a => ({ ...a })) : band((o.power || value) * (0.85 + rnd(G) * 0.3), null, o.level));
+        const standing = map.objects.filter(o => o.type !== 'hero'), names = new Set(standing.map(o => o.name).filter(Boolean));
+        const towns = standing.filter(o => o.type === 'town');
+        const fill = o => { for (const [i, j] of MAPS.solid(o.type)) G.obst[idx(G, o.x + i, o.y + j)] = OB.STRUCTURE; };
+        for (const o of towns) { fill(o); addMapTown(G, o, pidOf(o.owner), names); }
+        settleLand(G, map, towns);
+        for (const o of decideThings(G, standing.filter(q => q.type !== 'town'))) {
+            fill(o);
             const { x, y, type } = o, put = more => addObject(G, { type, x, y, ...more });
             switch (type) {
-                case 'town': addMapTown(G, o, pidOf(o.owner), names); break;
                 case 'monster': put({ army: guards(o, MAPS.STRENGTH[o.strength]), temper: rnd(G), mood: o.mood, still: o.still }); break;
                 case 'mine': put({ res: o.res, owner: pidOf(o.owner) }); break;
                 case 'dwelling': put({ cid: o.cid, stock: D.CREATURES[o.cid].grow, owner: pidOf(o.owner), big: D.CREATURES[o.cid].value >= 4 }); break;
@@ -1385,7 +1386,7 @@
                     break;
                 }
                 case 'chest': put({ gold: o.gold || pick(G, [1000, 1500, 1500, 2000]) }); break;
-                case 'campfire': put({ gold: rint(G, 4, 6) * 100, res: pick(G, D.RARE), n: rint(G, 2, 4) }); break;
+                case 'campfire': put(o.loot || { gold: rint(G, 4, 6) * 100, res: pick(G, D.RARE), n: rint(G, 2, 4) }); break;
                 case 'artifact': put({ art: art(o) }); break;
                 case 'vault': put({ army: guards(o, 14), loot: { gold: o.gold }, art: art(o) }); break;
                 case 'shrine': put({ spell: o.spell !== 'any' ? o.spell : pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level < 3)) }); break;
@@ -1429,6 +1430,55 @@
         if (map.goal && map.goal.type === 'town') { const t = townAt(G, map.goal.x, map.goal.y); if (t.owner !== 0) G.goal = { town: t.id }; } // no use when it is yours from the start
         return G;
     }
+    // Random things turned into what they are in this game: a thing of their level, and of
+    // those the ones seen least so far.
+    function decideThings(G, list) {
+        const seen = {};
+        const least = (key, all) => {
+            const n = v => (seen[key] || {})[JSON.stringify(v)] || 0, low = Math.min(...all.map(n)), v = pick(G, all.filter(q => n(q) === low));
+            (seen[key] = seen[key] || {})[JSON.stringify(v)] = low + 1;
+            return v;
+        };
+        const about = (worth, step) => Math.max(step, Math.round(worth * (0.85 + rnd(G) * 0.3) / step) * step);
+        // Mines: every town gets different ones around it, and the resource its race needs most
+        const mineOf = new Map(), towns = Object.values(G.towns), near = o => towns.slice().sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y))[0];
+        const mines = list.filter(o => o.type === 'mine'), around = mines.map(o => ({ o, town: near(o), res: o.res }));
+        for (const m of shuffle(G, around.filter(q => q.res === 'any'))) {
+            const kinds = m.o.level ? MAPS.MINES[m.o.level] : D.RESOURCES, n = r => around.filter(q => q.town === m.town && q.res === r).length;
+            const low = Math.min(...kinds.map(n)), open = kinds.filter(r => n(r) === low), own = m.town && D.FACTIONS[m.town.faction].rare;
+            m.res = m.o.level === 2 && open.includes(own) ? own : pick(G, open);
+        }
+        for (const m of around) mineOf.set(m.o, m.res);
+        return list.map(o => {
+            const at = { x: o.x, y: o.y }, any = table => (o.level ? table[o.level] : [].concat(...Object.values(table)));
+            if (o.type === 'mine') return { ...o, res: mineOf.get(o) };
+            if (o.type === 'place') return MAPS.makeObject({ ...least('place' + o.level, any(MAPS.PLACES)), ...at });
+            // homes of creatures that any hero can lead
+            if (o.type === 'dwelling' && o.cid === 'any') return { ...o, cid: least('home' + o.level, Object.keys(D.CREATURES).filter(c => !D.CREATURES[c].needs && !D.CREATURES[c].only && (!o.level || D.levelOf(c) === o.level))) };
+            if (o.type === 'resource' && o.res === 'any' && o.level && !o.n) {
+                const res = least('pile', D.RESOURCES), worth = MAPS.LOOT[o.level];
+                return { ...o, res, n: res === 'gold' ? about(worth, 100) : about(worth / D.WORTH[res], 1) };
+            }
+            if (o.type === 'treasure') {
+                const worth = MAPS.LOOT[o.level || rint(G, 1, 3)];
+                if (rnd(G) < 0.65) return { type: 'chest', ...at, gold: Math.max(1000, about(worth, 500)) };
+                return { type: 'campfire', ...at, loot: { gold: about(worth / 3, 100), res: pick(G, D.RARE), n: about(worth * 2 / 3 / 500, 1) } };
+            }
+            return o;
+        });
+    }
+    // Around a town that asks for it, the land becomes that of its race, as far as the same land reaches.
+    function settleLand(G, map, towns) {
+        const N = map.size, from = map.terrain.slice();
+        for (const o of towns.filter(q => q.land)) {
+            const s = idx(G, o.x, o.y), old = from[s], land = D.FACTIONS[townAt(G, o.x, o.y).faction].terrain, hit = new Set([s]);
+            for (const i of hit) { // grows while it is read
+                G.terrain[i] = land;
+                const x = i % N, y = (i / N) | 0;
+                for (const [a, b] of DIRS) { const k = idx(G, x + a, y + b); if (inside(G, x + a, y + b) && from[k] === old) hit.add(k); }
+            }
+        }
+    }
     function addMapTown(G, o, owner, names) {
         const faction = o.race !== 'any' ? o.race : owner !== null ? G.players[owner].faction : pick(G, Object.keys(D.FACTIONS)), f = D.FACTIONS[faction];
         const name = o.name || shuffle(G, f.towns).find(n => !names.has(n)) || 'New ' + pick(G, f.towns);
@@ -1438,20 +1488,21 @@
         homes(t).forEach((id, i) => { if (t.built.includes(id)) t.stock[i] = weeklyGrowth(t, i); });
         if (hasSpecial(t, 'shop')) stockShop(G, t);
         if (o.army) t.garrison = o.army.map(a => ({ ...a }));
-        else if (owner === null) t.garrison = f.tiers.slice(0, 3).map(cid => ({ cid, n: Math.max(1, Math.round(16 / 3 / D.CREATURES[cid].value)) }));
+        else if (owner === null || o.power) { const kinds = o.power > 30 ? f.tiers : f.tiers.slice(0, 3); t.garrison = kinds.map(cid => ({ cid, n: Math.max(1, Math.round((o.power || 16) / kinds.length / D.CREATURES[cid].value)) })); }
         G.towns[t.id] = t;
         addObject(G, { type: 'town', town: t.id, x: o.x, y: o.y });
     }
 
     const SAND = 4; // terrain of the middle, home to no race
-    // Creatures that guard something: `value` says how strong they are together.
+    // Creatures that guard something: `value` says how strong they are together, `level` which
+    // ones to choose from, if not any that make a group of a good size.
     function bandMaker(G, diff) {
         const used = {};
-        return (value, terrainFaction) => {
+        return (value, terrainFaction, level) => {
             value *= diff.guards;
             // a single kind of creature, a group of 3 to 12, or up to 20 for the greatest treasures
             const most = value > 60 ? 20 : 13;
-            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && n >= 2.5 && n <= most; });
+            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && (level ? D.levelOf(k) === level : n >= 2.5 && n <= most); });
             const local = all.filter(k => terrainFaction && D.FACTIONS[terrainFaction].tiers.includes(k));
             // the kinds seen least so far come first, so guards stay varied
             const pool = local.length && rnd(G) < 0.5 ? local : all.length ? all : ['queen'];

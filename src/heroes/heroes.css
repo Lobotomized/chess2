@@ -155,7 +155,7 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .herostart { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .herostart .glyph { font-size: 20px; color: var(--gold); }
 .seg { display: flex; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; margin-top: 4px; }
 .seg button { flex: 1; background: var(--wine-3); border: 0; border-right: 2px solid var(--ink); padding: 7px 4px; cursor: pointer; }
-.seg button:last-child { border: 0; } .seg button.on { background: var(--gold); color: var(--ink); }
+.seg button:last-child { border-right: 0; } .seg button.on { background: var(--gold); color: var(--ink); }
 
 .seg button:disabled { cursor: default; } .seg button:disabled:not(.on) { opacity: .45; }
 .tpltiles img { width: 64px; height: 64px; border: 2px solid var(--ink); border-radius: 6px; } .tpltiles .any { width: 64px; height: 64px; }
@@ -185,27 +185,48 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .faction:disabled { opacity: .4; cursor: default; } .faction:disabled:hover { border-color: var(--gold-2); }
 .mabout { white-space: pre-line; overflow-wrap: anywhere; }
 
-/* ---- Map editor ---- */
-#mapEditor { position: fixed; inset: 0; z-index: 25; background: var(--wine-3); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 316px; gap: 8px; padding: 8px; }
-#mapEditor .mname { font-family: var(--head); font-weight: 400; font-size: 20px; color: var(--gold); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; }
-.mstage { position: relative; min-width: 0; min-height: 0; border: 3px solid var(--gold-2); overflow: hidden; background: #0d0808; }
-.mview { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; } .mview:focus-visible { outline-offset: -4px; }
-.mwhere { position: absolute; left: 8px; bottom: 8px; background: rgba(28, 14, 14, .88); border-radius: 7px; padding: 3px 10px; font-size: 13.5px; pointer-events: none; max-width: calc(100% - 16px); } .mwhere:empty { display: none; }
-.mzoom { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; }
-.mside { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.mmini { width: 100%; max-height: 24vh; aspect-ratio: 1; object-fit: contain; background: #000; border: 2px solid var(--gold); image-rendering: pixelated; cursor: pointer; touch-action: none; align-self: center; width: min(100%, 24vh); }
-.mtools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .mtools button { background: var(--wine-2); border: 2px solid var(--gold-2); border-radius: 7px; padding: 6px 2px; font-size: 13px; cursor: pointer; } .mtools button:hover { border-color: var(--gold); } .mtools button.on { background: var(--gold); color: var(--ink); }
-.mpanel { flex: 1; min-height: 0; overflow-y: auto; background: linear-gradient(var(--wine-2), var(--wine)); border: 3px solid var(--gold-2); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 12px; } .mpanel > * { flex: none; } .mpanel h2 { color: var(--gold); font-size: 20px; overflow-wrap: anywhere; }
-.mpanel .seg button { font-size: 13px; }
-#mapEditor input:not([type=checkbox]), #mapEditor select, #mapEditor textarea, .mform input, .mform select, .mform textarea { background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 8px; padding: 6px 9px; width: 100%; min-width: 0; }
-.mpanel label > :is(input, select, textarea):not([type=checkbox]), .mform label > :is(input, select, textarea) { display: block; margin-top: 4px; } #mapEditor option, .mform option { background: var(--wine-3); }
-.mkeep { display: flex; gap: 8px; align-items: center; font-size: 14px; } .mkeep input { width: 18px; height: 18px; accent-color: var(--gold); }
-.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 4px; } .swatch { background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 8px; padding: 5px; cursor: pointer; font-size: 13px; } .swatch i { display: block; height: 26px; border-radius: 5px; margin-bottom: 3px; } .swatch.on { border-color: var(--pink); background: var(--wine-2); }
-.mcolors { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .mcolors button { display: flex; align-items: center; gap: 5px; background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 7px; padding: 4px 8px; font-size: 13px; cursor: pointer; } .mcolors button.on { border-color: #fff; background: var(--wine-2); }
-.mcolors i, .mseats i { width: 13px; height: 13px; border: 2px solid var(--ink); border-radius: 50%; display: inline-block; flex: none; }
-.mitems { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; } .mitems button { background: #6d8a4f; color: #fff; border: 2px solid var(--ink); border-radius: 8px; padding: 2px 2px 5px; cursor: pointer; font-size: 11.5px; line-height: 1.15; display: flex; flex-direction: column; align-items: center; overflow-wrap: anywhere; text-shadow: 0 1px 2px #000; } .mitems img { width: 60px; height: 60px; } .mitems button:hover { border-color: var(--gold); } .mitems button.on { outline: 3px solid var(--pink); }
+/* ---- Map editor: a window in the grey of the Heroes 3 one ---- */
+.zones summary { cursor: pointer; color: var(--dim); } .zones[open] { display: grid; gap: 10px; }
+#mapEditor, .dlg.win { --face: #d4d0c8; --lit: #fff; --dusk: #808080; --night: #404040; color: #111; font: 400 13px/1.35 Tahoma, 'Segoe UI', Verdana, sans-serif; }
+#mapEditor { position: fixed; inset: 0; z-index: 25; background: var(--face); display: grid; grid-template: auto auto auto minmax(0, 1fr) auto / minmax(0, 1fr) 262px; }
+#mapEditor > * { grid-column: 1 / 3; }
+.wtitle { background: linear-gradient(90deg, #0a246a, #a6caf0); color: #fff; font-weight: 700; padding: 3px 4px 3px 8px; display: flex; justify-content: space-between; align-items: center; } .wtitle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mapEditor button, .win button { color: #111; font-family: inherit; font-weight: 400; letter-spacing: 0; background: var(--face); border: 1px solid; border-color: var(--lit) var(--night) var(--night) var(--lit); border-radius: 0; box-shadow: inset -1px -1px var(--dusk); cursor: pointer; }
+#mapEditor button:is(.on, :active:not(:disabled)), .win button:is(.on, :active:not(:disabled)) { border-color: var(--night) var(--lit) var(--lit) var(--night); box-shadow: inset 1px 1px var(--dusk); background: #ebe8e1; transform: none; margin-bottom: 0; }
+#mapEditor button:disabled { opacity: .4; cursor: default; }
+#mapEditor :focus-visible, .win :focus-visible { outline: 1px dotted #111; outline-offset: -4px; }
+.wtitle button { width: 20px; height: 18px; line-height: 1; padding: 0; font-weight: 700 !important; }
+.wmenus { display: flex; padding: 1px 2px; } #mapEditor .wmenus button { border-color: transparent; box-shadow: none; padding: 3px 9px; } #mapEditor .wmenus button:is(:hover, .on) { background: #0a246a; color: #fff; }
+.wpop { position: absolute; z-index: 5; background: var(--face); border: 1px solid; border-color: var(--lit) var(--night) var(--night) var(--lit); box-shadow: 2px 2px 5px #0007; padding: 2px; display: grid; min-width: 190px; } .wpop hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--dusk); border-bottom: 1px solid var(--lit); }
+#mapEditor .wpop button { border: 0; box-shadow: none; text-align: left; padding: 4px 10px 4px 4px; display: flex; gap: 4px; background: none; } #mapEditor .wpop button:hover:not(:disabled), #mapEditor .wpop button:focus-visible { background: #0a246a; color: #fff; } .wpop i { width: 16px; font-style: normal; text-align: center; } .wpop em { margin-left: auto; padding-left: 20px; font-style: normal; opacity: .7; }
+.wbar { display: flex; align-items: center; gap: 1px; padding: 3px 4px; border-top: 1px solid var(--dusk); box-shadow: inset 0 1px var(--lit); overflow-x: auto; } .wbar button { flex: none; width: 27px; height: 26px; padding: 4px; } .wbar svg { display: block; width: 17px; height: 17px; }
+.wsep { flex: none; width: 2px; height: 22px; margin: 0 4px; border-left: 1px solid var(--dusk); border-right: 1px solid var(--lit); } .wowner { display: flex; gap: 1px; } .wowner i { display: block; width: 100%; height: 100%; border: 1px solid #111; }
+#mapEditor > .mstage { grid-column: 1; position: relative; min-width: 0; min-height: 0; border: 2px solid; border-color: var(--dusk) var(--lit) var(--lit) var(--dusk); overflow: hidden; background: var(--face); }
+.mview { position: absolute; left: 0; top: 0; touch-action: none; display: block; }
+.wscroll { position: absolute; background: #ebe8e1; touch-action: none; } .wscroll.v { right: 0; top: 18px; bottom: 16px; width: 16px; } .wscroll.h { left: 18px; right: 16px; bottom: 0; height: 16px; }
+.wscroll i { position: absolute; background: var(--face); border: 1px solid; border-color: var(--lit) var(--night) var(--night) var(--lit); box-shadow: inset -1px -1px var(--dusk); } .wscroll.v i { left: 0; right: 0; } .wscroll.h i { top: 0; bottom: 0; }
+#mapEditor > .mside { grid-column: 2; display: flex; flex-direction: column; gap: 5px; min-height: 0; padding: 0 5px 3px; }
+.wmini { border: 2px solid; border-color: var(--dusk) var(--lit) var(--lit) var(--dusk); background: #000; display: grid; place-items: center; flex: none; } .mmini { width: min(100%, 30vh); aspect-ratio: 1; image-rendering: pixelated; cursor: pointer; touch-action: none; display: block; }
+.wtabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; flex: none; } .wtabs button { height: 34px; padding: 3px; display: grid; place-items: center; } .wtabs :is(img, i) { max-width: 27px; width: 27px; height: 26px; object-fit: contain; display: block; } .wtabs i { border: 1px solid #111; }
+.wtabs .rub { width: 22px; height: 13px; background: linear-gradient(90deg, #f29aa8 65%, #fff 65%); transform: rotate(-30deg); }
+.mpanel { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; border: 2px solid; border-color: var(--dusk) var(--lit) var(--lit) var(--dusk); padding: 7px; } .mpanel > * { flex: none; } .mpanel h3 { font: 700 13px Tahoma, 'Segoe UI', sans-serif; letter-spacing: 0; } .wpicked { min-height: 2.7em; }
+.wobjects { flex: 1 1 120px !important; min-height: 0; overflow-y: auto; background: #1d2a17; border: 2px solid; border-color: var(--dusk) var(--lit) var(--lit) var(--dusk); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; } #mapEditor .wobjects button { background: #6d8a4f; border: 1px solid #55703b; box-shadow: none; padding: 1px; aspect-ratio: 1; display: grid; place-items: center; } #mapEditor .wobjects button:hover { background: #86a563; } #mapEditor .wobjects button.on { background: #b6d68d; outline: 2px solid #fff; outline-offset: -2px; } .wobjects img { width: 100%; } .wobjects h4 { grid-column: 1 / -1; margin: 0; padding: 3px 6px; font: 700 12px Tahoma, 'Segoe UI', sans-serif; color: #fff; background: #3a4f2c; }
+.wpics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; } .wpics button { padding: 4px; text-align: center; } .wpics :is(i, img) { display: block; width: 100%; height: 40px; object-fit: contain; margin-bottom: 2px; } .wpics i { border: 1px solid #111; }
+.wstatus { display: flex; gap: 3px; padding: 2px 3px; } .wstatus span { border: 1px solid; border-color: var(--dusk) var(--lit) var(--lit) var(--dusk); padding: 1px 7px; min-height: 20px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .whint { flex: 1; } .mwhere { width: 250px; }
+/* Its dialogs */
+.dlg.win { background: var(--face); border: 2px solid; border-color: var(--lit) var(--night) var(--night) var(--lit); border-radius: 0; box-shadow: 0 10px 34px #000a; padding: 12px; gap: 11px; }
+.dlg.win h2 { font: 700 13px Tahoma, 'Segoe UI', sans-serif; letter-spacing: 0; color: #fff; background: linear-gradient(90deg, #0a246a, #a6caf0); margin: -10px -10px 0; padding: 5px 8px; } .dlg.win.wprops { padding: 2px 2px 12px; } .wprops > .row { padding: 0 12px; } .wfields { padding: 0 12px; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 11px; } .wfields > * { flex: none; }
+.win .btn { font-size: 13px; min-width: 76px; padding: 5px 12px; } .win .btn.small { min-width: 0; padding: 3px 9px; } .win .btn.alt, .win .btn.alt:hover:not(:disabled) { background: var(--face); color: #111; } .win .btn:hover:not(:disabled) { background: #e2dfd8; } .win .dim { color: #555; } .win .bad { color: #a01414; } .win .good { color: #136b22; } .win .tagline { background: #fff; border: 1px solid var(--dusk); border-radius: 0; }
+#mapEditor .btn.small { font-size: 13px; padding: 4px 9px; } :is(#mapEditor, .win) .seg { border: 0; border-radius: 0; gap: 1px; } :is(#mapEditor, .win) .seg button { padding: 4px 3px; } .win .seg button:last-child { border-right: 2px solid var(--night); }
+.win :is(input:not([type=checkbox]), select, textarea) { background: #fff; color: #111; border: 2px solid; border-color: var(--dusk) var(--lit) var(--lit) var(--dusk); outline: 1px solid #b9b5ac; border-radius: 0; padding: 4px 6px; width: 100%; min-width: 0; font: inherit; }
+.win label > :is(input, select, textarea):not([type=checkbox]) { display: block; margin-top: 3px; }
+.mkeep { display: flex; gap: 6px; align-items: center; }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin-top: 4px; } .swatch { padding: 4px; } .swatch i { display: block; height: 26px; border: 1px solid #111; margin-bottom: 2px; }
+.mcolors { display: flex; flex-wrap: wrap; gap: 1px; margin-top: 3px; } .mcolors button { display: flex; align-items: center; gap: 5px; padding: 4px 8px; }
+.mcolors i, .mseats i { width: 13px; height: 13px; border: 1px solid #111; display: inline-block; flex: none; }
+.win .chip { font-size: 12.5px; padding: 3px 7px; } .win .chip.on::before { content: '✓'; font-weight: 700; } .win .chip img { width: 22px; height: 22px; }
 .marmy { display: grid; gap: 5px; margin-top: 6px; } .marmy > div { display: grid; grid-template-columns: 34px minmax(0, 1fr) 62px auto; gap: 5px; align-items: center; }
-.mbuilt { margin-top: 6px; } .mbuilt .chip { font-size: 12.5px; } .mbuilt .chip.on { background: var(--gold); color: var(--ink); border-color: var(--ink); } .mpanel .chips { margin: 4px 0; }
+.mbuilt { margin-top: 6px; } .win .chips { margin: 4px 0; gap: 3px; }
 .mseats { display: grid; gap: 5px; margin-top: 4px; } .mseats label { display: grid; grid-template-columns: 96px 1fr; align-items: center; } .mseats span { display: flex; align-items: center; gap: 6px; }
 
 /* ---- Battle ---- */
@@ -279,8 +300,10 @@ button.mini { cursor: pointer; } button.mini.on { outline: 3px solid var(--pink)
     .tmines button { width: 34px; height: 36px; } .tmines { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
-    #mapEditor { display: flex; flex-direction: column; gap: 6px; padding: 6px; } #mapEditor .mname { display: none; } #mapEditor .tbar .row { gap: 5px; } #mapEditor .tbar .btn { font-size: 12.5px; padding: 5px 7px; }
-    .mstage { flex: 1 1 52%; } .mside { flex: 1 1 48%; } .mmini { display: none; } .mtools { grid-template-columns: repeat(7, auto); } .mtools button { font-size: 12px; padding: 8px 2px; }
-    .mitems { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #mapEditor { display: flex; flex-direction: column; } #mapEditor > * { flex: none; }
+    #mapEditor > .mstage { flex: 1 1 54%; } #mapEditor > .mside { flex: 1 1 38%; } .wmini, .whint { display: none; } .mwhere { width: 100%; }
+    .wbar button { width: 34px; height: 34px; } .wbar svg { width: 22px; height: 22px; } .wtabs { grid-template-columns: repeat(14, minmax(0, 1fr)); } .wtabs button { padding: 1px; } .wtabs :is(img, i) { width: 22px; height: 24px; }
+    .wobjects { grid-template-columns: repeat(6, minmax(0, 1fr)); flex-basis: 90px !important; } .wpicked { min-height: 0; } #mapEditor .wmenus button { padding: 6px 8px; } .wpop button { padding: 9px 10px !important; }
+    .win .btn, .win .seg button, .win .mcolors button { min-height: 36px; } .win :is(input:not([type=checkbox]), select, textarea) { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

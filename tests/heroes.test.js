@@ -3,6 +3,7 @@ const C = require('../src/heroes/core.js');
 const D = require('../src/heroes/data.js');
 const M = require('../src/heroes/templates.js');
 const MAPS = require('../src/heroes/maps.js');
+const PRESETS = require('../src/heroes/mapPresets.js');
 const R = require('../src/heroes/battle.js');
 const pieces = require('../pieceDefinitions.js');
 const { JSONfn } = require('../helperFunctions.js');
@@ -255,6 +256,59 @@ describe('maps made by hand', () => {
         }
         const G = play(MAPS.fromGame(game({ seed: 2 })), { allAi: true });
         for (let i = 0; i < 500 && !G.over; i++) { await C.aiTurn(G, G.turn); C.endTurn(G); }
+        expect(G.over).toBe('done');
+    }, 30000);
+    test('random things become things of their level, different from game to game', () => {
+        const at = i => [2 + (i % 11) * 3, 3 + 3 * Math.floor(i / 11)], far = (list, y) => list.map((o, i) => { const [x, b] = at(i); return thing(o.type, x, b + y, o); });
+        const lv = [1, 2, 3, 4, 5], m = duel(...far([...lv.map(level => ({ type: 'monster', level, power: 30 })), ...lv.map(level => ({ type: 'dwelling', cid: 'any', level }))], 0),
+            ...far([...lv.map(tier => ({ type: 'artifact', tier })), ...lv.map(level => ({ type: 'resource', res: 'any', level }))], 20), ...far([1, 2, 3].map(level => ({ type: 'place', level })), 25), ...far(lv.map(level => ({ type: 'treasure', level })), 28));
+        expect(MAPS.fromText(JSON.stringify(MAPS.pack(MAPS.normalize(m)))).objects).toEqual(m.objects);
+        const rolls = new Set();
+        for (let seed = 1; seed <= 20; seed++) {
+            const G = play(m, { seed }), get = (x, y) => Object.values(G.objects).find(o => o.x === x && o.y === y);
+            expect(Object.keys(G.objects).length).toBe(m.objects.length);
+            for (const o of m.objects) {
+                const q = get(o.x, o.y);
+                if (o.type === 'monster') { expect(D.levelOf(q.army[0].cid)).toBe(o.level); expect(D.CREATURES[q.army[0].cid].needs).toBeUndefined(); }
+                if (o.type === 'dwelling') expect(D.levelOf(q.cid)).toBe(o.level);
+                if (o.type === 'artifact') expect(D.ARTIFACTS[q.art].tier).toBe(o.tier);
+                if (o.type === 'place') expect(MAPS.PLACES[o.level].some(p => p.type === q.type && p.stat === q.stat)).toBe(true);
+                if (o.type === 'resource') expect(Math.abs(q.n * D.WORTH[q.res] - MAPS.LOOT[o.level])).toBeLessThanOrEqual(MAPS.LOOT[o.level] * 0.15 + Math.max(50, D.WORTH[q.res]));
+                if (o.type === 'treasure') expect(['chest', 'campfire']).toContain(q.type);
+            }
+            rolls.add(JSON.stringify(Object.values(G.objects)));
+            expect(G.obst[C.idx(G, 5, 18)]).toBe(C.OB.STRUCTURE); // the walls of a town
+        }
+        expect(rolls.size).toBe(20);
+    });
+    test('the map of random things gives every player the same kinds of mines, and land that suits them', () => {
+        const map = MAPS.normalize(PRESETS.corners), was = JSON.stringify(map);
+        expect(MAPS.problems(map)).toEqual({ errors: [], warnings: [] });
+        expect(MAPS.active(map)).toEqual([0, 1, 2, 3]);
+        for (const o of map.objects) if (o.type !== 'town') expect([o.army, o.art, o.res, o.cid].every(v => [undefined, null, 'any'].includes(v)) && !['chest', 'campfire', 'stat', 'hut'].includes(o.type)).toBe(true);
+        for (let seed = 1; seed <= 12; seed++) {
+            const G = play(map, { seed, faction: ['classic', 'bugs', 'cyborgs'][seed % 3] }), mines = found(G, 'mine'), towns = Object.values(G.towns);
+            for (const p of G.players) {
+                const t = C.townsOf(G, p.id)[0], own = mines.filter(o => towns.every(q => Math.hypot(q.x - o.x, q.y - o.y) >= Math.hypot(t.x - o.x, t.y - o.y))).map(o => o.res);
+                expect(own).toEqual(expect.arrayContaining(['wood', 'ore', 'gold', D.FACTIONS[p.faction].rare]));
+                expect(new Set(own).size).toBe(5);
+                expect(G.terrain[C.idx(G, t.x, t.y)]).toBe(D.FACTIONS[p.faction].terrain);
+            }
+        }
+        expect(JSON.stringify(map)).toBe(was);
+    });
+    test('any map can be made random, except for the players and what wins it', () => {
+        const m = duel(thing('artifact', 20, 20, { art: 'gambit' }), thing('artifact', 24, 20, { art: 'crown8' }), thing('monster', 15, 15, { army: [{ cid: 'queen', n: 2 }], mood: 'never' }), thing('resource', 3, 3, { res: 'gems', n: 3 }), thing('sign', 10, 25, { text: 'Hi' }), thing('mine', 12, 9, { res: 'gold', owner: 1 }));
+        m.objects[0].race = 'bugs'; m.goal = { type: 'art', art: 'gambit' };
+        const [red, , a, b, mon, res, sign, mine] = MAPS.randomize(m).objects;
+        expect(red).toMatchObject({ race: 'bugs', owner: 0, land: false });
+        expect(a.art).toBe('gambit'); expect(b).toMatchObject({ art: 'any', tier: 3 });
+        expect(mon).toMatchObject({ army: null, level: 5, power: 18, mood: 'never' });
+        expect(res).toMatchObject({ res: 'any', n: 0, level: 2 }); expect(sign.text).toBe('Hi'); expect(mine).toMatchObject({ res: 'any', level: 3, owner: 1 });
+    });
+    test('computers finish a game on the map of random things', async () => {
+        const G = play(PRESETS.corners, { allAi: true });
+        for (let i = 0; i < 800 && !G.over; i++) { await C.aiTurn(G, G.turn); C.endTurn(G); }
         expect(G.over).toBe('done');
     }, 30000);
     test('a player with a hero but no town can begin', async () => {

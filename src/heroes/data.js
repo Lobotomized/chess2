@@ -6,6 +6,8 @@
 
     const RESOURCES = ['wood', 'ore', 'mercury', 'sulfur', 'crystal', 'gems', 'gold'];
     const RARE = ['mercury', 'sulfur', 'crystal', 'gems'];
+    // Price in gold: how much one unit of a resource is worth on the market.
+    const WORTH = { gold: 1, wood: 250, ore: 250, mercury: 500, sulfur: 500, crystal: 500, gems: 500 };
 
     // One creature = one chess piece on the battle board. `factory` is the
     // piece factory in /pieces, `icon` the picture in /static/lg.
@@ -49,6 +51,10 @@
         // no town breeds these; they roam the wilderness
         scarycat: { name: 'Scary Cat', plural: 'Scary Cats', factory: 'scarycatFactory', icon: 'ScaryCat', value: 5, pts: 6, grow: 2, cost: { gold: 600 }, text: 'A stray that moves like a queen, up to two squares.' },
     };
+
+    // How strong a creature is, from 1 to 5, whatever its race calls it.
+    const LEVEL_TO = [1.2, 2.5, 3, 6];
+    const levelOf = cid => 1 + LEVEL_TO.filter(v => CREATURES[cid].value > v).length;
 
     // The pieces a hero is on the board. `slots` are the back-row columns they
     // start on, `props` the five properties of a level 1 hero, and `worth` what
@@ -382,7 +388,7 @@
     DIFFICULTY.veryhard = { ...DIFFICULTY.hard, name: 'Very hard', human: { gold: 0, wood: 0, ore: 0, rare: 0 } };
 
     const api = {
-        RESOURCES, RARE, CREATURES, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
+        RESOURCES, RARE, WORTH, CREATURES, levelOf, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
         boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, broodCount, blinkRange, wallTurns, morphTurns,
     };
