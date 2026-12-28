@@ -115,6 +115,7 @@ const Auth = {
                 <p style="color: #2e2e2e; font-size: 14px; margin-bottom: 20px;">You need to log in to create or view your custom maps.</p>
                 <div id="authError" style="color: #e53e3e; margin-bottom: 10px; font-weight: bold; font-size: 14px;"></div>
                 ${isLogin ? loginForm : registerForm}
+                <button id="authCloseBtn" onclick="Auth.closeAuthModal()" style="width: 100%; padding: 10px; background: transparent; color: #2e2e2e; border: 2px solid #2e2e2e; border-radius: 4px; cursor: pointer; font-weight: bold;">Cancel</button>
             </div>
         </div>
         `;
