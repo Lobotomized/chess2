@@ -1047,8 +1047,9 @@ describe('battle board', () => {
                 expect(R.boardValue(B, 'white')).toBe(5);
             }
         });
-        test('Blink jumps along a queen\'s lines onto empty squares, 1 plus Power far, and ends that piece\'s turn', () => {
-            const B = duel({ pow: 1 });
+        test('Blink jumps along a queen\'s lines onto empty squares, 1 plus a tenth of Power far, and ends that piece\'s turn', () => {
+            expect([0, 9, 10, 19, 20].map(D.blinkRange)).toEqual([1, 1, 2, 2, 3]);
+            const B = duel({ pow: 10 });
             const r = put(B, 'white', 'rook', 3, 6); put(B, 'white', 'pawn', 3, 5); put(B, 'black', 'pawn', 1, 4);
             const to = R.targets(B, 'white', 'blink', { x: 3, y: 6 });
             expect(has(to, 3, 4)).toBe(true);
@@ -1062,7 +1063,7 @@ describe('battle board', () => {
             expect(R.movesOf(B, r).length).toBeGreaterThan(0);
         });
         test('Blink neither promotes a Pawn nor carries a Plague Doctor into the enemy half', () => {
-            const B = R.start(R.create(side([{ cid: 'pawn', n: 1 }], { human: true, hero: lord({ leader: 'doctor', pow: 18 }) }), side([{ cid: 'pawn', n: 1 }])));
+            const B = R.start(R.create(side([{ cid: 'pawn', n: 1 }], { human: true, hero: lord({ leader: 'doctor', pow: 70 }) }), side([{ cid: 'pawn', n: 1 }])));
             clearBoard(B);
             put(B, 'white', 'pawn', 0, 6); put(B, 'black', 'pawn', 7, 1);
             const rows = p => R.targets(B, 'white', 'blink', p).map(t => t.y);
@@ -1210,12 +1211,14 @@ describe('battle board', () => {
             expect(R.reach(B, q).length).toBeGreaterThan(0);
         });
         test('Flash also moves enemies, but not their hero, and nobody can capture them that turn', () => {
-            const B = duel({ pow: 1 });
+            const B = duel({ pow: 10 });
             const q = put(B, 'black', 'queen', 2, 2), r = put(B, 'white', 'rook', 4, 6); put(B, 'black', 'pawn', 6, 5);
+            const duelAt = pow => { const b = duel({ pow }); put(b, 'black', 'queen', 2, 2); return b; };
             const from = R.targets(B, 'white', 'flash'), k = R.heroPieces(B, 'black')[0];
             expect(has(from, 2, 2) && has(from, 4, 6)).toBe(true);
             expect(has(from, k.x, k.y)).toBe(false);
             expect(R.targets(B, 'white', 'flash', { x: 6, y: 5 }).some(t => t.y === 7)).toBe(false);
+            expect(R.targets(duelAt(1), 'white', 'flash', { x: 2, y: 2 })).toHaveLength(8); // one square around her
             expect(R.cast(B, 'white', 'flash', { x: 2, y: 2 }, { x: 4, y: 4 })).toBeTruthy();
             expect([q.x, q.y]).toEqual([4, 4]);
             expect(has(R.movesOf(B, r), 4, 4)).toBe(false);
