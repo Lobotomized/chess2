@@ -27,6 +27,7 @@ describe('Endpoint Tests', () => {
     { url: '/create-board', expectedFile: 'boardEditorUpgraded.html' },
     { url: '/create-board-easy', expectedFile: 'boardEditorEasy.html' },
     { url: '/grandMapEditor.html', expectedFile: 'grandMapEditor.html' },
+    { url: '/heroes', expectedFile: 'heroes.html' },
     { url: '/rpg-menu', expectedFile: 'rpgMenu.html' },
     { url: '/rpg.html', expectedFile: 'rpg.html' },
     { url: '/play', expectedFile: 'chessMissions.html' },

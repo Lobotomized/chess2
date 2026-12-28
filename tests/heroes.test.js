@@ -1,0 +1,1334 @@
+// Chess Lords (/heroes): the adventure rules, the battle board, and the two together.
+const C = require('../src/heroes/core.js');
+const D = require('../src/heroes/data.js');
+const R = require('../src/heroes/battle.js');
+const pieces = require('../pieceDefinitions.js');
+const { JSONfn } = require('../helperFunctions.js');
+const { createContext } = require('../tools/ai/harness');
+
+const game = (o) => C.newGame({ seed: 7, faction: 'classic', opponents: 1, difficulty: 'normal', ...o });
+const first = G => C.heroesOf(G, 0)[0];
+const side = (army, o) => ({ name: 'Side', army, led: true, hero: null, ...o });
+const lord = o => ({ name: 'Lord', leader: 'king', pow: 2, know: 5, lead: 60, log: 1, mana: 50, skills: { wisdom: 2 }, worn: [], pack: [], spells: Object.keys(D.SPELLS), ...o });
+const clearBoard = B => { B.state.pieces = B.state.pieces.filter(p => p.cid === 'hero'); };
+const put = (B, color, cid, x, y) => {
+    const p = pieces[D.CREATURES[cid].factory](color, x, y);
+    p.uid = B.nextUid++; p.cid = cid;
+    B.state.pieces.push(p);
+    return p;
+};
+
+describe('data', () => {
+    test('every creature has a working piece factory with the matching picture', () => {
+        for (const c of Object.values(D.CREATURES)) {
+            for (const color of ['white', 'black']) expect(pieces[c.factory](color, 0, 0).icon).toBe(color + c.icon + '.png');
+        }
+    });
+    test('buildings only refer to buildings that exist', () => {
+        for (const b of Object.values(D.BUILDINGS)) for (const r of [...b.req, b.replaces].filter(Boolean)) expect(D.BUILDINGS[r] || /^dwell[1-6]$/.test(r)).toBeTruthy();
+    });
+});
+
+describe('map', () => {
+    test('the same seed gives the same map', () => {
+        expect(JSON.stringify(game())).toBe(JSON.stringify(game()));
+        expect(JSON.stringify(game())).not.toBe(JSON.stringify(game({ seed: 8 })));
+    });
+    test('every town, mine and treasure can be reached from the start', () => {
+        for (const seed of [1, 2, 3, 4, 5, 6]) for (const size of [36, 48]) {
+            const G = game({ seed, size, opponents: 1 + (seed % 3) });
+            // Guards can be beaten and pickups taken; buildings end a walk.
+            const gone = ['monster', 'resource', 'chest', 'campfire', 'artifact'], N = G.size;
+            const seen = new Set(), todo = [[first(G).x, first(G).y]];
+            while (todo.length) {
+                const [x, y] = todo.pop(), i = y * N + x;
+                if (x < 0 || y < 0 || x >= N || y >= N || seen.has(i) || G.obst[i]) continue;
+                seen.add(i);
+                const o = G.objects[G.grid[i]];
+                if (o && !gone.includes(o.type) && seen.size > 1) continue;
+                for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) todo.push([x + dx, y + dy]);
+            }
+            for (const o of Object.values(G.objects)) expect([o.type, seed, size, seen.has(o.y * N + o.x)]).toEqual([o.type, seed, size, true]);
+        }
+    });
+});
+
+describe('adventure rules', () => {
+    test('one building a day, paid for, and only when allowed', () => {
+        const G = game(), t = C.townsOf(G, 0)[0], gold = G.players[0].res.gold;
+        expect(C.buildStatus(G, t, 'hall3')).toBe('locked');
+        expect(C.build(G, t, 'hall2')).toBe(true);
+        expect(G.players[0].res.gold).toBe(gold - 2500);
+        expect(C.build(G, t, 'market')).toBe(false);
+        expect(C.hallIncome(t)).toBe(1000);
+        expect(C.hasBuilding(t, 'hall1')).toBe(true); // upgraded, so still counts
+    });
+    test('heroes have five properties, and a level adds 1 to one of them, or 4 Leadership', () => {
+        expect(Object.keys(D.STAT_NAMES)).toEqual(['pow', 'know', 'lead', 'log', 'init']);
+        const keys = Object.keys(D.STAT_NAMES), seen = new Set();
+        for (let seed = 1; seed <= 40; seed++) {
+            const G = game({ seed }), h = first(G), was = keys.map(k => h[k]);
+            const [up] = C.gainXp(G, h, 1000);
+            expect(h.level).toBe(2);
+            expect(keys.map((k, i) => h[k] - was[i])).toEqual(keys.map(k => (k !== up.stat ? 0 : k === 'lead' ? 4 : 1)));
+            seen.add(up.stat);
+        }
+        expect(seen.size).toBe(5);
+        for (const id of Object.keys(D.ARTIFACTS)) expect(D.artifactText(id)).toMatch(/\d/);
+    });
+    test('the higher Initiative plays first, and the attacker on a tie', () => {
+        const G = game({ seed: 5 }), h = first(G), foe = C.heroesOf(G, 1)[0];
+        const guard = Object.values(G.objects).find(o => o.type === 'monster');
+        const ctx = C.battleContext(G, h, { monster: guard });
+        guard.army = [{ cid: 'pawn', n: 30 }];
+        h.init = 3;
+        expect(C.initiatives(G, ctx)).toEqual({ att: 3, def: 3 });
+        expect(C.playsFirst(G, ctx)).toBe('att');
+        guard.army = [{ cid: 'pawn', n: 31 }];
+        expect(C.playsFirst(G, ctx)).toBe('def');
+        const duelCtx = C.battleContext(G, h, { hero: foe });
+        foe.init = 4;
+        expect(C.playsFirst(G, duelCtx)).toBe('def');
+        h.worn = ['drum'];
+        expect(C.playsFirst(G, duelCtx)).toBe('att');
+        h.worn = [];
+        h.init = 5;
+        expect(C.playsFirst(G, duelCtx)).toBe('att');
+        // a town without a hero goes by its captain
+        const town = Object.values(G.towns)[0];
+        expect(C.initiatives(G, { att: h.id, town: town.id }).def).toBe(D.LEADERS[D.FACTIONS[town.faction].captain].props.init);
+        // heroes saved before Initiative existed
+        delete h.init;
+        C.renewSpells(G);
+        expect(h.init).toBe(D.LEADERS[h.leader].props.init);
+    });
+    test('a defender who plays first gets the first turn, their own opening moves and safe heroes', () => {
+        const army = [{ cid: 'pawn', n: 8 }, { cid: 'rook', n: 2 }];
+        for (const human of [false, true]) {
+            const B = R.create({ name: 'A', hero: lord({ skills: {} }), led: true, army, human: !human }, { name: 'D', hero: lord({ worn: ['hourglass'] }), led: true, army, human }, { first: 'def' });
+            R.start(B);
+            const def = B.attColor === 'white' ? 'black' : 'white';
+            expect(B.state.turn).toBe(def);
+            expect(B.quiet).toBe(1);
+            expect(Object.keys(B.wards).length).toBe(2);
+        }
+    });
+    test('artifacts are worth 1, 3, 7, 12 or 18 steps of a property by tier, and every kind has all five', () => {
+        const step = { ...D.STAT_STEP, sight: 1, gold: 200 }, other = ['bandage', 'hourglass'];
+        for (const [id, a] of Object.entries(D.ARTIFACTS)) {
+            if (other.includes(id)) continue;
+            const { name, slot, tier, ...gives } = a;
+            expect([name, Object.keys(gives).reduce((n, k) => n + gives[k] / step[k], 0)]).toEqual([name, [0, 1, 3, 7, 12, 18][tier]]);
+        }
+        const pure = Object.values(D.ARTIFACTS).map(a => [a.tier, Object.keys(a).filter(k => step[k])]).filter(a => a[1].length === 1).map(a => a[1][0] + a[0]);
+        for (const k of Object.keys(step)) for (let tier = 1; tier <= 5; tier++) expect(pure).toContain(k + tier);
+        expect(D.ARTIFACTS.hourglass.tier).toBe(5);
+    });
+    test('Scouting doubles, and a removed skill becomes another at the same rank', () => {
+        const G = game(), h = first(G);
+        h.worn = [];
+        expect([0, 1, 2, 3].map(r => { h.skills = r ? { scouting: r } : {}; return C.sightOf(h); })).toEqual([5, 8, 11, 14]);
+        h.skills = { tactics: 3, diplomacy: 2, medic: 1 };
+        C.renewSpells(G);
+        expect(h.skills).toEqual({ learning: 3, diplomacy: 2, medic: 1 });
+        h.skills = { learning: 1, tactics: 2 };
+        C.renewSpells(G);
+        expect(h.skills.learning).toBe(1);
+        expect(Object.keys(h.skills).length).toBe(2);
+        expect(Object.values(h.skills)).toContain(2);
+        // every skill is some hero's first one, and nobody starts with anything else
+        expect(new Set(Object.values(D.FACTIONS).flatMap(f => f.heroes.map(q => q.skill)))).toEqual(new Set(Object.keys(D.SKILLS)));
+    });
+    test('Wisdom opens level 2 and 3 spells, then makes all of them 20% cheaper', () => {
+        const at = rank => lord({ skills: rank ? { wisdom: rank } : {} });
+        expect([0, 1, 2, 3].map(r => ['bolt', 'fireball', 'death', 'portal'].map(s => !C.wisdomFor(at(r), s)))).toEqual([
+            [true, false, false, false], [true, true, false, false], [true, true, true, true], [true, true, true, true],
+        ]);
+        expect(C.wisdomFor(at(0), 'fireball')).toBe('Needs Basic Wisdom');
+        expect(C.wisdomFor(at(1), 'death')).toBe('Needs Advanced Wisdom');
+        expect(['bolt', 'blink', 'death', 'portal', 'sight'].map(s => [C.spellCost(at(2), s), C.spellCost(at(3), s)])).toEqual([[10, 8], [5, 4], [50, 40], [14, 11], [4, 3]]);
+        // learning is open to all, casting is not
+        const G = game(), h = first(G);
+        h.skills = {}; h.spells = ['fleet']; h.mana = 30;
+        expect(C.castMapSpell(G, h, 'fleet')).toEqual({ ok: false, text: 'Needs Basic Wisdom.' });
+        expect(h.mana).toBe(30);
+        h.skills = { wisdom: 1 };
+        expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
+        const B = R.start(R.create({ name: 'A', hero: lord({ skills: {} }), led: true, human: true, army: [{ cid: 'pawn', n: 4 }] }, { name: 'D', army: [{ cid: 'pawn', n: 4 }] }));
+        expect(R.canCast(B, B.attColor, 'fireball')).toBe('Needs Basic Wisdom');
+        expect(R.canCast(B, B.attColor, 'bolt')).toBeFalsy();
+    });
+    test('Mysticism brings back 10, 20 or 40 more mana a day, up to the maximum', () => {
+        const next = (rank, mana) => {
+            const G = game(), h = first(G);
+            h.skills = rank ? { mysticism: rank } : {}; h.worn = []; h.know = 10; h.mana = mana; h.x = 1; h.y = 1;
+            for (let i = 0; i < G.players.length; i++) C.endTurn(G);
+            return h.mana;
+        };
+        expect([0, 1, 2, 3].map(r => next(r, 0))).toEqual([6, 16, 26, 46]);
+        expect(next(3, 90)).toBe(100);
+    });
+    test('Marching adds 10% movement a rank, counted on the total', () => {
+        const h = lord({ log: 4, worn: ['striders'], army: [] }); // 1300 + 75 * 7
+        expect([0, 1, 2, 3].map(r => C.moveMax({ ...h, skills: r ? { marching: r } : {} }))).toEqual([1825, 2008, 2190, 2373]);
+    });
+    test('First Aid saves random fallen pieces, the Endless Bandage the best one', () => {
+        const saved = (skills, worn, seed) => {
+            const G = game({ seed }), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster');
+            h.skills = skills; h.worn = worn; h.army = [{ cid: 'pawn', n: 10 }, { cid: 'queen', n: 1 }, { cid: 'rook', n: 2 }];
+            const r = C.finishBattle(G, C.battleContext(G, h, { monster: m }), { winner: 'att', attLost: { pawn: 6, queen: 1, rook: 1 }, defLost: {} });
+            const left = C.armyCount(h.army);
+            const n = Object.values(r.saved).reduce((a, b) => a + b, 0);
+            expect(left).toBe(13 - 8 + n);
+            return [r.saved, n];
+        };
+        const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+        const aid = seeds.map(s => saved({ medic: 1 }, [], s));
+        expect(aid.every(a => a[1] === 1)).toBe(true);
+        expect(new Set(aid.map(a => Object.keys(a[0])[0])).size).toBeGreaterThan(1);
+        for (const s of seeds) {
+            expect(saved({}, ['bandage'], s)[0]).toEqual({ queen: 1 });
+            const both = saved({ medic: 2 }, ['bandage'], s);
+            expect(both[0].queen).toBe(1);
+            expect(both[1]).toBe(3);
+        }
+    });
+    test('Tradesman brings resources every day, and heroes add up', () => {
+        const G = game(), h = first(G), other = C.heroesOf(G, 1)[0];
+        h.skills = {};
+        const base = C.income(G, 0), more = () => { const now = C.income(G, 0); return D.RESOURCES.map(r => now[r] - base[r]); };
+        const got = [1, 2, 3].map(r => { h.skills = { tradesman: r }; return more(); });
+        expect(got).toEqual([[2, 2, 0, 0, 0, 0, 0], [5, 5, 0, 0, 0, 0, 0], [5, 5, 1, 1, 1, 1, 0]]);
+        G.players[0].heroes.push(other.id); other.owner = 0; other.skills = { tradesman: 1 }; other.worn = [];
+        expect(more()).toEqual([7, 7, 1, 1, 1, 1, 0]);
+    });
+    test('Diplomacy wins over neutral creatures, but never Bugs', () => {
+        const G = game({ hero: 'Aldous' }), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster');
+        const mood = (rank, army) => { h.skills = rank ? { diplomacy: rank } : {}; m.army = army; m.temper = 0.6; return C.neutralMood(G, C.battleContext(G, h, { monster: m })); };
+        h.army = [{ cid: 'queen', n: 1 }, { cid: 'rook', n: 1 }];
+        const pawns = [{ cid: 'pawn', n: 5 }];
+        expect([0, 1, 2, 3].map(r => mood(r, pawns))).toEqual(['fight', 'fight', 'fight', 'join']);
+        expect(mood(3, [{ cid: 'ant', n: 7 }])).toBe('fight');
+        expect(mood(3, [{ cid: 'pawn', n: 4 }, { cid: 'queenbug', n: 1 }])).toBe('fight');
+    });
+    test('Magic Resistance makes enemy spells dearer in battle, on top of Wisdom', () => {
+        const foe = rank => lord({ skills: rank ? { resistance: rank } : {} });
+        const cost = (wisdom, id) => [0, 1, 2, 3].map(r => C.spellCost(lord({ skills: { wisdom } }), id, foe(r)));
+        expect(cost(2, 'bolt')).toEqual([10, 12, 15, 20]);
+        expect(cost(3, 'bolt')).toEqual([8, 10, 12, 16]);
+        expect(cost(3, 'blink')).toEqual([4, 5, 6, 8]);
+        const army = [{ cid: 'pawn', n: 6 }];
+        const start = mana => R.start(R.create({ name: 'A', hero: lord({ mana }), led: true, human: true, army }, { name: 'D', hero: foe(3), led: true, army }));
+        const poor = start(19);
+        expect(R.canCast(poor, poor.attColor, 'bolt')).toBe('Not enough mana');
+        const B = start(25), me = B.attColor, pawn = R.targets(B, me, 'bolt')[0];
+        expect(R.canCast(B, me, 'bolt')).toBeFalsy();
+        R.cast(B, me, 'bolt', pawn);
+        expect(B.sides[me].hero.mana).toBe(5);
+    });
+    test('every race has six heroes, with an army of their own they can lead', () => {
+        for (const f of Object.keys(D.FACTIONS)) {
+            expect(D.FACTIONS[f].heroes.length).toBe(6);
+            for (const q of D.FACTIONS[f].heroes) {
+                const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
+                expect(C.leadRoom(hero)).toBeGreaterThan(0);
+                for (const a of army) { expect(D.FACTIONS[f].tiers).toContain(a.cid); expect(C.canUse(a.cid, q.leader)).toBeTruthy(); }
+                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 15.5, Gideon: 15, Maud: 15, Bram: 7.2, Isolde: 8.7, Ferrow: 9, Zzik: 8.1, 'Tamsin Threelegs': 8.6 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
+            }
+        }
+        // the first hero gets two more of the third creature on top
+        for (let seed = 1; seed <= 12; seed++) {
+            const h = first(game({ faction: 'bugs', seed })), has = {};
+            for (const a of C.stacks(h.army)) { expect(has[a.cid]).toBeUndefined(); has[a.cid] = a.n; }
+            const own = D.FACTIONS.bugs.heroes.find(q => q.name === h.name).army;
+            expect(has).toEqual({ ...own, spider: (own.spider || 0) + 2 });
+            expect(C.leadRoom(h)).toBeGreaterThan(0);
+        }
+    });
+    test('a saved game with a removed hero goes on, and does not offer that hero again', () => {
+        const G = game(), h = first(G);
+        h.name = 'Capablanco';
+        G.pool = [{ name: 'Capablanco', faction: 'classic' }, { name: 'Morel', faction: 'bugs' }];
+        C.renewSpells(G);
+        for (let i = 0; i < 40; i++) C.endTurn(G);
+        const names = [...Object.values(G.heroes_off)].map(q => q.name);
+        expect(names).not.toContain('Capablanco');
+        expect(names).not.toContain('Morel');
+    });
+    test('creatures only join for their price in gold, and only as many as fit', () => {
+        const G = game(), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster'), ctx = C.battleContext(G, h, { monster: m });
+        const price = D.CREATURES.knight.cost.gold;
+        h.skills = { diplomacy: 3 }; h.worn = []; h.lead = 20; h.army = [{ cid: 'rook', n: 3 }]; // room for 5 points
+        m.army = [{ cid: 'knight', n: 3 }]; m.temper = 0;
+        expect(C.joinOffer(G, ctx)).toEqual({ army: [{ cid: 'knight', n: 2 }], gold: 2 * price, all: false });
+        const p = G.players[0], rare = p.res.crystal;
+        p.res.gold = 2 * price - 1;
+        expect(C.joinArmy(G, ctx)).toBe(false);
+        expect([p.res.gold, h.army.length, !!G.objects[m.id]]).toEqual([2 * price - 1, 1, true]);
+        p.res.gold = 2 * price;
+        expect(C.joinArmy(G, ctx)).toBe(true);
+        expect([p.res.gold, p.res.crystal]).toEqual([0, rare]);
+        expect(h.army).toEqual([{ cid: 'rook', n: 3 }, { cid: 'knight', n: 2 }]);
+        expect(G.objects[m.id]).toBeUndefined();
+    });
+    test('the starting hero can be picked, and starts with what the menu shows', () => {
+        for (const faction of Object.keys(D.FACTIONS)) for (const { name } of D.FACTIONS[faction].heroes) {
+            const G = C.newGame({ seed: 4, faction, hero: name, opponents: 3 }), h = first(G), shown = C.startingHero(faction, name);
+            expect(h.name).toBe(name);
+            for (const k of [...Object.keys(D.STAT_NAMES), 'leader', 'skills', 'army', 'mana']) expect([name, k, h[k]]).toEqual([name, k, shown[k]]);
+            expect(h.spells.some(s => s !== C.abilityOf(h).spell)).toBe(shown.spell);
+            const names = [...Object.values(G.heroes), ...Object.values(G.heroes_off), ...G.pool].map(q => q.name);
+            expect(new Set(names).size).toBe(names.length); // nobody exists twice
+        }
+        // random, or a name of another race, gives any hero of the race
+        const seen = new Set();
+        for (let seed = 1; seed <= 40; seed++) seen.add(first(C.newGame({ seed, faction: 'bugs', hero: seed % 2 ? 'random' : 'Aldous' })).name);
+        expect([...seen].sort()).toEqual(D.FACTIONS.bugs.heroes.map(q => q.name).sort());
+    });
+    test('Very hard is Hard, but the player starts with nothing', () => {
+        const at = difficulty => C.newGame({ seed: 3, faction: 'classic', opponents: 2, difficulty });
+        const hard = at('hard'), very = at('veryhard');
+        expect(Object.values(very.players[0].res)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+        expect(very.players.slice(1).map(p => p.res)).toEqual(hard.players.slice(1).map(p => p.res));
+        expect(very.objects).toEqual(hard.objects); // the same map and guards
+        const { human, name, ...rest } = D.DIFFICULTY.veryhard, { human: h2, name: n2, ...rest2 } = D.DIFFICULTY.hard;
+        expect(rest).toEqual(rest2);
+        expect(C.income(very, 1)).toEqual(C.income(hard, 1));
+        // every table that goes by difficulty knows it
+        for (const file of ['core.js', 'battleUi.js']) {
+            const src = require('fs').readFileSync(require('path').join(__dirname, '../src/heroes', file), 'utf8');
+            for (const table of src.match(/\{ easy: .*\}/g)) expect(table).toContain('veryhard:');
+        }
+    });
+    test.each([
+        ['medieval', 'Bram', { pow: 0, know: 1, lead: 34, log: 0, init: 0 }],
+        ['medieval', 'Ferrow', { pow: 0, know: 1, lead: 18, log: 4, init: 0 }],
+        ['medieval', 'Nettle', { pow: 2, know: 3, lead: 18, log: 0, init: 0 }],
+        ['classic', 'Gideon', { pow: 1, know: 1, lead: 32, log: 4, init: 4 }],
+        ['bugs', 'Humm', { pow: 3, know: 3, lead: 55, log: 3, init: 3 }],
+        ['bugs', 'Pip', { pow: 1, know: 1, lead: 43, log: 12, init: 1 }],
+        ['promoters', 'Eirik', { pow: 1, know: 1, lead: 50, log: 2, init: 1 }],
+        ['cyborgs', 'Dr. Ohm', { pow: 4, know: 3, lead: 23, log: 1, init: 1 }],
+        ['bugs', 'Kessith', { pow: 6, know: 6, lead: 43, log: 1, init: 1 }],
+        ['classic', 'Ruy', { pow: 1, know: 1, lead: 28, log: 7, init: 2 }],
+        ['classic', 'Petra', { pow: 6, know: 3, lead: 28, log: 1, init: 1 }],
+    ])('%s: %s has its own starting properties', (faction, hero, props) => {
+        const G = C.newGame({ seed: 3, faction, opponents: 1, hero });
+        expect(C.heroesOf(G, 0)[0]).toMatchObject({ name: hero, ...props });
+        expect(C.startingHero(faction, hero)).toMatchObject(props);
+    });
+    describe('special abilities', () => {
+        const start = (hero, o) => { const G = C.newGame({ seed: 3, faction: 'classic', opponents: 1, hero, ...o }); return [G, C.heroesOf(G, 0)[0]]; };
+        test('every Classic, Medieval and Bugs hero has one', () => {
+            for (const q of ['classic', 'medieval', 'bugs'].flatMap(f => D.FACTIONS[f].heroes)) expect(C.abilityOf(q).text).toBeTruthy();
+            expect(C.abilityOf(null)).toEqual({});
+        });
+        test.each([['Aldous', 'classic'], ['Humm', 'bugs']])('%s earns 750 gold a day', (hero, faction) => {
+            const [G, h] = start(hero, { faction }), now = C.income(G, 0).gold;
+            h.name = 'Nobody';
+            expect(now - C.income(G, 0).gold).toBe(750);
+        });
+        test('Ruy is 15% faster, on top of Marching', () => {
+            const [, h] = start('Ruy');
+            expect(C.moveMax(h)).toBe(Math.round(1825 * 1.25));
+        });
+        test('Petra knows Magic Sword, casts it without Wisdom and kills 1 point more', () => {
+            const [G, h] = start('Petra');
+            expect(h.spells).toContain('sword');
+            h.skills = {};
+            expect(C.wisdomFor(h, 'sword')).toBe('');
+            expect(C.wisdomFor(h, 'fireball')).toBe('Needs Basic Wisdom');
+            const army = [{ cid: 'pawn', n: 4 }, { cid: 'knight', n: 1 }, { cid: 'rook', n: 1 }];
+            const hits = name => {
+                const B = R.start(R.create({ name: 'A', hero: { ...h, name }, led: true, human: true, army }, { name: 'D', hero: lord(), led: true, army }));
+                return R.targets(B, B.attColor, 'sword').map(t => B.state.pieces.find(p => p.x === t.x && p.y === t.y).cid).sort();
+            };
+            expect(hits('Petra')).toEqual(['knight', 'pawn', 'pawn', 'pawn', 'pawn']); // up to 3.2
+            expect(hits('Nobody')).toEqual(['pawn', 'pawn', 'pawn', 'pawn']); // up to 2.2
+            expect(C.spellText(h, 'sword')).toContain('3.2');
+            // a game saved before she had it
+            h.spells = [];
+            C.renewSpells(G);
+            expect(h.spells).toEqual(['sword']);
+        });
+        const fight = (hero, army) => R.start(R.create({ name: 'A', hero, led: true, human: true, army }, { name: 'D', hero: lord(), led: true, army }));
+        test('Nettle knows Polymorph, and it lasts a turn longer', () => {
+            for (let seed = 1; seed <= 8; seed++) {
+                const [, h] = start('Nettle', { faction: 'medieval', seed });
+                expect(h.spells.length).toBe(2);
+                expect(new Set(h.spells).size).toBe(2);
+                expect(h.spells).toContain('polymorph');
+            }
+            const until = (name, pow) => {
+                const B = fight(lord({ name, pow }), [{ cid: 'rook', n: 2 }, { cid: 'pawn', n: 4 }]), me = B.attColor;
+                const t = R.targets(B, me, 'polymorph')[0], ply = B.ply;
+                R.cast(B, me, 'polymorph', t);
+                return Object.values(B.morphs)[0].until - ply;
+            };
+            for (const pow of [2, 5]) expect(until('Nettle', pow) - until('Nobody', pow)).toBe(2); // plies
+            expect(C.spellText(lord({ name: 'Nettle', pow: 2 }), 'polymorph')).toContain('2 enemy turns');
+        });
+        test('Oswin knows Magic Storm, needs no Wisdom for it, and Power counts double', () => {
+            const [, h] = start('Oswin', { faction: 'medieval' });
+            expect(h.spells).toEqual(['storm']);
+            expect(C.wisdomFor(h, 'storm')).toBe('');
+            const worth = (name, pow) => {
+                const B = fight(lord({ name, pow }), [{ cid: 'pawn', n: 4 }, { cid: 'clown', n: 4 }]), all = R.targets(B, B.attColor, 'storm');
+                return B.state.pieces.some(p => p.color !== B.attColor && p.cid === 'clown' && all.some(t => t.x === p.x && t.y === p.y) && (() => {
+                    const n = B.sides[p.color].fallen.length; R.cast(B, B.attColor, 'storm', { x: p.x, y: p.y });
+                    return B.sides[p.color].fallen.slice(n).includes('clown');
+                })());
+            };
+            expect([worth('Oswin', 4), worth('Oswin', 5), worth('Nobody', 5)]).toEqual([false, true, false]); // Jokers are worth 2
+            expect(C.spellText(lord({ name: 'Oswin', pow: 3 }), 'storm')).toContain('1.6');
+        });
+        test('Corvin pays 3 mana less, after every other change, but at least 1', () => {
+            const cost = (id, o, foe) => C.spellCost(lord({ name: 'Corvin', skills: {}, ...o }), id, foe);
+            expect(['bolt', 'blink', 'sight', 'fireball'].map(id => cost(id))).toEqual([7, 2, 1, 17]);
+            expect(cost('sight', { skills: { wisdom: 3 } })).toBe(1);
+            expect(cost('bolt', {}, lord({ skills: { resistance: 3 } }))).toBe(17);
+        });
+        test('Orb keeps the enemy hero from casting level 1 spells, but not the other way round', () => {
+            const army = [{ cid: 'pawn', n: 6 }];
+            const duel = (a, d) => R.start(R.create({ name: 'A', hero: lord({ name: a }), led: true, human: true, army }, { name: 'D', hero: lord({ name: d }), led: true, army }));
+            const B = duel('Nobody', 'Orb'), free = duel('Orb', 'Nobody');
+            for (const id of ['bolt', 'blink', 'stone']) {
+                expect(R.canCast(B, B.attColor, id)).toBe('Orb blocks level 1 spells');
+                expect(R.canCast(free, free.attColor, id)).toBe(null);
+            }
+            expect(R.canCast(B, B.attColor, 'fireball')).toBe(null);
+        });
+        test('Kessith knows Myrmecology, and Power counts 25% more for it', () => {
+            for (let seed = 1; seed <= 8; seed++) {
+                const [, h] = start('Kessith', { faction: 'bugs', seed });
+                expect(h.spells).toContain('ants');
+                expect(new Set(h.spells).size).toBe(2);
+            }
+            const ants = (name, pow, id) => {
+                const B = fight(lord({ name, pow, mana: 99, skills: { wisdom: 2 } }), [{ cid: 'pawn', n: 4 }]), before = B.state.pieces.length;
+                R.cast(B, B.attColor, id);
+                return B.state.pieces.length - before;
+            };
+            const powers = [0, 2, 3, 5, 6, 8, 9, 12];
+            expect(powers.map(p => ants('Nobody', p, 'ants'))).toEqual([1, 1, 2, 2, 3, 3, 4, 5]);
+            expect(powers.map(p => ants('Kessith', p, 'ants'))).toEqual([1, 1, 2, 3, 3, 4, 4, 6]);
+            expect(ants('Kessith', 8, 'swarm')).toBe(3); // only the level 1 spell
+            expect(C.spellText(lord({ name: 'Kessith', pow: 8 }), 'ants')).toContain('4 Ants');
+        });
+        test('Pip knows Myrmecology 2 and needs no Wisdom for it', () => {
+            const [, h] = start('Pip', { faction: 'bugs' });
+            expect(h.spells).toEqual(['brood']);
+            expect(C.wisdomFor(h, 'brood')).toBe('');
+            const B = fight({ ...h, mana: 15 }, [{ cid: 'pawn', n: 4 }]), before = B.state.pieces.length;
+            expect(R.canCast(B, B.attColor, 'brood')).toBe(null);
+            R.cast(B, B.attColor, 'brood', R.targets(B, B.attColor, 'brood')[0]);
+            expect(B.state.pieces.length).toBe(before + 1);
+        });
+        test('Myrmecology 2 brings 1 more Queen Bug per 4 Power, or per 3 for Pip', () => {
+            const queens = (name, pow) => {
+                const B = fight(lord({ name, pow, mana: 99 }), [{ cid: 'pawn', n: 4 }]), t = R.targets(B, B.attColor, 'brood')[20];
+                const { hits } = R.cast(B, B.attColor, 'brood', t), all = B.state.pieces.filter(p => /QueenBug/.test(p.icon) && p.color === B.attColor);
+                expect(all.some(p => p.x === t.x && p.y === t.y)).toBe(true);
+                expect(new Set(all.map(p => p.x + ',' + p.y)).size).toBe(all.length);
+                expect(hits.length).toBe(all.length);
+                expect(C.spellText(lord({ name, pow }), 'brood')).toContain(all.length === 1 ? 'a Queen Bug' : `${all.length} Queen Bugs`);
+                return all.length;
+            };
+            const powers = [1, 3, 4, 6, 8, 12];
+            expect(powers.map(p => queens('Nobody', p))).toEqual([1, 1, 2, 2, 3, 4]);
+            expect(powers.map(p => queens('Pip', p))).toEqual([1, 2, 2, 3, 3, 5]);
+        });
+        test('some heroes lead one creature for less, and nobody else does', () => {
+            for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 2, 3], ['Zzik', 'ant', 0.45, 18], ['Tamsin Threelegs', 'spider', 4, 2]]) {
+                const { army: own, leader } = Object.values(D.FACTIONS).flatMap(f => f.heroes).find(q => q.name === name);
+                expect(own[cid]).toBe(n);
+                const h = lord({ name, leader, lead: 20, army: [] });
+                expect(C.roomFor(h, cid)).toBe(Math.floor(20 / pts));
+                h.army = [{ cid, n: 4 }];
+                expect(C.leadRoom(h)).toBeCloseTo(20 - 4 * pts);
+                h.name = 'Nobody';
+                expect(C.leadRoom(h)).toBeCloseTo(20 - 4 * D.CREATURES[cid].pts);
+                // the computer fills an army by the same rule
+                const g = lord({ name, leader, lead: 20, army: [] });
+                C.fillArmy(g, [{ cid, n: 60 }]);
+                expect(C.armyCount(g.army)).toBe(Math.floor(20 / pts));
+            }
+        });
+    });
+    test('Learning adds 20% experience a rank', () => {
+        const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
+        expect(got).toEqual([100, 120, 140, 160]);
+    });
+    test('gold artifacts pay every day, and the Chess Clock gives one opening move only', () => {
+        const G = game(), h = first(G);
+        h.worn = [];
+        const base = C.income(G, 0).gold;
+        for (const [id, gold] of [['pouch', 200], ['purse', 600], ['goldboard', 1400]]) { h.worn = [id]; expect(C.income(G, 0).gold).toBe(base + gold); }
+        expect(D.artifactText('hourglass')).toBe('+1 opening move');
+    });
+    test('Logistics moves a hero further, and too large an army slows one down', () => {
+        const G = game(), h = first(G), move = C.moveMax(h);
+        h.log++;
+        expect(C.moveMax(h)).toBeGreaterThan(move);
+        h.army = [{ cid: 'queen', n: 20 }];
+        expect(C.moveMax(h)).toBeLessThan(move);
+    });
+    test('a piece takes as much Leadership as its value in the normal game', () => {
+        const factories = Object.assign({}, ...['classic', 'medieval', 'bugs', 'animals', 'machines', 'cats', 'misc', 'rpg'].map(f => require('../pieces/' + f)));
+        // these three cost more than they start at, for what they become during a battle
+        const own = { fencer: 4, gargoyle: 4, sleeper: 5 };
+        for (const [cid, c] of Object.entries(D.CREATURES)) expect([c.name, c.pts]).toEqual([c.name, own[cid] || factories[c.factory]('white', 4, 6).value]);
+        // fractions add up: ten Ghosts are exactly 6 points
+        const h = { army: [{ cid: 'ghost', n: 7 }], lead: 6, worn: [] };
+        expect(C.armyPoints(h.army)).toBe(4.2);
+        expect(C.roomFor(h, 'ghost')).toBe(3);
+        h.army[0].n = 10;
+        expect(C.leadRoom(h)).toBe(0);
+    });
+    test('Leadership limits the army: a Queen takes 9 points and a Pawn 1', () => {
+        const G = game(), h = first(G), t = C.townsOf(G, 0)[0], p = G.players[0];
+        p.res.gold = 1e6; p.res.gems = 100;
+        h.army = []; h.worn = []; h.lead = 20; t.stock = [50, 0, 0, 0, 5];
+        expect(C.recruit(G, t, 4, 5, h)).toBe(2);
+        expect(C.armyPoints(h.army)).toBe(18);
+        expect(C.recruit(G, t, 0, 50, h)).toBe(2);
+        expect(C.recruit(G, t, 0, 50, h)).toBe(0);
+        expect(C.recruit(G, t, 0, 50)).toBe(48); // the garrison takes the rest
+        h.army = [{ cid: 'pawn', n: 20 }]; t.garrison = [{ cid: 'rook', n: 3 }];
+        C.bestArmy(h, t.garrison);
+        expect(C.armyPoints(h.army)).toBe(20);
+        expect(h.army.find(a => a.cid === 'rook').n).toBe(3);
+        expect(t.garrison.filter(Boolean)).toEqual([{ cid: 'pawn', n: 15 }]);
+    });
+    test('five races, each building only its own creatures', () => {
+        expect(Object.values(D.FACTIONS).map(f => f.name)).toEqual(['Classic', 'Medieval', 'Bugs', 'Promoters', 'Cyborgs']);
+        const all = Object.values(D.FACTIONS).flatMap(f => f.tiers);
+        expect(new Set(all).size).toBe(all.length);
+        for (const faction of Object.keys(D.FACTIONS)) {
+            const G = game({ faction }), t = C.townsOf(G, 0)[0], p = G.players[0];
+            for (const k in p.res) p.res[k] = 1e6;
+            for (let round = 0; round < 3; round++) for (const id of ['fort', 'mage1', ...C.homes(t), 'special']) { t.builtToday = false; C.build(G, t, id); }
+            expect(C.homes(t).every(id => C.hasBuilding(t, id))).toBe(true);
+            expect(t.stock.every(n => n > 0)).toBe(true);
+            expect(D.LEADERS[first(G).leader].icons.length).toBeGreaterThan(0);
+        }
+    });
+    test('Classic builds its homes along two paths', () => {
+        const G = game({ faction: 'classic' }), t = C.townsOf(G, 0)[0];
+        const req = Object.fromEntries(['dwell1', 'dwell2', 'dwell3', 'dwell4', 'dwell5', 'special'].map(id => [C.buildingInfo(t, id).name, C.buildingInfo(t, id).req.map(r => C.buildingInfo(t, r).name)]));
+        expect(req).toEqual({
+            'Pawn Cottages': [], Chapel: ['Pawn Cottages'], 'Throne Hall': ['Chapel', 'Palisade', 'Spell Tower 1'],
+            'Riding School': [], 'Rook Tower': ['Riding School'], 'Royal Stables': ['Riding School'],
+        });
+        // the other races still build theirs one after the other
+        for (const faction of ['cyborgs']) {
+            const ids = C.homes({ faction });
+            ids.forEach((id, i) => expect(C.buildingInfo({ faction }, id).req).toEqual(i === 0 ? [] : i === ids.length - 1 ? [ids[i - 1], 'fort', 'mage1'] : [ids[i - 1]]));
+        }
+    });
+    test('Medieval builds its homes along two paths from the Haunted Well', () => {
+        const t = { faction: 'medieval', built: [] };
+        const req = Object.fromEntries(['dwell1', 'dwell2', 'dwell3', 'dwell4', 'dwell5', 'special'].map(id => [C.buildingInfo(t, id).name, C.buildingInfo(t, id).req.map(r => C.buildingInfo(t, r).name)]));
+        expect(req).toEqual({
+            'Haunted Well': [], 'Pig Sty': ['Haunted Well'], 'Unicorn Glade': ['Pig Sty', 'Spell Tower 1'],
+            'Circus Tent': ['Haunted Well'], 'Crusader Tomb': ['Circus Tent'], 'Moon Pool': ['Spell Tower 1'],
+        });
+    });
+    test('Cyborgs: the Juggernaut Line and the Assembly Line run on gems', () => {
+        const t = { faction: 'cyborgs', built: ['dwell4'] };
+        const info = id => { const b = C.buildingInfo(t, id); return [b.name, b.cost, b.req.map(r => C.buildingInfo(t, r).name)]; };
+        expect(info('dwell4')).toEqual(['Juggernaut Line', { gold: 7000, wood: 10, ore: 10, gems: 8 }, ['Executor Dock', 'Palisade', 'Spell Tower 1']]);
+        expect(info('special')).toEqual(['Assembly Line', { gold: 10000, gems: 5 }, ['Juggernaut Line']]);
+        expect(D.CREATURES.juggernaut.cost).toEqual({ gold: 2000, gems: 2 });
+        expect(C.weeklyGrowth(t, 3)).toBe(1);
+        t.built.push('special');
+        expect(C.weeklyGrowth(t, 3)).toBe(2);
+        expect(C.weeklyGrowth(t, 2)).toBe(D.CREATURES.executor.grow);
+    });
+    test('Promoters: what their homes need and cost', () => {
+        const t = { faction: 'promoters', built: [] };
+        const info = id => { const b = C.buildingInfo(t, id); return [b.name, b.cost, b.req.map(r => C.buildingInfo(t, r).name)]; };
+        expect([...C.homes(t), 'special'].map(info)).toEqual([
+            ['Drill Yard', { gold: 1000, ore: 5 }, []],
+            ['Pike Yard', { gold: 1000, wood: 5 }, []],
+            ['Shield Hall', { gold: 1500, wood: 5, ore: 5 }, ['Drill Yard', 'Pike Yard']],
+            ['Fencing School', { gold: 3000, crystal: 5 }, ['Drill Yard', 'Palisade']],
+            ['Gargoyle Perch', { gold: 3000, mercury: 5 }, ['Pike Yard', 'Spell Tower 1']],
+            ['Dragon Cave', { gold: 7000, wood: 10, ore: 10 }, ['Gargoyle Perch', 'Palisade', 'Spell Tower 1']],
+            ['Relic Shop', { gold: 5000, wood: 2, ore: 2, mercury: 2, sulfur: 2, crystal: 2, gems: 2 }, []],
+        ]);
+        expect(['swordsman', 'pikeman', 'sleeper'].map(c => D.CREATURES[c].cost)).toEqual([{ gold: 80 }, { gold: 80 }, { gold: 1500 }]);
+    });
+    test('the Relic Shop sells three different artifacts to a visiting hero and restocks every week', () => {
+        const G = game({ faction: 'promoters' }), t = C.townsOf(G, 0)[0], h = first(G), p = G.players[0];
+        for (const k in p.res) p.res[k] = 100;
+        p.res.gold = 5000 + 2500;
+        expect(C.build(G, t, 'special')).toBe(true);
+        expect(p.res).toMatchObject({ gold: 2500, wood: 98, gems: 98 });
+        const tiers = t.shop.map(a => D.ARTIFACTS[a].tier);
+        expect(tiers.slice(0, 2)).toEqual([1, 2]);
+        expect(tiers[2]).toBeGreaterThanOrEqual(3);
+        const [a] = t.shop;
+        h.worn = []; h.pack = []; h.x = t.x; h.y = t.y + 1;
+        expect(C.buyArtifact(G, t, h, 0)).toBe(null); // not in town
+        h.y = t.y;
+        expect(C.buyArtifact(G, t, h, 1)).toBe(null); // too expensive
+        expect(C.buyArtifact(G, t, h, 0)).toBe(a);
+        expect([h.worn, p.res.gold, t.shop[0]]).toEqual([[a], 0, null]);
+        expect(C.buyArtifact(G, t, h, 0)).toBe(null); // sold out
+        const day = G.day;
+        while (C.dayOfWeek(G) !== 1 || G.day === day) C.endTurn(G);
+        expect(t.shop.every(x => D.ARTIFACTS[x])).toBe(true);
+    });
+    test('Bugs: Goliath Burrow and Spotted Nest both follow Web Hollow, at their own prices', () => {
+        const G = game({ faction: 'bugs' }), t = C.townsOf(G, 0)[0];
+        const info = id => { const b = C.buildingInfo(t, id); return [b.name, b.cost, b.req.map(r => C.buildingInfo(t, r).name)]; };
+        expect(['dwell3', 'dwell4', 'dwell5', 'special'].map(info)).toEqual([
+            ['Web Hollow', { gold: 3000, wood: 5, ore: 5 }, ['Egg Chamber']],
+            ['Goliath Burrow', { gold: 6000, mercury: 10 }, ['Web Hollow']],
+            ['Spotted Nest', { gold: 6000, crystal: 10 }, ['Web Hollow']],
+            ['Brood Pit', { gold: 1500, wood: 5, ore: 5 }, ['Egg Chamber']],
+        ]);
+        expect(C.weeklyGrowth(t, 0)).toBe(12);
+        t.built.push('special');
+        expect(C.weeklyGrowth(t, 0)).toBe(18);
+    });
+    test('only a hero with Shrooms can lead Spiders, Goliath Bugs and Ladybugs', () => {
+        const G = game({ faction: 'bugs' }), t = C.townsOf(G, 0)[0], h = first(G);
+        for (const k in G.players[0].res) G.players[0].res[k] = 1e6;
+        t.built.push('dwell2', 'dwell3', 'dwell4', 'dwell5'); t.stock = [2, 2, 2, 2, 2];
+        h.army = [{ cid: 'ant', n: 1 }]; h.lead = 100;
+        const king = { leader: 'king', lead: 100, worn: [], army: [] };
+        for (const cid of ['spider', 'goliath', 'ladybug']) { expect(C.roomFor(king, cid)).toBe(0); expect(C.roomFor(h, cid)).toBeGreaterThan(0); }
+        for (const cid of ['ant', 'queenbug']) expect(C.roomFor(king, cid)).toBeGreaterThan(0);
+        expect(C.recruit(G, t, 2, 1, h)).toBe(1);
+        h.leader = 'king'; h.army = [{ cid: 'ant', n: 1 }];
+        expect(C.recruit(G, t, 2, 1, h)).toBe(0);
+        // into the garrison they may go, but the hero cannot pick them up there
+        expect(C.recruit(G, t, 2, 1)).toBe(1);
+        expect(C.recruit(G, t, 0, 1)).toBe(1);
+        C.fillArmy(h, t.garrison);
+        expect(C.stacks(h.army)).toEqual([{ cid: 'ant', n: 2 }]);
+        expect(C.stacks(t.garrison)).toEqual([{ cid: 'spider', n: 1 }]);
+        // nor do they fight under that hero when the town is attacked
+        expect(C.defenderArmy(G, { town: t.id, def: h.id }).map(a => a.cid)).toEqual(['ant']);
+        expect(C.defenderArmy(G, { town: t.id }).map(a => a.cid)).toEqual(['spider']);
+    });
+    test('the tavern offers one hero of your race and one of an enemy race, renewed every week', () => {
+        const G = game({ opponents: 2, allAi: true }), p = G.players[0], race = i => G.heroes_off[p.tavern[i]].faction;
+        const check = () => { expect(race(0)).toBe('classic'); expect([G.players[1].faction, G.players[2].faction]).toContain(race(1)); };
+        check();
+        const t = C.townsOf(G, 0)[0], h = first(G);
+        h.y++; p.res.gold = 9999;
+        expect(C.hireHero(G, 0, 0, t)).toBeTruthy();
+        expect(p.tavern[0]).toBeNull();
+        for (let i = 0; i < 7 * G.players.length; i++) C.endTurn(G);
+        check();
+    });
+    test('a week brings new creatures', () => {
+        const G = game({ allAi: true }), t = C.townsOf(G, 0)[0], before = t.stock[0];
+        for (let i = 0; i < 7 * G.players.length; i++) C.endTurn(G);
+        expect(C.week(G)).toBe(2);
+        expect(t.stock[0]).toBeGreaterThanOrEqual(before + 6);
+    });
+    test('guards on the map stop multiplying before nobody can beat them', () => {
+        const G = game({ allAi: true }), start = {};
+        for (const o of Object.values(G.objects)) if (o.type === 'monster') start[o.id] = C.armyValue(o.army);
+        for (let i = 0; i < 7 * 30 * G.players.length; i++) C.endTurn(G);
+        // only the guards of the best artifacts begin above that, and those never grow
+        for (const o of Object.values(G.objects)) if (o.type === 'monster') expect(C.armyValue(o.army)).toBeLessThan(Math.max(50, start[o.id] + 0.01));
+    });
+    test('walking spends movement and stops when it runs out', () => {
+        const G = game(), h = first(G);
+        const start = h.move;
+        expect(C.stepHero(G, h, h.x, h.y + 1).kind).toBe('moved');
+        expect(h.move).toBeLessThan(start);
+        h.move = 10;
+        expect(C.stepHero(G, h, h.x, h.y - 1).kind).toBe('tired');
+    });
+    test('stepping next to creatures starts a fight', () => {
+        const G = game(), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster');
+        h.x = m.x; h.y = m.y + 2; h.move = 1500;
+        G.obst[C.idx(G, m.x, m.y + 1)] = 0;
+        const ev = C.stepHero(G, h, m.x, m.y + 1);
+        expect(ev.kind).toBe('battle');
+        expect(ev.ctx.monster).toBe(m.id);
+    });
+    test('a beaten hero leaves the map and the winner takes the artifacts', () => {
+        const G = game(), a = first(G), b = C.heroesOf(G, 1)[0];
+        b.worn = ['gambit'];
+        const ctx = C.battleContext(G, a, { hero: b });
+        const all = {}; for (const s of C.stacks(b.army)) all[s.cid] = s.n;
+        const r = C.finishBattle(G, ctx, { winner: 'att', attLost: { pawn: 1 }, defLost: all });
+        expect(G.heroes[b.id]).toBeUndefined();
+        expect([...a.worn, ...a.pack]).toContain('gambit');
+        expect(r.xp).toBeGreaterThan(0);
+    });
+    test('a hero who wins a siege has the movement left to march in', () => {
+        const G = game(), t = C.townsOf(G, 1)[0], h = first(G);
+        for (const e of C.heroesOf(G, 1)) C.dismissHero(G, e, null);
+        t.garrison = [{ cid: 'ant', n: 1 }];
+        h.x = t.x; h.y = t.y + 1; h.move = 100;
+        const ev = C.stepHero(G, h, t.x, t.y);
+        expect(ev.kind).toBe('battle');
+        C.finishBattle(G, ev.ctx, { winner: 'att', attLost: {}, defLost: { ant: 1 } });
+        expect(C.stepHero(G, h, t.x, t.y)).toMatchObject({ kind: 'town', taken: true });
+        expect(t.owner).toBe(0);
+    });
+    test('losing the last town and hero ends the game', () => {
+        const G = game(), t = C.townsOf(G, 1)[0], h = first(G);
+        for (const e of C.heroesOf(G, 1)) C.dismissHero(G, e, null);
+        t.garrison = [];
+        h.x = t.x; h.y = t.y + 1; h.move = 1500;
+        expect(C.stepHero(G, h, t.x, t.y).kind).toBe('town');
+        expect(G.over).toBe('won');
+    });
+    test('computer players finish whole games against each other, and saves survive JSON', async () => {
+        // now and then two computer players end in a stalemate behind their walls, so not every game finishes (about 1 in 20 does not)
+        let finished = 0;
+        for (let seed = 1; seed <= 10; seed++) {
+            let G = game({ seed, opponents: 2, allAi: true });
+            for (let i = 0; i < 500 && !G.over; i++) { await C.aiTurn(G, G.turn); C.endTurn(G); if (i === 40) G = JSON.parse(JSON.stringify(G)); }
+            if (G.over === 'done') finished++;
+        }
+        expect(finished).toBeGreaterThanOrEqual(8);
+    }, 30000);
+});
+
+describe('battle board', () => {
+    test('the whole army starts on the board, on two rows or three', () => {
+        const rows = (army, o) => {
+            const B = R.create(side(army, { human: true, ...o }), side([{ cid: 'ant', n: 4 }]));
+            const spots = B.state.pieces.map(p => p.x + ',' + p.y);
+            expect(new Set(spots).size).toBe(spots.length);
+            return [[7, 6, 5, 4].map(y => R.mine(B, 'white').filter(p => p.y === y).length), B.sides.white.waiting.length];
+        };
+        expect(rows([{ cid: 'pawn', n: 14 }, { cid: 'queen', n: 1 }])).toEqual([[8, 8, 0, 0], 0]);
+        expect(rows([{ cid: 'pawn', n: 20 }, { cid: 'queen', n: 1 }])).toEqual([[8, 8, 6, 0], 0]);
+        expect(rows([{ cid: 'knight', n: 12 }], { led: false })).toEqual([[8, 4, 0, 0], 0]);
+        expect(rows([{ cid: 'knight', n: 12 }, { cid: 'pawn', n: 6 }])).toEqual([[8, 5, 6, 0], 0]);
+        // only more than three rows leave anybody out, the weakest first
+        expect(rows([{ cid: 'pawn', n: 30 }, { cid: 'queen', n: 1 }])).toEqual([[8, 8, 8, 0], 8]);
+    });
+    describe('only frontline pieces start in front of the others', () => {
+        const front = p => p.cid !== 'hero' && !!D.CREATURES[p.cid].front;
+        test('in every automatic setup, with a hero or without', () => {
+            expect(Object.keys(D.CREATURES).filter(c => D.CREATURES[c].front).sort()).toEqual(['ant', 'cyborg', 'ghost', 'pawn', 'pikeman', 'queenbug', 'swordsman']);
+            for (const f of Object.values(D.FACTIONS)) for (const n of [1, 3, 9]) {
+                const army = f.tiers.map(cid => ({ cid, n }));
+                const B = R.create(side(army, { human: true, leader: f.captain }), side(army, { led: false }));
+                for (const p of B.state.pieces) {
+                    if (!front(p)) expect(R.homeRows(B, p.color, p.cid === 'hero' ? 1 : B.sides[p.color].backRows)).toContain(p.y);
+                }
+                for (const c of ['white', 'black']) expect(R.mine(B, c).filter(p => p.cid !== 'hero').length + B.sides[c].waiting.length).toBe(n * f.tiers.length);
+            }
+        });
+        test('Ants stand in front of the Shrooms whenever there are any', () => {
+            const before = (army, color) => {
+                const B = R.create(side(army, { human: color === 'white', leader: 'shrooms' }), side([{ cid: 'pawn', n: 3 }], { human: color !== 'white' }));
+                const total = army.reduce((n, a) => n + a.n, 0);
+                expect(R.mine(B, color).length - 2 + B.sides[color].waiting.length).toBe(total);
+                expect(new Set(B.state.pieces.map(p => p.x + ',' + p.y)).size).toBe(B.state.pieces.length);
+                return R.heroPieces(B, color).map(k => (R.at(B, k.x, color === 'white' ? 6 : 1) || {}).cid);
+            };
+            for (const color of ['white', 'black']) {
+                expect(before([{ cid: 'ant', n: 2 }, { cid: 'spider', n: 3 }], color)).toEqual(['ant', 'ant']);
+                expect(before([{ cid: 'queenbug', n: 20 }, { cid: 'ant', n: 2 }], color)).toEqual(['ant', 'ant']);
+                expect(before([{ cid: 'ant', n: 20 }], color)).toEqual(['ant', 'ant']);
+                expect(before([{ cid: 'ant', n: 1 }], color)).toEqual(['ant', undefined]);
+                expect(before([{ cid: 'spider', n: 3 }], color)).toEqual([undefined, undefined]);
+            }
+        });
+        test('when the player arranges or swaps pieces', () => {
+            const B = R.create(side([{ cid: 'pawn', n: 2 }, { cid: 'rook', n: 5 }], { human: true }), side([{ cid: 'pawn', n: 3 }]));
+            const rook = R.mine(B, 'white').find(p => p.cid === 'rook'), pawn = R.mine(B, 'white').find(p => p.cid === 'pawn'), king = R.heroPieces(B, 'white')[0];
+            for (const p of [rook, king]) for (const y of [5, 6]) expect(R.deployMove(B, 'white', p, { x: 0, y })).toBe(false);
+            expect(R.deployMove(B, 'white', pawn, { x: rook.x, y: rook.y })).toBe(false); // would push the rook forward
+            expect(R.deployMove(B, 'white', pawn, { x: 0, y: 6 })).toBe(true);
+            expect(R.deployMove(B, 'white', pawn, { x: 0, y: 5 })).toBe(false);
+            R.start(B);
+        });
+        test('pieces that need a second row may stand there, but the hero stays behind them', () => {
+            const B = R.create(side([{ cid: 'pawn', n: 4 }, { cid: 'rook', n: 9 }], { human: true, leader: 'king' }), side([{ cid: 'pawn', n: 3 }]));
+            const rook = R.mine(B, 'white').find(p => p.cid === 'rook' && p.y === 7), king = R.heroPieces(B, 'white')[0];
+            expect(R.deployMove(B, 'white', rook, { x: 0, y: 5 })).toBe(false);
+            expect(R.deployMove(B, 'white', rook, { x: 0, y: 6 })).toBe(true);
+            expect(R.deployMove(B, 'white', king, { x: 0, y: 6 })).toBe(false);
+        });
+        test('a piece without room on the board can only swap places while arranging', () => {
+            const B = R.create(side([{ cid: 'pawn', n: 24 }, { cid: 'ghost', n: 1 }], { human: true }), side([{ cid: 'pawn', n: 3 }]));
+            expect([...B.sides.white.waiting].sort()).toEqual(['ghost', 'pawn']);
+            expect(R.deployWaiting(B, 'white', 'ghost', { x: 0, y: 4 })).toBe(false);
+            expect(R.deployWaiting(B, 'white', 'ghost', { x: 0, y: 5 })).toBe(true);
+            expect(B.sides.white.waiting).toEqual(['pawn', 'pawn']);
+            R.start(B);
+            expect(R.deployWaiting(B, 'white', 'pawn', { x: 0, y: 5 })).toBe(false);
+        });
+    });
+    test('the Checkmaker adds 28 Leadership, and such an army still sets up on three rows', () => {
+        const h = { leader: 'king', lead: 44, worn: ['checkmaker'], pack: [], army: [] };
+        expect([C.leadMax(h), D.artifactText('checkmaker')]).toEqual([72, '+28 Leadership']);
+        C.fillArmy(h, [{ cid: 'queen', n: 3 }, { cid: 'knight', n: 12 }, { cid: 'pawn', n: 40 }]);
+        const B = R.create(side(h.army, { human: true }), side(h.army));
+        for (const c of ['white', 'black']) {
+            expect(R.mine(B, c)).toHaveLength(Math.min(24, C.armyCount(h.army) + 1));
+            expect(R.mine(B, c).every(p => R.homeRows(B, c, 3).includes(p.y))).toBe(true);
+            expect(R.heroInDanger(B, c)).toBe(false);
+        }
+    });
+    test('no army starts with a hero in the line of fire, however full the rows are', () => {
+        for (const x of Object.values(D.FACTIONS)) for (const y of Object.values(D.FACTIONS)) for (const n of [2, 4, 6]) {
+            const army = f => f.tiers.map(cid => ({ cid, n }));
+            const B = R.create(side(army(x), { human: true, leader: x.captain }), side(army(y), { leader: y.captain }));
+            const spots = B.state.pieces.map(p => p.x + ',' + p.y);
+            expect(new Set(spots).size).toBe(spots.length);
+            expect([x.name, y.name, n, R.heroInDanger(B, 'white'), R.heroInDanger(B, 'black')]).toEqual([x.name, y.name, n, false, false]);
+        }
+    });
+    test('the human is always White, also as the defender', () => {
+        const B = R.start(R.create(side([{ cid: 'pawn', n: 3 }]), side([{ cid: 'ant', n: 4 }], { human: true })));
+        expect(B.sides.white.role).toBe('def');
+        expect(B.state.turn).toBe('black');
+    });
+    test('heroes are safe in the first two rounds only, and capturing one wins', () => {
+        const B = R.create(side([{ cid: 'queen', n: 1 }, { cid: 'pawn', n: 1 }], { human: true }), side([{ cid: 'pawn', n: 2 }]));
+        clearBoard(B);
+        put(B, 'white', 'queen', 4, 4); put(B, 'white', 'pawn', 0, 6); put(B, 'black', 'pawn', 0, 1);
+        R.start(B);
+        for (const round of [0, 1]) {
+            expect(R.move(B, { x: 4, y: 4 }, { x: 4, y: 0 })).toBeNull();
+            expect(R.move(B, { x: 0, y: 6 - round }, { x: 0, y: 5 - round })).toBeTruthy();
+            expect(R.heroInDanger(B, 'black')).toBe(round === 1); // warned while there is still time to react
+            expect(R.move(B, { x: 0, y: 1 + round }, { x: 0, y: 2 + round })).toBeTruthy();
+        }
+        expect(R.heroInDanger(B, 'black')).toBe(true);
+        expect(R.move(B, { x: 4, y: 4 }, { x: 4, y: 0 }).over).toBe(true);
+        expect(B.result).toMatchObject({ winner: 'att', attLost: {}, defLost: { pawn: 2 } });
+    });
+    describe('hero pieces', () => {
+        // White has this hero and a few other pieces. `take` lets a black queen capture hero piece i.
+        const board = (leader, extra) => {
+            const B = R.create(side([{ cid: 'pawn', n: 1 }], { human: true, hero: lord({ leader }) }), side([{ cid: 'queen', n: 1 }]));
+            clearBoard(B);
+            put(B, 'white', 'pawn', 7, 6); put(B, 'black', 'pawn', 0, 1);
+            const own = (extra || []).map(([cid, x, y]) => put(B, 'white', cid, x, y));
+            R.start(B); B.ply = 3;
+            const m = R.move(B, { x: 7, y: 6 }, { x: 7, y: 5 }); // the first two rounds are over, wards are gone
+            expect(m).toBeTruthy();
+            const take = i => { const k = R.heroPieces(B, 'white')[i]; const q = put(B, 'black', 'queen', k.x, k.y - 1); B.state.turn = 'black'; return R.move(B, { x: q.x, y: q.y }, { x: k.x, y: k.y }); };
+            return { B, own, take };
+        };
+        test('every hero of a race comes with its own pieces', () => {
+            for (const id of Object.keys(D.LEADERS)) {
+                const { B } = board(id);
+                expect(R.heroPieces(B, 'white').map(p => p.icon)).toEqual(D.LEADERS[id].icons.map(i => 'white' + i + '.png'));
+            }
+        });
+        test('losing one of the two Hats loses the battle', () => {
+            const { B, take } = board('hats');
+            take(1);
+            expect(B.result.color).toBe('black');
+        });
+        test('losing a Shroom weakens the big bugs, losing both loses the battle', () => {
+            const { B, own, take } = board('shrooms', [['spider', 3, 5]]);
+            const strong = own[0].moves.length;
+            take(0);
+            expect(B.result).toBeNull();
+            expect(own[0].moves).toBe(own[0].weakMoves);
+            expect(own[0].moves.length).toBeLessThan(strong);
+            take(0);
+            expect(B.result.color).toBe('black');
+        });
+        test('after a Shroom fell haste stays on a weaker bug', () => {
+            const { B, own, take } = board('shrooms', [['spider', 3, 5]]);
+            B.sides.white.hero = lord({ leader: 'shrooms', pow: 7 }); B.state.turn = 'white';
+            expect(R.cast(B, 'white', 'haste', { x: 3, y: 5 })).toBeTruthy();
+            B.state.turn = 'black';
+            take(0);
+            expect(own[0].moves).toHaveLength(own[0].weakMoves.length + 8);
+            B.state.turn = 'white';
+            for (let i = 0; i < 6; i++) R.pass(B);
+            expect(own[0].moves).toEqual(own[0].weakMoves);
+        });
+        test('pairs of the Promoters and Cyborgs both have to fall', () => {
+            for (const id of ['twokings', 'twocrystals']) {
+                const { B, take } = board(id);
+                take(0);
+                expect(B.result).toBeNull();
+                take(0);
+                expect(B.result.color).toBe('black');
+            }
+        });
+        test('a lost Crystal passes its nature on to the other one', () => {
+            const { B, take } = board('twocrystals');
+            take(0);
+            expect(R.heroPieces(B, 'white')[0].icon).toBe('whiteCrystal.png');
+        });
+        test('each promoter wakes its own half, and Dragons wake for the kings who are there', () => {
+            for (const [id, awake, asleep] of [['doctor', 0, 1], ['northking', 1, 0]]) {
+                const { B, own } = board(id, [['gargoyle', 0, 7], ['fencer', 1, 7], ['sleeper', 2, 7]]);
+                for (let y = 7; y > 4; y--) { B.state.turn = 'white'; expect(R.move(B, { x: 4, y }, { x: 4, y: y - 1 })).toBeTruthy(); }
+                expect(own[awake].moves.length).toBeGreaterThan(0);
+                expect(own[asleep].moves).toHaveLength(0);
+                expect(own[2].icon).toBe('whiteDragon.png');
+                expect(C.canUse(own[asleep].cid, id)).toBe(false);
+            }
+        });
+        test('a promoter on the last row wins', () => {
+            const { B } = board('doctor');
+            const k = R.heroPieces(B, 'white')[0];
+            B.state.pieces = B.state.pieces.filter(p => p.color === 'white' || p.cid !== 'hero');
+            put(B, 'black', 'queen', 0, 3); k.x = 6; k.y = 1; B.state.turn = 'white';
+            R.move(B, { x: 6, y: 1 }, { x: 6, y: 0 });
+            expect(B.result).toMatchObject({ color: 'white' });
+            expect(B.result.text).toMatch(/last row/);
+        });
+    });
+    test('neutral creatures run when two thirds are gone', () => {
+        const B = R.start(R.create(side([{ cid: 'rook', n: 1 }], { human: true }), side([{ cid: 'pig', n: 3 }], { led: false })));
+        clearBoard(B);
+        put(B, 'white', 'rook', 0, 5); put(B, 'black', 'pig', 0, 2);
+        B.sides.black.startValue *= 3; // two of nine will be left
+        put(B, 'black', 'pig', 5, 0); put(B, 'black', 'pig', 6, 0);
+        B.ply = 4;
+        R.move(B, { x: 0, y: 5 }, { x: 0, y: 2 });
+        expect(B.result.winner).toBe('att');
+        expect(B.result.defLost).toEqual({ pig: 3 });
+    });
+    test('castle walls block slides until the catapult opens them', () => {
+        const B = R.start(R.create(side([{ cid: 'rook', n: 2 }], { human: true }), side([{ cid: 'pawn', n: 3 }]), { walls: 1 }));
+        expect(B.walls).toHaveLength(4);
+        clearBoard(B);
+        const rook = put(B, 'white', 'rook', 1, 5);
+        put(B, 'black', 'pawn', 7, 1);
+        expect(R.movesOf(B, rook).some(m => m.x === 1 && m.y < 4)).toBe(false);
+        const n = B.state.board.length;
+        R.move(B, { x: 1, y: 5 }, { x: 0, y: 5 }); R.move(B, { x: 7, y: 1 }, { x: 7, y: 2 });
+        const r = R.move(B, { x: 0, y: 5 }, { x: 1, y: 5 });
+        expect(r.breach).toBeTruthy();
+        expect(B.state.board).toHaveLength(n + 1);
+    });
+    test('a Cyborg that turned into a Juggernaut comes home as a Cyborg', () => {
+        const B = R.start(R.create(side([{ cid: 'cyborg', n: 1 }], { human: true }), side([{ cid: 'pawn', n: 3 }])));
+        clearBoard(B);
+        const c = put(B, 'white', 'cyborg', 0, 2);
+        put(B, 'black', 'pawn', 7, 1);
+        const r = R.move(B, { x: 0, y: 2 }, { x: 0, y: 0 });
+        expect(r.captured).toHaveLength(0);
+        expect(R.at(B, 0, 0)).toMatchObject({ cid: 'cyborg', uid: c.uid, icon: 'whiteJuggernaut.png' });
+        expect(B.sides.white.fallen).toEqual([]);
+    });
+    describe('level 1 spells', () => {
+        const duel = (hero, foe) => { const B = R.start(R.create(side([{ cid: 'rook', n: 1 }], { human: true, hero: lord(hero) }), side([{ cid: 'pawn', n: 1 }], { hero: lord(foe) }))); clearBoard(B); return B; };
+        const step = B => { const m = R.allMoves(B, B.state.turn).filter(q => !R.at(B, q.to.x, q.to.y)).pop(); R.move(B, m.from, m.to); };
+        const has = (list, x, y) => list.some(t => t.x === x && t.y === y);
+
+        test('are the seven of the design, with their mana', () => {
+            const one = Object.values(D.SPELLS).filter(q => q.level === 1 && q.where === 'battle').map(q => [q.name, q.mana]);
+            expect(one).toEqual([['Magic Bolt', 10], ['Haste', 10], ['Myrmecology', 10], ['Blink', 5], ['Stone Wall', 5], ['Clairvoyance', 20], ['Polymorph', 10]]);
+        });
+        test('Magic Bolt destroys a piece worth up to 1 plus a tenth of Power, once per turn', () => {
+            const B = duel({ pow: 9 });
+            put(B, 'white', 'rook', 7, 7);
+            put(B, 'black', 'pawn', 1, 1); put(B, 'black', 'clown', 3, 1); put(B, 'black', 'rook', 0, 0);
+            expect(R.targets(B, 'white', 'bolt')).toEqual([{ x: 1, y: 1 }]);
+            B.sides.white.hero.pow = 10;
+            expect(R.targets(B, 'white', 'bolt')).toHaveLength(2);
+            expect(R.cast(B, 'white', 'bolt', { x: 3, y: 1 })).toBeTruthy();
+            expect(B.sides.black.fallen).toEqual(['clown']);
+            expect(B.sides.white.hero.mana).toBe(40);
+            expect(R.cast(B, 'white', 'bolt', { x: 1, y: 1 })).toBeNull();
+        });
+        test('a promoted piece is worth what it has become', () => {
+            const B = duel({ pow: 2 });
+            put(B, 'white', 'rook', 7, 7);
+            const c = put(B, 'black', 'cyborg', 1, 1);
+            expect(R.targets(B, 'white', 'bolt')).toHaveLength(1);
+            c.icon = 'blackJuggernaut.png'; c.value = 10;
+            expect(R.targets(B, 'white', 'bolt')).toHaveLength(0);
+        });
+        test('Haste adds queen moves without captures for 2 turns, plus 1 for every 5 Power', () => {
+            for (const [pow, turns] of [[4, 2], [5, 3], [10, 4]]) {
+                const B = duel({ pow });
+                const n = put(B, 'white', 'horse', 0, 4), other = put(B, 'white', 'rook', 7, 7);
+                put(B, 'black', 'pawn', 0, 1); put(B, 'black', 'rook', 7, 0);
+                const own = n.moves;
+                expect(R.targets(B, 'white', 'haste').some(t => R.at(B, t.x, t.y).cid === 'hero')).toBe(false);
+                expect(R.cast(B, 'white', 'haste', { x: 0, y: 4 })).toBeTruthy();
+                expect(has(R.movesOf(B, n), 4, 4)).toBe(true);
+                expect(own.some(m => m.haste)).toBe(false);
+                let mine = 0;
+                for (let i = 0; i < 2 * turns + 2 && !B.result; i++) {
+                    if (B.state.turn === 'white') { if (R.hasteLeft(B, n)) mine++; const y = other.y === 7 ? 6 : 7; expect(R.move(B, { x: 7, y: other.y }, { x: 7, y })).toBeTruthy(); } else R.pass(B);
+                }
+                expect(mine).toBe(turns);
+                expect(n.moves).toEqual(own);
+            }
+        });
+        test('only a piece worth 3 points or more can be hasted, and it cannot capture with those moves', () => {
+            const B = duel({ pow: 4 });
+            put(B, 'white', 'pawn', 0, 6); put(B, 'white', 'knight', 1, 7); put(B, 'black', 'pawn', 5, 1);
+            const b = put(B, 'white', 'bishop', 5, 6);
+            expect(R.targets(B, 'white', 'haste')).toEqual([{ x: 5, y: 6 }]);
+            expect(R.cast(B, 'white', 'haste', { x: 0, y: 6 })).toBeNull();
+            expect(R.cast(B, 'white', 'haste', { x: 5, y: 6 })).toBeTruthy();
+            expect(has(R.movesOf(B, b), 5, 2)).toBe(true);
+            expect(has(R.movesOf(B, b), 5, 1)).toBe(false);
+        });
+        test('Myrmecology summons 1 Ant plus 1 for every 3 Power, which wait a turn and never land on their last row', () => {
+            for (const [pow, ants] of [[2, 1], [3, 2], [9, 4]]) for (let i = 0; i < 20; i++) {
+                const B = duel({ pow });
+                put(B, 'white', 'rook', 7, 7); put(B, 'black', 'rook', 0, 0);
+                expect(R.cast(B, 'white', 'ants').hits).toHaveLength(ants);
+                const got = R.mine(B, 'white').filter(p => p.icon === 'whiteAnt.png');
+                expect(got).toHaveLength(ants);
+                for (const a of got) { expect(a.y).toBeGreaterThan(0); expect(R.movesOf(B, a)).toEqual([]); }
+                expect(R.boardValue(B, 'white')).toBe(5);
+            }
+        });
+        test('Blink jumps along a queen\'s lines onto empty squares, 1 plus Power far, and ends that piece\'s turn', () => {
+            const B = duel({ pow: 1 });
+            const r = put(B, 'white', 'rook', 3, 6); put(B, 'white', 'pawn', 3, 5); put(B, 'black', 'pawn', 1, 4);
+            const to = R.targets(B, 'white', 'blink', { x: 3, y: 6 });
+            expect(has(to, 3, 4)).toBe(true);
+            expect(has(to, 3, 5) || has(to, 1, 4) || has(to, 3, 3) || has(to, 4, 4)).toBe(false);
+            expect(R.cast(B, 'white', 'blink', { x: 3, y: 6 }, { x: 3, y: 3 })).toBeNull();
+            expect(R.cast(B, 'white', 'blink', { x: 3, y: 6 }, { x: 3, y: 4 })).toBeTruthy();
+            expect([r.x, r.y]).toEqual([3, 4]);
+            expect(R.movesOf(B, r)).toEqual([]);
+            expect(JSONfn.parse(R.aiRequest(B, 'white', 0)).state.pieces.find(p => p.uid === r.uid).moves).toEqual([]);
+            step(B); step(B);
+            expect(R.movesOf(B, r).length).toBeGreaterThan(0);
+        });
+        test('Blink neither promotes a Pawn nor carries a Plague Doctor into the enemy half', () => {
+            const B = R.start(R.create(side([{ cid: 'pawn', n: 1 }], { human: true, hero: lord({ leader: 'doctor', pow: 18 }) }), side([{ cid: 'pawn', n: 1 }])));
+            clearBoard(B);
+            put(B, 'white', 'pawn', 0, 6); put(B, 'black', 'pawn', 7, 1);
+            const rows = p => R.targets(B, 'white', 'blink', p).map(t => t.y);
+            expect(Math.min(...rows({ x: 0, y: 6 }))).toBe(1);
+            const k = R.heroPieces(B, 'white')[0];
+            expect(Math.min(...rows({ x: k.x, y: k.y }))).toBe(4);
+        });
+        test('Stone Wall blocks a square for 1 turn plus 1 for every 4 Power, and jumpers pass over it', () => {
+            for (const [pow, turns] of [[3, 1], [4, 2], [8, 3]]) {
+                const B = duel({ pow });
+                const r = put(B, 'black', 'rook', 0, 1), n = put(B, 'black', 'knight', 1, 3); put(B, 'white', 'rook', 7, 6);
+                expect(R.targets(B, 'white', 'stone').some(t => R.at(B, t.x, t.y))).toBe(false);
+                expect(R.cast(B, 'white', 'stone', { x: 0, y: 3 })).toBeTruthy();
+                step(B);
+                expect(has(R.movesOf(B, r), 0, 2)).toBe(true);
+                expect(has(R.movesOf(B, r), 0, 3) || has(R.movesOf(B, r), 0, 4)).toBe(false);
+                expect(has(R.movesOf(B, n), 0, 5)).toBe(true);
+                let blocked = 0;
+                while (R.stoneAt(B, 0, 3)) { if (B.state.turn === 'black') blocked++; R.pass(B); }
+                expect(blocked).toBe(turns);
+                expect(B.state.turn).toBe('white');
+                expect(B.state.board).toHaveLength(64);
+            }
+        });
+        test('a wall on the last row does not make a black Pawn promote early', () => {
+            const B = duel({ pow: 3 });
+            put(B, 'black', 'pawn', 0, 5); put(B, 'white', 'rook', 7, 6);
+            expect(R.cast(B, 'white', 'stone', { x: 0, y: 7 })).toBeTruthy();
+            step(B);
+            expect(R.move(B, { x: 0, y: 5 }, { x: 0, y: 6 })).toBeTruthy();
+            expect(R.at(B, 0, 6).icon).toBe('blackPawn.png');
+            expect(B.state.board).toHaveLength(64);
+        });
+        test('Polymorph makes an enemy a Knight for 1 turn plus 1 for every 5 Power, then it turns back', () => {
+            for (const [pow, turns] of [[4, 1], [5, 2], [10, 3]]) {
+                const B = duel({ pow });
+                const q = put(B, 'black', 'queen', 0, 1); put(B, 'white', 'rook', 7, 6);
+                expect(R.targets(B, 'white', 'polymorph')).toEqual([{ x: 0, y: 1 }]);
+                expect(R.cast(B, 'white', 'polymorph', { x: 0, y: 1 })).toBeTruthy();
+                const k = R.at(B, 0, 1);
+                expect(k).toMatchObject({ icon: 'blackKnight.png', uid: q.uid, cid: 'queen' });
+                expect(R.targets(B, 'white', 'polymorph')).toEqual([]);
+                expect(R.pieceValue(k)).toBe(9);
+                step(B);
+                expect(R.movesOf(B, k)).toHaveLength(3);
+                let n = 0;
+                while (R.at(B, 0, 1) === k) { if (B.state.turn === 'black') n++; R.pass(B); }
+                expect(n).toBe(turns);
+                expect(B.state.turn).toBe('white');
+                expect(R.at(B, 0, 1)).toBe(q);
+            }
+        });
+        test('a piece captured as a Knight is lost as what it was, and a Pawn on its last row promotes when it turns back', () => {
+            const B = duel({ pow: 0 });
+            put(B, 'black', 'queen', 0, 1); put(B, 'black', 'rook', 7, 0); put(B, 'white', 'rook', 0, 6);
+            R.cast(B, 'white', 'polymorph', { x: 0, y: 1 });
+            R.move(B, { x: 0, y: 6 }, { x: 0, y: 1 });
+            expect(B.sides.black.fallen).toEqual(['queen']);
+            const A = duel({ pow: 0 });
+            const p = put(A, 'black', 'pawn', 2, 5); put(A, 'black', 'rook', 7, 0); put(A, 'white', 'rook', 7, 6);
+            R.cast(A, 'white', 'polymorph', { x: 2, y: 5 });
+            R.pass(A);
+            expect(R.move(A, { x: 2, y: 5 }, { x: 1, y: 7 })).toBeTruthy();
+            expect(R.at(A, 1, 7)).toMatchObject({ icon: 'blackQueen.png', uid: p.uid, cid: 'pawn' });
+        });
+        test('Polymorph ends Haste, and a bug weakened meanwhile comes back weak', () => {
+            const B = R.start(R.create(side([{ cid: 'rook', n: 1 }], { human: true, hero: lord({ pow: 0 }) }), side([{ cid: 'pawn', n: 1 }], { hero: lord({ leader: 'shrooms' }) })));
+            clearBoard(B);
+            const s = put(B, 'black', 'spider', 3, 3); put(B, 'white', 'rook', 7, 6);
+            R.pass(B); R.cast(B, 'black', 'haste', { x: 3, y: 3 }); R.pass(B);
+            R.cast(B, 'white', 'polymorph', { x: 3, y: 3 });
+            B.state.pieces.splice(B.state.pieces.indexOf(R.heroPieces(B, 'black')[0]), 1);
+            R.pass(B); R.pass(B);
+            expect(R.at(B, 3, 3)).toBe(s);
+            expect(s.moves).toBe(s.weakMoves);
+        });
+        test('Clairvoyance takes back the last round, fallen pieces and enemy spells included, but not the mana', () => {
+            const B = duel({ pow: 3 });
+            put(B, 'white', 'rook', 0, 6); put(B, 'white', 'bishop', 5, 5); put(B, 'black', 'rook', 0, 1); put(B, 'black', 'pawn', 6, 1);
+            R.pass(B); R.pass(B);
+            const look = () => B.state.pieces.map(p => [p.uid, p.icon, p.x, p.y]).sort((a, b) => a[0] - b[0]);
+            const before = look(), ply = B.ply;
+            expect(R.cast(B, 'white', 'stone', { x: 3, y: 3 })).toBeTruthy();
+            R.move(B, { x: 5, y: 5 }, { x: 6, y: 4 });
+            expect(R.cast(B, 'black', 'ants', undefined, undefined, () => 0.99)).toBeTruthy(); // not in the rook's way
+            expect(R.move(B, { x: 0, y: 1 }, { x: 0, y: 6 })).toBeTruthy();
+            expect(B.sides.white.fallen).toEqual(['rook']);
+            expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();
+            expect(look()).toEqual(before);
+            expect([B.ply, B.state.turn, B.stones.length, B.state.board.length]).toEqual([ply, 'white', 0, 64]);
+            expect(B.sides.white.fallen).toEqual([]);
+            expect(B.sides.white.hero.mana).toBe(25);
+            expect(B.sides.black.hero.mana).toBe(50);
+            expect(R.canCast(B, 'white', 'bolt')).toBe('One spell per turn');
+            expect(R.move(B, { x: 0, y: 6 }, { x: 0, y: 1 })).toBeTruthy();
+            expect(B.sides.black.fallen).toEqual(['rook']);
+        });
+        test('Clairvoyance needs an earlier turn, and brings back a fallen Shroom', () => {
+            const B = R.start(R.create(side([{ cid: 'rook', n: 1 }], { human: true, hero: lord({ leader: 'shrooms' }) }), side([{ cid: 'pawn', n: 1 }])));
+            clearBoard(B);
+            put(B, 'white', 'rook', 4, 6); put(B, 'black', 'queen', 0, 2);
+            expect(R.canCast(B, 'white', 'clairvoyance')).toBeTruthy();
+            for (let i = 0; i < 4; i++) R.pass(B);
+            R.pass(B);
+            expect(R.move(B, { x: 0, y: 2 }, { x: 0, y: 7 })).toBeTruthy();
+            expect(R.heroPieces(B, 'white')).toHaveLength(1);
+            expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();
+            expect(R.heroPieces(B, 'white')).toHaveLength(2);
+        });
+        test('the level 2 spells are the seven of the design', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.level === 2 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Fireball', 20], ['Magic Sword', 10], ['Magic Storm', 20], ['Freeze', 10], ['Flash', 10], ['Myrmecology 2', 15], ['Astrology', 30]]);
+        });
+        test('Fireball, Magic Sword and Freeze reach as far as their formulas say', () => {
+            for (const [id, pow, below, above] of [['fireball', 19, 'bishop', 'rook'], ['fireball', 20, 'rook', 'horse'], ['sword', 19, 'fencer', 'rook'], ['sword', 20, 'rook', 'horse'], ['freeze', 14, 'fencer', 'rook'], ['freeze', 15, 'rook', 'horse']]) {
+                const B = duel({ pow });
+                put(B, 'white', 'rook', 7, 7); put(B, 'black', below, 1, 1); put(B, 'black', above, 3, 1);
+                expect(R.targets(B, 'white', id)).toEqual([{ x: 1, y: 1 }]);
+                expect(R.cast(B, 'white', id, { x: 3, y: 1 })).toBeNull();
+                expect(R.cast(B, 'white', id, { x: 1, y: 1 })).toBeTruthy();
+                expect(B.sides.black.fallen).toEqual(id === 'freeze' ? [] : [below]);
+            }
+        });
+        test('Magic Storm strikes a 2 by 2 area that always fits on the board, and only enemies', () => {
+            const B = duel({ pow: 0 });
+            put(B, 'black', 'pawn', 1, 1); put(B, 'black', 'ant', 2, 2); put(B, 'black', 'clown', 1, 2); put(B, 'white', 'pawn', 2, 1);
+            put(B, 'black', 'pawn', 3, 1); put(B, 'white', 'rook', 7, 7);
+            expect(R.areaOf('storm', 1, 1)).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 1, y: 2 }, { x: 2, y: 2 }]);
+            expect(R.areaOf('storm', 7, 7).every(s => s.x >= 6 && s.y >= 6)).toBe(true);
+            expect(has(R.targets(B, 'white', 'storm'), 7, 7)).toBe(false);
+            expect(R.cast(B, 'white', 'storm', { x: 1, y: 1 })).toBeTruthy();
+            expect(B.sides.black.fallen.slice().sort()).toEqual(['ant', 'pawn']);
+            expect(R.at(B, 1, 2).cid).toBe('clown');
+            expect(R.at(B, 2, 1).cid).toBe('pawn');
+            expect(R.at(B, 3, 1).cid).toBe('pawn');
+        });
+        test('Freeze holds a piece for 3 of its turns, for the computer too', () => {
+            const B = duel({ pow: 15 });
+            const q = put(B, 'black', 'rook', 0, 1); put(B, 'white', 'rook', 7, 6);
+            R.cast(B, 'white', 'freeze', { x: 0, y: 1 });
+            R.pass(B);
+            expect(JSONfn.parse(R.aiRequest(B, 'black', 0)).state.pieces.find(p => p.uid === q.uid).moves).toEqual([]);
+            let held = 0;
+            while (R.frozenLeft(B, q)) { if (B.state.turn === 'black') { held++; expect(R.movesOf(B, q)).toEqual([]); } R.pass(B); }
+            expect(held).toBe(3);
+            expect(R.reach(B, q).length).toBeGreaterThan(0);
+        });
+        test('Flash also moves enemies, but not their hero, and nobody can capture them that turn', () => {
+            const B = duel({ pow: 1 });
+            const q = put(B, 'black', 'queen', 2, 2), r = put(B, 'white', 'rook', 4, 6); put(B, 'black', 'pawn', 6, 5);
+            const from = R.targets(B, 'white', 'flash'), k = R.heroPieces(B, 'black')[0];
+            expect(has(from, 2, 2) && has(from, 4, 6)).toBe(true);
+            expect(has(from, k.x, k.y)).toBe(false);
+            expect(R.targets(B, 'white', 'flash', { x: 6, y: 5 }).some(t => t.y === 7)).toBe(false);
+            expect(R.cast(B, 'white', 'flash', { x: 2, y: 2 }, { x: 4, y: 4 })).toBeTruthy();
+            expect([q.x, q.y]).toEqual([4, 4]);
+            expect(has(R.movesOf(B, r), 4, 4)).toBe(false);
+            expect(has(R.movesOf(B, r), 4, 5)).toBe(true);
+            R.pass(B);
+            expect(R.movesOf(B, q).length).toBeGreaterThan(0);
+            R.pass(B);
+            expect(has(R.movesOf(B, r), 4, 4)).toBe(true);
+        });
+        test('Myrmecology 2 puts a Queen Bug on any empty square, who waits a turn and never joins the army', () => {
+            const B = duel({ pow: 9 }), k = R.heroPieces(B, 'black')[0];
+            put(B, 'white', 'rook', 7, 7); put(B, 'black', 'rook', 0, 0);
+            expect(R.targets(B, 'white', 'brood')).toHaveLength(60);
+            expect(R.cast(B, 'white', 'brood', { x: k.x, y: k.y })).toBeNull();
+            expect(R.cast(B, 'white', 'brood', { x: 4, y: 5 })).toBeTruthy();
+            const q = R.at(B, 4, 5);
+            expect(q).toMatchObject({ icon: 'whiteQueenBug.png', cid: null });
+            expect(R.movesOf(B, q)).toEqual([]);
+            expect(R.boardValue(B, 'white')).toBe(5);
+            R.pass(B); R.pass(B);
+            expect(R.move(B, { x: 4, y: 5 }, { x: 4, y: 4 })).toBeTruthy();
+            expect(has(R.reach(B, R.at(B, 4, 4)), 4, 2)).toBe(true);
+        });
+        test('a Queen Bug right next to the enemy hero cannot threaten him, as her Ants march away', () => {
+            const k0 = R.heroPieces(duel({}), 'black')[0];
+            for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [-1, 1], [1, 1], [0, 2]]) for (const [ax, ay] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+                const B = duel({});
+                put(B, 'white', 'rook', 0, 7); put(B, 'black', 'pawn', 0, 1);
+                const x = k0.x + dx, y = k0.y + dy;
+                R.cast(B, 'white', 'brood', { x, y });
+                for (let i = 0; i < 4; i++) R.pass(B);
+                if (!R.move(B, { x, y }, { x: x + ax, y: y + ay })) continue;
+                expect(R.heroInDanger(B, 'black')).toBe(false);
+            }
+        });
+        test('Astrology goes two of your turns back, and needs both', () => {
+            const B = duel({ pow: 1 });
+            const r = put(B, 'white', 'rook', 0, 6); put(B, 'black', 'rook', 7, 1);
+            R.pass(B); R.pass(B);
+            expect(R.canCast(B, 'white', 'clairvoyance')).toBeNull();
+            expect(R.canCast(B, 'white', 'astrology')).toBe('You need two earlier turns');
+            const ply = B.ply;
+            R.move(B, { x: 0, y: 6 }, { x: 0, y: 5 });
+            R.cast(B, 'black', 'stone', { x: 3, y: 3 }); R.pass(B);
+            R.move(B, { x: 0, y: 5 }, { x: 0, y: 4 }); R.pass(B);
+            expect(R.cast(B, 'white', 'astrology')).toBeTruthy();
+            expect([B.ply, B.state.turn, B.stones.length]).toEqual([ply, 'white', 0]);
+            expect(R.at(B, 0, 6)).toMatchObject({ uid: r.uid });
+            expect([B.sides.white.hero.mana, B.sides.black.hero.mana]).toEqual([20, 50]);
+        });
+        test('the level 3 spells are the seven of the design', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.level === 3 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Magicopalypse', 30], ['Death', 50], ['Myrmecology 3', 30], ['Winter in a Bottle', 30], ['Incinerate', 30], ['Revive', 40], ['Storm of Swords', 15]]);
+        });
+        test('Incinerate reaches 4.5 plus a tenth of Power, on one piece', () => {
+            for (const [pow, n] of [[4, 1], [5, 2]]) {
+                const B = duel({ pow });
+                put(B, 'white', 'rook', 7, 7); put(B, 'black', 'fencer', 1, 1); put(B, 'black', 'rook', 2, 1); put(B, 'black', 'horse', 6, 1);
+                expect(R.targets(B, 'white', 'incinerate')).toHaveLength(n);
+                expect(R.cast(B, 'white', 'incinerate', { x: 1, y: 1 })).toBeTruthy();
+                expect(B.sides.black.fallen).toEqual(['fencer']);
+            }
+        });
+        test('Death reaches 1 plus half of Power, and never a hero', () => {
+            const B = duel({ pow: 16 }), k = R.heroPieces(B, 'black')[0];
+            put(B, 'white', 'rook', 7, 7); put(B, 'black', 'queen', 1, 1); put(B, 'black', 'juggernaut', 6, 1);
+            expect(R.targets(B, 'white', 'death')).toEqual([{ x: 1, y: 1 }]);
+            expect(R.cast(B, 'white', 'death', { x: k.x, y: k.y })).toBeNull();
+            expect(R.cast(B, 'white', 'death', { x: 1, y: 1 })).toBeTruthy();
+            expect(B.sides.black.fallen).toEqual(['queen']);
+        });
+        test('the area spells have their sizes and limits, and only hurt enemies', () => {
+            const sizes = { storm: 2, swords: 2, winter: 3, apocalypse: 4 };
+            for (const id in sizes) for (const [x, y] of [[0, 0], [3, 4], [7, 7]]) {
+                const a = R.areaOf(id, x, y);
+                expect(a).toHaveLength(sizes[id] ** 2);
+                expect(a.every(s => s.x >= 0 && s.y >= 0 && s.x < 8 && s.y < 8)).toBe(true);
+                expect(has(a, x, y)).toBe(true);
+            }
+            for (const [id, pow, dies, stays] of [['swords', 5, 'clown', 'bishop'], ['apocalypse', 10, 'clown', 'knight']]) {
+                const B = duel({ pow });
+                put(B, 'white', 'rook', 7, 7); put(B, 'black', dies, 2, 3); put(B, 'black', stays, 3, 3); put(B, 'white', 'pawn', 3, 4); put(B, 'black', 'rook', 0, 0);
+                expect(R.cast(B, 'white', id, { x: 2, y: 3 })).toBeTruthy();
+                expect(B.sides.black.fallen).toEqual([dies]);
+                expect(B.sides.white.fallen).toEqual([]);
+            }
+        });
+        test('Winter in a Bottle freezes every enemy it can in 3 by 3 squares', () => {
+            const B = duel({ pow: 5 });
+            const a = put(B, 'black', 'bishop', 1, 3), c = put(B, 'black', 'pawn', 3, 5), r = put(B, 'black', 'rook', 2, 4), far = put(B, 'black', 'pawn', 4, 5), own = put(B, 'white', 'pawn', 2, 5);
+            expect(R.cast(B, 'white', 'winter', { x: 2, y: 4 })).toBeTruthy();
+            expect([a, c, r, far, own].map(p => R.frozenLeft(B, p))).toEqual([3, 3, 0, 0, 0]);
+        });
+        test('Myrmecology 3 summons Queen Bugs, never more than there is room for', () => {
+            for (const [pow, n] of [[2, 1], [3, 2], [9, 4], [300, 54]]) {
+                const B = duel({ pow });
+                put(B, 'white', 'rook', 7, 7); put(B, 'black', 'rook', 0, 0);
+                expect(R.cast(B, 'white', 'swarm').hits).toHaveLength(n);
+                const got = R.mine(B, 'white').filter(p => p.icon === 'whiteQueenBug.png');
+                expect(got).toHaveLength(n);
+                expect(got.every(p => p.cid === null && !R.movesOf(B, p).length)).toBe(true);
+                expect(new Set(B.state.pieces.map(p => p.x + ',' + p.y)).size).toBe(B.state.pieces.length);
+            }
+        });
+        test('Revive returns the strongest fallen piece, who waits a turn, and a weakened bug stays weak', () => {
+            const B = duel({ pow: 0, leader: 'shrooms' });
+            put(B, 'white', 'rook', 7, 6); put(B, 'black', 'rook', 0, 0);
+            expect(R.canCast(B, 'white', 'revive')).toBe('Nobody to bring back');
+            B.sides.white.fallen.push('pawn', 'goliath', 'spider');
+            B.state.pieces.splice(B.state.pieces.indexOf(R.heroPieces(B, 'white')[0]), 1);
+            const [spot] = R.cast(B, 'white', 'revive').hits, g = R.at(B, spot.x, spot.y);
+            expect(g).toMatchObject({ cid: 'goliath', color: 'white' });
+            expect(g.moves).toBe(g.weakMoves);
+            expect(R.movesOf(B, g)).toEqual([]);
+            expect(B.sides.white.fallen).toEqual(['pawn', 'spider']);
+            expect(B.sides.white.hero.mana).toBe(10);
+        });
+        test('the map spells: Eagle Sight reveals 12 tiles, Fleet Road gives 500 movement once a day', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.where === 'map').map(q => [q.name, q.level, q.mana])).toEqual([['Eagle Sight', 1, 4], ['Fleet Road', 2, 8], ['Homeward Gate', 3, 14]]);
+            const G = game(), h = first(G), open = () => G.players[h.owner].fog.filter(Boolean).length;
+            h.spells = ['sight', 'fleet']; h.mana = 30;
+            const seen = open(), move = h.move;
+            expect(C.castMapSpell(G, h, 'sight').ok).toBe(true);
+            expect(open()).toBeGreaterThan(seen);
+            expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
+            expect([h.move, h.mana]).toEqual([move + 500, 18]);
+            expect(C.castMapSpell(G, h, 'fleet').ok).toBe(false);
+            expect([h.move, h.mana]).toEqual([move + 500, 18]);
+            G.day++;
+            expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
+        });
+        test('games saved with the old spells get the new ones', () => {
+            const G = game({ hero: 'Aldous' }), h = first(G), t = Object.values(G.towns)[0];
+            h.spells = ['bolt', 'ward', 'sight', 'blink', 'meteor'];
+            t.spells = [['frost', 'sight', 'ward'], ['blink', 'march'], ['portal', 'rally']];
+            C.renewSpells(G);
+            expect(h.spells).toEqual(['bolt', 'haste', 'sight', 'blink', 'apocalypse']);
+            expect(t.spells).toEqual([['ants', 'sight', 'haste'], ['freeze', 'fireball'], ['portal', 'revive']]);
+            t.spells[2] = ['meteor', 'rally'];
+            C.renewSpells(G);
+            expect(t.spells[2]).toEqual(['apocalypse', 'revive']);
+            t.spells[2] = ['portal'];
+            C.renewSpells(G);
+            expect(t.spells[2]).toEqual(['portal', 'revive']);
+            const once = JSON.stringify(G);
+            expect(JSON.stringify(C.renewSpells(G))).toBe(once);
+            for (const o of Object.values(G.objects)) if (o.type === 'shrine') expect(D.SPELLS[o.spell]).toBeTruthy();
+        });
+    });
+    test('opening moves cannot capture and do not pass the turn', () => {
+        const B = R.start(R.create(side([{ cid: 'knight', n: 2 }], { human: true, hero: lord({ worn: ['hourglass'] }) }), side([{ cid: 'pawn', n: 5 }])));
+        expect(B.quiet).toBe(1);
+        for (let i = 0; i < 1; i++) { const m = R.allMoves(B, 'white')[0]; R.move(B, m.from, m.to); expect(B.state.turn).toBe('white'); }
+        const m = R.allMoves(B, 'white')[0]; R.move(B, m.from, m.to);
+        expect(B.state.turn).toBe('black');
+    });
+    test('the game AI plays both sides to the end, and its moves are legal here', async () => {
+        const ai = createContext({ seed: 5 });
+        const f = Object.values(D.FACTIONS);
+        for (let g = 0; g < 5; g++) {
+            const army = t => t.tiers.map((cid, i) => ({ cid, n: [4, 2, 2, 1, 1, 1][i] }));
+            const B = R.start(R.create(side(army(f[g]), { human: true, hero: lord({ leader: f[g].captain }) }), g % 2 ? side([{ cid: 'spider', n: 4 }], { led: false }) : side(army(f[(g + 1) % 5]), { hero: lord({ leader: f[(g + 1) % 5].captain }) }), { walls: g % 4 }));
+            for (let i = 0; i < 300 && !B.result; i++) {
+                const c = B.state.turn;
+                R.aiCast(B, c);
+                if (B.result) break;
+                if (!R.allMoves(B, c).length) { R.pass(B); continue; }
+                const quiet = B.quiet;
+                const { posted, error } = await ai.message(R.aiRequest(B, c, 0));
+                expect(error).toBeUndefined();
+                const answer = JSONfn.parse(posted[0]);
+                const r = R.aiPlay(B, c, answer, Math.random);
+                if (!quiet) expect(r.to).toEqual({ x: answer.xClicked, y: answer.yClicked });
+            }
+            expect(B.result).toBeTruthy();
+        }
+    }, 60000);
+});
