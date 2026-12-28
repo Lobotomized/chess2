@@ -249,6 +249,9 @@
                 case 'hut':
                     p.path('M14 92 Q14 56 44 40 Q74 56 74 92 Z', '#b08d5a').path('M44 40 L38 24 M44 40 L52 26', null, 3).door(34, 92, 20, 28).path('M22 72 q8 -12 14 -14 M66 72 q-8 -12 -14 -14', null, 1.8).oval(66, 84, 5, 5, '#ffd96a', 2);
                     break;
+                case 'sign':
+                    p.rect(40, 50, 8, 42, '#8a5f3a').poly([[14, 40], [68, 40], [78, 53], [68, 66], [14, 66]], '#d9a866').line([[22, 49], [62, 49]], 2.4).line([[22, 57], [54, 57]], 2.4);
+                    break;
                 case 'vault':
                     p.rect(12, 42, 64, 50, '#8f8a99').poly([[8, 44], [18, 26], [70, 26], [80, 44]], '#6c6776').oval(44, 68, 17, 17, o.looted ? '#2c1d16' : '#c9ccd3');
                     if (!o.looted) { p.oval(44, 68, 6, 6, PINK); for (let a = 0; a < 4; a++) p.line([[44 + 6 * Math.cos(a * 1.57), 68 + 6 * Math.sin(a * 1.57)], [44 + 13 * Math.cos(a * 1.57), 68 + 13 * Math.sin(a * 1.57)]], 3); }
@@ -341,10 +344,17 @@
     // ---- The ground, painted once per game ----
     const G_T = 40; // pixels per tile in the ground picture
     function hash(x, y, s) { let h = (x * 374761393 + y * 668265263 + (s || 0) * 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-    function ground(G) {
-        const N = G.size, c = document.createElement('canvas');
-        c.width = c.height = N * G_T;
+    // The map editor hands in the picture it has and the tiles that changed, `box`, and
+    // only the land around them is painted again.
+    function ground(G, old, box) {
+        const N = G.size, c = old || document.createElement('canvas');
+        if (!old) c.width = c.height = N * G_T;
         const g = c.getContext('2d');
+        // what lies on a tile reaches less than two tiles far
+        const cut = v => Math.max(0, Math.min(N, v)), b = box ? { x0: cut(box.x0 - 2), y0: cut(box.y0 - 2), x1: cut(box.x1 + 3), y1: cut(box.y1 + 3) } : { x0: 0, y0: 0, x1: N, y1: N };
+        const X0 = cut(b.x0 - 2), Y0 = cut(b.y0 - 2), X1 = cut(b.x1 + 2), Y1 = cut(b.y1 + 2);
+        g.save();
+        if (box) { g.beginPath(); g.rect(b.x0 * G_T, b.y0 * G_T, (b.x1 - b.x0) * G_T, (b.y1 - b.y0) * G_T); g.clip(); }
         const ter = (x, y) => G.terrain[Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))];
         g.fillStyle = LAND[0].base; g.fillRect(0, 0, c.width, c.height);
         const blob = (x, y, r, col, seed) => {
@@ -352,8 +362,8 @@
             for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI * 2, q = r * (0.86 + 0.28 * hash(x, y, seed + i % 10)); g[i ? 'lineTo' : 'moveTo']((x + .5) * G_T + Math.cos(a) * q, (y + .5) * G_T + Math.sin(a) * q); }
             g.fill();
         };
-        for (let k = 0; k < LAND.length; k++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (ter(x, y) === k) blob(x, y, G_T * .84, LAND[k].base, 3);
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        for (let k = 0; k < LAND.length; k++) for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (ter(x, y) === k) blob(x, y, G_T * .84, LAND[k].base, 3);
+        for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
             const L = LAND[ter(x, y)], h = hash(x, y, 77);
             if (h < .34) blob(x + hash(x, y, 5) * .5, y + hash(x, y, 6) * .5, G_T * (.2 + h), h < .17 ? L.dark : L.light, 20);
             g.strokeStyle = L.dark; g.lineWidth = 2; g.lineCap = 'round';
@@ -363,8 +373,8 @@
             }
         }
         // water with a sandy shore
-        for (const [r, col] of [[.86, '#c9b48a'], [.7, '#3f7f9e'], [.6, '#5fa8c4']]) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (G.obst[y * N + x] === 3) blob(x, y, G_T * r, col, 9);
-        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (G.obst[y * N + x] === 3) {
+        for (const [r, col] of [[.86, '#c9b48a'], [.7, '#3f7f9e'], [.6, '#5fa8c4']]) for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (G.obst[y * N + x] === 3) blob(x, y, G_T * r, col, 9);
+        for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (G.obst[y * N + x] === 3) {
             g.strokeStyle = '#a7d6e4'; g.lineWidth = 2; const px = (x + .25 + hash(x, y, 3) * .3) * G_T, py = (y + .3 + hash(x, y, 4) * .4) * G_T;
             g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + 5, py - 5, px + 10, py); g.quadraticCurveTo(px + 15, py + 5, px + 20, py); g.stroke();
         }
@@ -372,12 +382,13 @@
         const road = (x, y) => x >= 0 && y >= 0 && x < N && y < N && G.road[y * N + x];
         for (const [w, col] of [[20, 'rgba(70,45,25,.45)'], [15, '#d3b283'], [5, '#dfc399']]) {
             g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.beginPath();
-            for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (road(x, y)) for (const [dx, dy] of [[1, 0], [0, 1]]) if (road(x + dx, y + dy)) {
+            for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) if (road(x, y)) for (const [dx, dy] of [[1, 0], [0, 1]]) if (road(x + dx, y + dy)) {
                 const j = (a, b) => (hash(a, b, 60) - .5) * 10;
                 g.moveTo((x + .5) * G_T + j(x, y), (y + .5) * G_T + j(y, x)); g.lineTo((x + dx + .5) * G_T + j(x + dx, y + dy), (y + dy + .5) * G_T + j(y + dy, x + dx));
             }
             g.stroke();
         }
+        g.restore();
         return c;
     }
 
