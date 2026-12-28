@@ -96,7 +96,7 @@
     // ---- Hovering a creature anywhere shows what it is and the Leadership it takes ----
     function unitNote(cid, n, pts) {
         const c = D.CREATURES[cid], own = pts || c.pts;
-        return `<b>${esc(c.name)}</b><span class="pts">${own !== c.pts ? eachPoints(cid, own) : `${points(c.pts)}${n > 1 ? ' each' : ''}`}${n > 1 ? `, ${Math.round(own * n * 100) / 100} for all ${n}` : ''}</span><span class="pts">${c.front ? 'Frontline, may start in front' : 'Starts behind the frontline'}</span><span>${esc(c.text)} ${onlyLed(cid)}</span>`;
+        return `<b>${esc(c.name)}</b><span class="pts">${own !== c.pts ? eachPoints(cid, own) : `${points(c.pts)}${n > 1 ? ' each' : ''}`}${n > 1 ? `, ${Math.round(own * n * 1000) / 1000} for all ${n}` : ''}</span><span class="pts">${c.front ? 'Frontline, may start in front' : 'Starts behind the frontline'}</span><span>${esc(c.text)} ${onlyLed(cid)}</span>`;
     }
     const note = document.createElement('div');
     note.id = 'unitNote'; note.hidden = true;

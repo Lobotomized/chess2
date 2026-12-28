@@ -58,12 +58,13 @@
     const armyCount = army => stacks(army).reduce((s, a) => s + a.n, 0);
     // Leadership points: a Pawn takes 1, a Queen 9, a Ghost 0.6. Sums are rounded
     // to hundredths, so that fractions add up exactly.
-    const round2 = n => Math.round(n * 100) / 100;
+    const round3 = n => Math.round(n * 1000) / 1000;
     // Some heroes lead certain creatures for less, so pass the hero `h` in charge.
-    const ptsFor = (cid, h) => (abilityOf(h).points || {})[cid] || D.CREATURES[cid].pts;
-    const pointsOf = (cid, n, h) => round2(n * ptsFor(cid, h));
-    const howMany = (cid, points, h) => Math.floor(round2(points) / ptsFor(cid, h) + 1e-9);
-    const armyPoints = (army, h) => round2(stacks(army).reduce((s, a) => s + pointsOf(a.cid, a.n, h), 0));
+    // A hero whose ability makes a creature cheaper leads it for 25% less.
+    const ptsFor = (cid, h) => round3(D.CREATURES[cid].pts * (abilityOf(h).cheaper === cid ? 0.75 : 1));
+    const pointsOf = (cid, n, h) => round3(n * ptsFor(cid, h));
+    const howMany = (cid, points, h) => Math.floor(round3(points) / ptsFor(cid, h) + 1e-9);
+    const armyPoints = (army, h) => round3(stacks(army).reduce((s, a) => s + pointsOf(a.cid, a.n, h), 0));
     // Promoters' pieces that need a certain king are dead weight without it.
     function canUse(cid, leader) {
         const need = D.CREATURES[cid].needs;
@@ -164,7 +165,7 @@
         return leadRoom(h) < 0 ? Math.round(full / 2) : full; // an army nobody can lead drags its feet
     }
     const leadMax = h => stat(h, 'lead');
-    const leadRoom = h => round2(leadMax(h) - armyPoints(h.army, h));
+    const leadRoom = h => round3(leadMax(h) - armyPoints(h.army, h));
     // How many more of a creature the hero can lead.
     const roomFor = (h, cid) => (mayLead(cid, h.leader) ? Math.max(0, howMany(cid, leadRoom(h), h)) : 0);
     function sightOf(h) { return 5 + [0, 3, 6, 9][skillRank(h, 'scouting')] + sumArt(h, 'sight'); }
@@ -175,7 +176,7 @@
     }
     const resistOf = foe => (foe ? [0, 20, 50, 100][skillRank(foe, 'resistance')] : 0); // in percent
     // `foe` is the enemy hero in a battle, whose Magic Resistance raises the cost.
-    function spellCost(h, id, foe) { return Math.max(1, Math.round(D.SPELLS[id].mana * (skillRank(h, 'wisdom') >= 3 ? 80 : 100) * (100 + resistOf(foe)) / 10000) - (abilityOf(h).discount || 0)); }
+    function spellCost(h, id, foe) { return Math.max(1, Math.round(D.SPELLS[id].mana * (skillRank(h, 'wisdom') >= 3 ? 80 : 100) * (100 + resistOf(foe)) / 10000) - (abilityOf(h).discount ? abilityOf(h).discount(D.SPELLS[id].level) : 0)); }
     // Any hero can learn any spell, but level 2 and 3 can only be cast with enough
     // Wisdom. Returns what is missing, or an empty string.
     function wisdomFor(h, id) {
@@ -284,8 +285,10 @@
         while (h.xp >= xpForLevel(h.level + 1)) {
             h.level++;
             const gained = pick(G, Object.keys(D.STAT_STEP)); // one step of one property
+            const also = abilityOf(h).grows;
             h[gained] += D.STAT_STEP[gained];
-            ups.push({ hero: h.id, level: h.level, stat: gained, choices: skillChoices(G, h) });
+            if (also) h[also] += D.STAT_STEP[also];
+            ups.push({ hero: h.id, level: h.level, stat: gained, also, choices: skillChoices(G, h) });
             if (G.players[h.owner] && !G.players[h.owner].human) {
                 const c = ups.pop().choices;
                 if (c.length) learnSkill(h, c.includes('wisdom') ? 'wisdom' : c[0]);

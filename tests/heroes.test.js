@@ -233,7 +233,7 @@ describe('adventure rules', () => {
                 const army = Object.entries(q.army).map(([cid, n]) => ({ cid, n })), hero = { ...D.LEADERS[q.leader].props, leader: q.leader, skills: {}, worn: [], army };
                 expect(C.leadRoom(hero)).toBeGreaterThan(0);
                 for (const a of army) { expect(D.FACTIONS[f].tiers).toContain(a.cid); expect(C.canUse(a.cid, q.leader)).toBeTruthy(); }
-                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 15.5, Gideon: 15, Maud: 15, Bram: 7.2, Isolde: 8.7, Ferrow: 9, Zzik: 8.1, 'Tamsin Threelegs': 8.6 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
+                expect(Math.abs(C.armyPoints(army, q) - ({ Corvin: 13.2, Caissa: 14.25, Gideon: 14.5, Maud: 14.4, Bram: 8.1, Isolde: 8.7, Ferrow: 8.6, Zzik: 8.1, 'Tamsin Threelegs': 8.1, 'Dr. Vesper': 9, Eirik: 9, 'Yrsa and Dr. Crake': 9.75 }[q.name] || 10.8))).toBeLessThan(1); // some are stronger on purpose, or lead their creatures for less
             }
         }
         // the first hero gets two more of the third creature on top
@@ -327,11 +327,11 @@ describe('adventure rules', () => {
     });
     describe('special abilities', () => {
         const start = (hero, o) => { const G = C.newGame({ seed: 3, faction: 'classic', opponents: 1, hero, ...o }); return [G, C.heroesOf(G, 0)[0]]; };
-        test('every Classic, Medieval and Bugs hero has one', () => {
-            for (const q of ['classic', 'medieval', 'bugs'].flatMap(f => D.FACTIONS[f].heroes)) expect(C.abilityOf(q).text).toBeTruthy();
+        test('every Classic, Medieval, Bugs and Promoters hero has one', () => {
+            for (const q of ['classic', 'medieval', 'bugs', 'promoters'].flatMap(f => D.FACTIONS[f].heroes)) expect(C.abilityOf(q).text).toBeTruthy();
             expect(C.abilityOf(null)).toEqual({});
         });
-        test.each([['Aldous', 'classic'], ['Humm', 'bugs']])('%s earns 750 gold a day', (hero, faction) => {
+        test.each([['Aldous', 'classic'], ['Humm', 'bugs'], ['Sigrid and Dr. Pall', 'promoters']])('%s earns 750 gold a day', (hero, faction) => {
             const [G, h] = start(hero, { faction }), now = C.income(G, 0).gold;
             h.name = 'Nobody';
             expect(now - C.income(G, 0).gold).toBe(750);
@@ -447,9 +447,12 @@ describe('adventure rules', () => {
             expect(powers.map(p => queens('Pip', p))).toEqual([1, 2, 2, 3, 3, 5]);
         });
         test('some heroes lead one creature for less, and nobody else does', () => {
-            for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.5, 5], ['Gideon', 'rook', 4, 2], ['Maud', 'knight', 2, 5], ['Bram', 'ghost', 0.4, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 2, 3], ['Zzik', 'ant', 0.45, 18], ['Tamsin Threelegs', 'spider', 4, 2]]) {
+            for (const [name, cid, pts, n] of [['Caissa', 'bishop', 2.25, 5], ['Gideon', 'rook', 3.75, 2], ['Maud', 'knight', 1.875, 5], ['Bram', 'ghost', 0.45, 18], ['Isolde', 'horse', 4.5, 1], ['Ferrow', 'ricar', 1.875, 3], ['Zzik', 'ant', 0.45, 18], ['Tamsin Threelegs', 'spider', 3.75, 2],
+                ['Dr. Vesper', 'gargoyle', 3, 2], ['Eirik', 'fencer', 3, 2], ['Yrsa and Dr. Crake', 'shield', 1.875, 2]]) {
                 const { army: own, leader } = Object.values(D.FACTIONS).flatMap(f => f.heroes).find(q => q.name === name);
                 expect(own[cid]).toBe(n);
+                expect(C.ptsFor(cid, { name })).toBe(pts);
+                expect(C.abilityOf({ name }).text).toContain(`25% less Leadership, ${pts} instead of ${D.CREATURES[cid].pts}`);
                 const h = lord({ name, leader, lead: 20, army: [] });
                 expect(C.roomFor(h, cid)).toBe(Math.floor(20 / pts));
                 h.army = [{ cid, n: 4 }];
@@ -462,6 +465,22 @@ describe('adventure rules', () => {
                 expect(C.armyCount(g.army)).toBe(Math.floor(20 / pts));
             }
         });
+    });
+    test('Hakon gains 1 Knowledge at every level on top of the usual step', () => {
+        const gain = name => {
+            const G = game(), h = first(G), sum = () => Object.keys(D.STAT_STEP).reduce((n, k) => n + h[k] / D.STAT_STEP[k], 0);
+            h.name = name; h.skills = {};
+            const before = sum(), know = h.know, ups = C.gainXp(G, h, C.xpForLevel(4) - h.xp);
+            expect(h.level).toBe(4);
+            return { steps: sum() - before, know: h.know - know, also: ups.map(u => u.also) };
+        };
+        const hakon = gain('Hakon');
+        expect(hakon).toMatchObject({ steps: 6, also: ['know', 'know', 'know'] });
+        expect(hakon.know).toBeGreaterThanOrEqual(3);
+        expect(gain('Nobody')).toMatchObject({ steps: 3, also: [undefined, undefined, undefined] });
+    });
+    test('Dr. Marrow pays 5 mana less for level 2 spells only', () => {
+        for (const [id, s] of Object.entries(D.SPELLS)) expect(C.spellCost({ name: 'Dr. Marrow', skills: {} }, id)).toBe(Math.max(1, s.mana - (s.level === 2 ? 5 : 0)));
     });
     test('Learning adds 20% experience a rank', () => {
         const got = [0, 1, 2, 3].map(r => { const G = game(), h = first(G); h.xp = 0; h.skills = r ? { learning: r } : {}; C.gainXp(G, h, 100); return h.xp; });
