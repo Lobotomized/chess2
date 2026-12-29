@@ -57,7 +57,7 @@
                 $('#mySide').innerHTML = who(meSide, 'white') + `<div id="bhint">${hint()}</div>` +
                     (deploying ? `<button class="btn big" data-b="start">Start battle</button>` : '') +
                     (!deploying && spells.length && C.resistOf(B.sides[FOE].hero) ? `<p class="dim resist">Magic Resistance: your spells cost ${C.resistOf(B.sides[FOE].hero)}% more.</p>` : '') +
-                    (!deploying && spells.length ? `<div class="spells ${spells.length > 5 ? 'many' : ''}">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(C.spellText(h, id) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}</span><i class="num">${C.wisdomFor(h, id) ? '🔒' : R.costOf(B, ME, id)}</i></button>`; }).join('')}</div>` : '') +
+                    (!deploying && spells.length ? `<div class="spells ${spells.length > 5 ? 'many' : ''}">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(C.spellText(h, id) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}${R.worthText(h, id) ? `<small class="num">${spells.length > 5 ? R.worthText(h, id).replace(/points?$/, 'pts') : R.worthText(h, id)}</small>` : ''}</span><i class="num">${C.wisdomFor(h, id) ? '🔒' : R.costOf(B, ME, id)}</i></button>`; }).join('')}</div>` : '') +
                     // phones have no room for the list, so there the spells open as a book
                     (!deploying && spells.length ? `<button class="btn bookbtn ${spell ? 'alt' : ''}" data-b="${spell ? 'cancel' : 'book'}" ${mine ? '' : 'disabled'}>${spell ? 'Cancel spell' : 'Spells'}</button>` : '') +
                     (res.length ? `<div><span class="dim">No room on the board, so they sit this battle out${deploying ? '. Click one, then a piece, to swap them' : ''}</span><div class="minis">${res.map(([c, n]) => `<button class="mini ${spare === c ? 'on' : ''}" data-spare="${c}" data-n="${n}" ${deploying ? '' : 'disabled'}>${U.creatureImg(c)}<em>${n}</em></button>`).join('')}</div></div>` : '') +
@@ -83,7 +83,7 @@
                 const stone = hover && R.stoneAt(B, hover.x, hover.y);
                 if (stone) return `<b>Stone Wall</b>: nothing can enter for ${stone.turns} more ${stone.turns === 1 ? 'turn' : 'turns'}. Pieces that jump can pass over it.`;
                 if (B.phase === 'deploy') return spare ? 'Click the piece that should stay out instead.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in the front rows.';
-                if (spell) return `<b>${D.SPELLS[spell].name}</b>: ${blinkFrom ? 'now pick one of the marked squares.' : D.SPELLS[spell].target === 'area' ? 'pick where it strikes' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square' : 'pick a target'}${blinkFrom ? '' : '<span class="again">, or click the spell again to cancel</span>.'}`;
+                if (spell) return `<b>${D.SPELLS[spell].name}</b>${R.worthText(meSide.hero, spell) ? ` <span class="pts">(${R.worthText(meSide.hero, spell).toLowerCase()})</span>` : ''}: ${blinkFrom ? 'now pick one of the marked squares.' : D.SPELLS[spell].target === 'area' ? 'pick where it strikes' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square' : 'pick a target'}${blinkFrom ? '' : '<span class="again">, or click the spell again to cancel</span>.'}`;
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
                 return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
@@ -293,7 +293,7 @@
             async function spellBook() {
                 const h = meSide.hero, pow = C.stat(h, 'pow'), resist = C.resistOf(foeSide.hero);
                 const id = await U.dialog(`<h2>Spells</h2><p class="dim">${h.mana} mana, Power ${pow}. One spell per turn.${resist ? ` Magic Resistance: your spells cost ${resist}% more.` : ''}</p>
-                    ${mySpells().map(s => { const no = R.canCast(B, ME, s); return U.spellCard(s, meSide.hero, `<i class="num">${R.costOf(B, ME, s)} mana</i>${no ? ` <span class="bad">${esc(no)}</span>` : ''}`, `data-close="${s}" ${no ? 'disabled' : ''}`); }).join('')}
+                    ${mySpells().map(s => { const no = R.canCast(B, ME, s); return U.spellCard(s, meSide.hero, `<i class="num">${R.costOf(B, ME, s)} mana</i>${R.worthText(h, s) ? ` <span class="pts num">${R.worthText(h, s)}</span>` : ''}${no ? ` <span class="bad">${esc(no)}</span>` : ''}`, `data-close="${s}" ${no ? 'disabled' : ''}`); }).join('')}
                     <div class="row end"><button class="btn" data-close="">Close</button></div>`, { cls: 'book' }).done;
                 if (id && !closed && myTurn()) pickSpell(id);
             }
