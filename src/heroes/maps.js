@@ -81,6 +81,7 @@
         place: o => ({ level: whole(o.level, 0, 3, 0) }),
         artifact: o => ({ art: known(D.ARTIFACTS, o.art, 'any'), tier: whole(o.tier, 0, 5, 0) }),
         vault: o => { const a = army(o.army); return { army: a && a.length ? a : null, level: whole(o.level, 0, 5, 0), power: power(o.power), gold: whole(o.gold, 0, 50000, 2500), art: known(D.ARTIFACTS, o.art, 'any'), tier: whole(o.tier, 0, 5, 0) }; },
+        utopia: o => ({ n: Number.isFinite(o.n) && o.n >= D.UTOPIA.least ? whole(o.n, 0, D.UTOPIA.most, 0) : 0 }), // dragons, 0 for by chance
         stat: o => ({ stat: ['pow', 'know', 'lead', 'log'].includes(o.stat) ? o.stat : 'pow' }),
         shrine: o => ({ spell: known(D.SPELLS, o.spell, 'any') }),
         hut: o => ({ skill: known(D.SKILLS, o.skill, 'any') }),
@@ -233,6 +234,7 @@
                 case 'town': return o.owner === null ? { race: 'any', name: '', ...(o.army ? { army: null, power: Math.round(strengthOf(o.army)) } : {}), land: map.terrain[o.y * map.size + o.x] !== SAND } : { land: o.race === 'any' };
                 case 'monster': return troop(o);
                 case 'vault': return { ...troop(o), ...art(o) };
+                case 'utopia': return { n: 0 };
                 case 'artifact': return art(o);
                 case 'mine': return o.res === 'any' ? {} : { res: 'any', level: levelIn(MINES, r => r === o.res) };
                 case 'dwelling': return o.cid === 'any' ? {} : { cid: 'any', level: D.levelOf(o.cid) };
@@ -252,7 +254,7 @@
         for (const o of Object.values(G.objects)) {
             const t = o.type === 'town' && G.towns[o.town];
             map.objects.push(makeObject(t ? { type: 'town', x: o.x, y: o.y, owner: seat(t.owner), race: t.owner === null ? t.faction : 'any', power: t.owner === null ? Math.round(strengthOf(t.garrison)) : 0 }
-                : { ...o, owner: seat(o.owner), ...(o.loot ? { gold: o.loot.gold } : {}) }));
+                : { ...o, owner: seat(o.owner), ...(o.loot ? { gold: o.loot.gold } : {}), ...(o.type === 'utopia' ? { n: o.army[0].n } : {}) }));
         }
         return map;
     }

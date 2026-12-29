@@ -125,7 +125,7 @@
     }
 
     // ---- What an object is called ----
-    const PLACES = { stone: 'Standing Stone', windmill: 'Windmill', waterwheel: 'Water Wheel', well: 'Old Well', stables: 'Stables', tower: 'Lookout Tower', shrine: 'Shrine', hut: 'Hermit\'s Hut', vault: 'Vault', sign: 'Sign' };
+    const PLACES = { stone: 'Standing Stone', windmill: 'Windmill', waterwheel: 'Water Wheel', well: 'Old Well', stables: 'Stables', tower: 'Lookout Tower', shrine: 'Shrine', hut: 'Hermit\'s Hut', vault: 'Vault', utopia: 'Dragon Utopia', sign: 'Sign' };
     const chanceOf = (what, level) => (level ? `Random ${what}, level ${level}` : `Random ${what}`);
     function nameOf(o) {
         switch (o.type) {
@@ -158,10 +158,10 @@
         Heroes: [{ type: 'hero' }, ...Object.keys(M.HEROES).map(name => ({ type: 'hero', name }))],
         Creatures: [...Object.keys(M.STRENGTH).map(strength => ({ type: 'monster', strength })), ...Object.keys(D.CREATURES).map(cid => ({ type: 'monster', army: [{ cid, n: Math.max(1, Math.round(14 / D.CREATURES[cid].value)) }] }))],
         Mines: D.RESOURCES.map(res => ({ type: 'mine', res })),
-        Treasure: [...D.RESOURCES.map(res => ({ type: 'resource', res })), { type: 'chest' }, { type: 'campfire' }, { type: 'vault' }],
+        Treasure: [...D.RESOURCES.map(res => ({ type: 'resource', res })), { type: 'chest' }, { type: 'campfire' }, { type: 'vault' }, { type: 'utopia' }],
         Artifacts: [...Object.keys(D.ARTIFACTS).sort((a, b) => D.ARTIFACTS[a].tier - D.ARTIFACTS[b].tier).map(art => ({ type: 'artifact', art }))],
         Places: [...Object.keys(C.STAT_SITES).map(stat => ({ type: 'stat', stat })), ...['stone', 'shrine', 'hut', 'well', 'stables', 'tower', 'windmill', 'waterwheel', 'sign'].map(type => ({ type }))],
-        Dwellings: Object.keys(D.CREATURES).map(cid => ({ type: 'dwelling', cid })),
+        Dwellings: D.ROAMING.map(cid => ({ type: 'dwelling', cid })),
     };
     for (const k in GROUPS) GROUPS[k] = GROUPS[k].map(o => ({ ...M.makeObject({ x: 0, y: 0, owner: null, ...o }), ...(o.head ? { head: o.head } : {}) }));
     const BRUSHES = { land: 'Terrain', water: 'Water', road: 'Roads', wild: 'Obstacles', erase: 'Eraser' };
@@ -405,7 +405,7 @@
         const artField = o => `<label>Artifact${select('art', [['any', 'Random'], ...M.TIERS.map(t => ['t' + t, `Random, level ${t}`]), ...artList], o.art === 'any' ? (o.tier ? 't' + o.tier : 'any') : o.art)}</label>`;
         const levelField = (o, most, what) => `<div>Level${seg('level', [[0, 'Any'], ...M.TIERS.filter(n => n <= most).map(n => [n, n])], o.level)}</div>${what ? `<p class="dim">${what}</p>` : ''}`;
         const listed = names => names.join(', ') + '.';
-        const kinds = l => listed(Object.keys(D.CREATURES).filter(c => !D.CREATURES[c].needs && D.levelOf(c) === l).map(c => D.CREATURES[c].plural));
+        const kinds = l => listed(D.ROAMING.filter(c => !D.CREATURES[c].needs && D.levelOf(c) === l).map(c => D.CREATURES[c].plural));
         const powerField = (o, hint) => `<label>Exact strength, in points${number('power', o.power, 500, hint)}</label><p class="dim">A Pawn counts 1, a Rook 5 and a Queen 9.</p>`;
         const troopFields = (o, usual) => `${levelField(o, 5, o.level ? kinds(o.level) : 'Any creatures that make a group of a good size.')}${powerField(o, usual)}`;
         const PLACE_NAMES = { 1: 'An Old Well, Stables or a Lookout Tower.', 2: 'A Windmill, a Water Wheel or a Shrine.', 3: 'A Standing Stone, a Hermit\'s Hut or a place that raises a property for good.' };
@@ -414,13 +414,14 @@
             monster: o => `<div>Creatures${seg('army', [['usual', 'By chance'], ['own', 'Choose']], o.army ? 'own' : 'usual')}</div>${o.army ? armyFields(o, '') : `${o.power ? '' : `<div>Strength${seg('strength', Object.keys(M.STRENGTH).map(s => [s, cap(s)]), o.strength)}</div>`}${troopFields(o, `${M.STRENGTH[o.strength]}, as above`)}`}
                 <div>Mood${seg('mood', Object.entries(M.MOODS), o.mood)}</div><div>Every week${seg('still', [['no', 'They multiply'], ['yes', 'They stay as many']], o.still ? 'yes' : 'no')}</div>`,
             mine: o => `<div>Belongs to${colors('owner', o.owner, true)}</div><label>Kind${select('res', [['any', 'Random'], ...D.RESOURCES.map(r => [r, C.MINES[r].name])], o.res)}</label>${o.res === 'any' ? levelField(o, 3, { 0: 'Any mine at all.', 1: 'Wood or ore.', 2: 'Mercury, sulfur, crystal or gems.', 3: 'Gold.' }[o.level] + ' The mines around a town come out different from each other.') : ''}`,
-            dwelling: o => `<div>Belongs to${colors('owner', o.owner, true)}</div><label>Creature${select('cid', [['any', 'Random'], ...creatures], o.cid)}</label>${o.cid === 'any' ? levelField(o, 5, 'Only creatures that every hero can lead.') : ''}`,
+            dwelling: o => `<div>Belongs to${colors('owner', o.owner, true)}</div><label>Creature${select('cid', [['any', 'Random'], ...creatures.filter(([c]) => D.ROAMING.includes(c))], o.cid)}</label>${o.cid === 'any' ? levelField(o, 5, 'Only creatures that every hero can lead.') : ''}`,
             place: o => levelField(o, 3, PLACE_NAMES[o.level] || 'Any object of level 1 to 3.'),
             treasure: o => levelField(o, 5, `A chest or a campfire${o.level ? ` worth about ${M.LOOT[o.level]} gold` : ' of level 1 to 3'}.`),
             resource: o => `<label>Kind${select('res', [['any', 'Random'], ...D.RESOURCES.map(r => [r, cap(r)])], o.res)}</label>${o.res === 'any' && !o.n ? levelField(o, 5, o.level ? `${['wood', 'gems'].map(r => `About ${Math.round(M.LOOT[o.level] / D.WORTH[r])} ${r}`).join(', ').replace(', About', ',')} or ${M.LOOT[o.level]} gold, which are worth the same.` : 'An ordinary pile of any resource.') : `<label>How many${number('n', o.n, 50000, 'By chance')}</label>`}`,
             chest: o => `<label>Gold${number('gold', o.gold, 20000, '1000 to 2000')}</label><p class="dim">The hero may take experience instead, 500 less than the gold.</p>`,
             artifact: artField,
             vault: o => `${armyFields(o, 'Guards', 'By chance')}${o.army ? '' : troopFields(o, '14')}<label>Gold${number('gold', o.gold, 50000, '0')}</label>${artField(o)}`,
+            utopia: o => `<div>Awakened Dragons${seg('dragons', [[0, 'By chance'], ...Array.from({ length: D.UTOPIA.most - D.UTOPIA.least + 1 }, (_, i) => [D.UTOPIA.least + i, D.UTOPIA.least + i])], o.n)}</div><p class="dim">They guard ${D.UTOPIA.gold} gold and ${o.n ? D.UTOPIA.items(o.n) : `${D.UTOPIA.items(D.UTOPIA.least)} to ${D.UTOPIA.items(D.UTOPIA.most)}`} random ${o.n && D.UTOPIA.items(o.n) === 1 ? 'artifact' : 'artifacts'} of level ${D.UTOPIA.tier} or higher.${o.n ? '' : ' More dragons guard more artifacts.'}</p>`,
             stat: o => `<label>Kind${select('stat', Object.entries(C.STAT_SITES).map(([k, n]) => [k, `${n}, +${D.STAT_STEP[k]} ${D.STAT_NAMES[k]}`]), o.stat)}</label>`,
             shrine: o => `<label>Spell${select('spell', [['any', 'Any'], ...Object.keys(D.SPELLS).map(s => [s, `${D.SPELLS[s].name} (level ${D.SPELLS[s].level})`])], o.spell)}</label>`,
             hut: o => `<label>Skill${select('skill', [['any', 'Any'], ...Object.keys(D.SKILLS).map(s => [s, D.SKILLS[s].name])], o.skill)}</label>`,
@@ -740,7 +741,7 @@
             item: v => { const o = GROUPS[tab][+v]; if (item && item.from === o) item = null; else setItem(+v); tool = 'select'; sel = null; }, arrow: () => { tool = 'select'; item = null; }, grid: () => { grid = !grid; }, blocked: () => { blocked = !blocked; },
         };
         const EDIT = {
-            owner: v => { sel.owner = v === 'none' ? null : +v; }, strength: v => { sel.strength = v; }, mood: v => { sel.mood = v; }, still: v => { sel.still = v === 'yes'; }, level: v => { sel.level = +v; },
+            owner: v => { sel.owner = v === 'none' ? null : +v; }, strength: v => { sel.strength = v; }, mood: v => { sel.mood = v; }, still: v => { sel.still = v === 'yes'; }, level: v => { sel.level = +v; }, dragons: v => { sel.n = +v; },
             army: v => { sel.army = v === 'usual' ? null : sel.army || ARMY(sel); }, armyless: v => { sel.army.splice(+v, 1); if (!sel.army.length && ['monster', 'vault'].includes(sel.type)) sel.army = null; },
             armymore: () => { const c = Object.keys(D.CREATURES).find(k => !sel.army.some(a => a.cid === k)); sel.army.push({ cid: c, n: 5 }); },
             artless: v => { sel.arts.splice(+v, 1); }, built: v => { sel.built = v === 'usual' ? null : M.withNeeds(M.START_TOWN[sel.owner === null ? 'neutral' : 'own'], reqs(sel)); },

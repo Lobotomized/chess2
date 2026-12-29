@@ -206,7 +206,21 @@
             g.drawImage(r.c, 4, 68, 28, 28);
         });
     }
+    // A hollow mountain full of gold, with a dragon on top until somebody has beaten them
+    const utopia = looted => sprite('site-utopia' + (looted ? '-open' : ''), 116, 124, (p, g) => {
+        p.shadow(58, 115, 52, 7);
+        p.path('M6 114 Q8 78 22 70 L28 50 Q40 46 46 38 L72 38 Q80 48 90 50 L95 72 Q110 82 110 114 Z', '#7b5a6b').path('M15 102 Q18 80 30 74 L35 56 Q42 54 48 46 Q46 62 38 72 Q24 86 15 102 Z', 'rgba(255,255,255,.2)', 0);
+        p.line([[88, 60], [84, 72], [92, 82]], 2).line([[27, 88], [21, 98]], 2);
+        p.path('M34 114 V84 Q36 60 58 60 Q80 60 82 84 V114 Z', '#2c1d16');
+        for (const s of [-1, 1]) p.path(`M${58 + s * 31} 114 V84 L${58 + s * 27} 72 L${58 + s * 23} 84 V114 Z`, '#efe0c0');
+        if (looted) { p.oval(50, 111, 3.5, 2.5, '#f7c948', 1.6).line([[62, 112], [72, 108]], 3); return; }
+        p.path('M37 114 Q44 94 58 92 Q72 94 79 114 Z', '#f7c948');
+        for (const [x, y] of [[48, 108], [58, 101], [68, 108], [58, 111]]) p.oval(x, y, 4, 3, '#ffe28a', 1.6);
+        p.poly([[58, 86], [63, 91], [58, 97], [53, 91]], PINK, 1.8);
+        drawPiece(g, 'Dragon', 'black', 58, 58, 66, 57);
+    });
     function site(o) {
+        if (o.type === 'utopia') return utopia(o.looted);
         const key = o.type + (o.stat || '') + (o.type === 'vault' && o.looted ? '-open' : '') + (o.type === 'dwelling' && o.big ? '-big' : '');
         return sprite('site-' + key, 88, 100, (p, g) => {
             p.shadow(44, 92, 36, 6);
