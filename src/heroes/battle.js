@@ -549,13 +549,28 @@
         storm: { size: 2, limit: D.boltLimit }, swords: { size: 2, limit: D.swordLimit },
         apocalypse: { size: 4, limit: D.boltLimit }, winter: { size: 3, limit: D.freezeLimit, freezes: true },
     };
+    // Up to what worth a spell works on a creature when `h` casts it: a number, Infinity
+    // for creatures of any worth, or null when it is not cast on a creature.
+    function worthLimit(h, id) {
+        if (KILLS[id]) return killLimit(h, id);
+        if (AREAS[id]) return rounded(AREAS[id].limit(C.stat(h, 'pow')) + C.spellBonus(h, id));
+        if (id === 'freeze') return rounded(D.freezeLimit(C.stat(h, 'pow')));
+        return ['haste', 'polymorph', 'blink', 'flash'].includes(id) ? Infinity : null;
+    }
+    // The same in words, as it stands on the spell. Haste is the one with a least worth instead.
+    function worthText(h, id) {
+        const n = worthLimit(h, id);
+        if (n === null) return '';
+        if (id === 'haste') return `${D.HASTE_FROM}+ points`;
+        return n === Infinity ? 'Any points' : `Up to ${n} ${n === 1 ? 'point' : 'points'}`;
+    }
     // The squares such a spell covers when aimed at x, y. The area always fits on the board.
     function areaOf(id, x, y) {
         const n = AREAS[id].size, from = v => Math.min(SIZE - n, Math.max(0, v - ((n - 1) >> 1)));
         return Array.from({ length: n * n }, (_, i) => ({ x: from(x) + i % n, y: from(y) + Math.floor(i / n) }));
     }
     function areaHits(B, color, id, t) {
-        const a = AREAS[id], h = B.sides[color].hero, limit = rounded(a.limit(C.stat(h, 'pow')) + C.spellBonus(h, id)), area = areaOf(id, t.x, t.y);
+        const a = AREAS[id], h = B.sides[color].hero, limit = worthLimit(h, id), area = areaOf(id, t.x, t.y);
         return mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= limit && !(a.freezes && frozenLeft(B, p)) && area.some(s => s.x === p.x && s.y === p.y));
     }
     // Which squares a spell can be aimed at. `first` is the piece picked for Blink.
@@ -564,7 +579,7 @@
         const spots = ps => ps.map(p => ({ x: p.x, y: p.y }));
         const upTo = limit => spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && pieceValue(p) <= limit));
         if (KILLS[id]) return upTo(killLimit(h, id));
-        if (id === 'freeze') return upTo(D.freezeLimit(pow)).filter(t => !frozenLeft(B, at(B, t.x, t.y)));
+        if (id === 'freeze') return upTo(worthLimit(h, id)).filter(t => !frozenLeft(B, at(B, t.x, t.y)));
         if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
         if (id === 'polymorph') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !/Knight\.png$/.test(p.icon)));
         if (id === 'stone' || id === 'brood') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
@@ -764,7 +779,7 @@
     const api = {
         SIZE, create, start, costOf, deployMove, deployWaiting, inHome, homeRows, movesOf, allMoves, reach, move, pass, mayStand,
         heroInDanger, heroesInDanger, heroPieces, at, square, mine, isWarded, hasteLeft, frozenLeft, morphOf, stoneAt, isResting, pieceValue, boardValue, retreat, surrender, quickFinish,
-        canCast, targets, areaOf, cast, aiCast, aiRequest, aiPlay, other,
+        canCast, worthLimit, worthText, targets, areaOf, cast, aiCast, aiRequest, aiPlay, other,
     };
     if (node) module.exports = api;
     else root.HeroesBattle = api;
