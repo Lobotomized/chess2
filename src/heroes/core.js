@@ -502,6 +502,8 @@
     }
     // Things you pick up or fight from the next tile instead of walking onto.
     const isPickup = o => o && ['resource', 'chest', 'artifact', 'monster', 'campfire'].includes(o.type);
+    // Buildings whose guards fight only those who go in, once, for what they keep
+    const isHoard = o => !!o && (o.type === 'vault' || o.type === 'utopia');
     function guardNear(G, x, y, except) {
         for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
             const o = objAt(G, x + i, y + j);
@@ -626,7 +628,7 @@
                 return { kind: 'battle', ctx: battleContext(G, h, { town: t }) };
             }
         }
-        if (o && o.type === 'vault' && !o.looted) {
+        if (isHoard(o) && !o.looted) {
             h.move -= cost;
             return { kind: 'vault', obj: o };
         }
@@ -745,6 +747,7 @@
             }
             case 'sign': return msg('Sign', o.text || 'The writing has faded.');
             case 'vault': return again('Vault', 'It has been cleaned out.');
+            case 'utopia': return again('Dragon Utopia', 'The dragons and their treasure are gone.');
         }
         return { kind: 'moved' };
     }
@@ -891,7 +894,7 @@
                 group.looted = true; group.army = [];
                 gain(G.players[attOwner], group.loot);
                 report.loot = group.loot;
-                if (group.art) { giveArtifact(att, group.art); report.arts.push(group.art); }
+                for (const a of group.arts || [group.art].filter(Boolean)) { giveArtifact(att, a); report.arts.push(a); }
             }
             if (town) {
                 town.garrison = [];
@@ -1022,7 +1025,7 @@
         checkEliminated(G);
     }
     function startWeek(G) {
-        const cid = pick(G, Object.keys(D.CREATURES));
+        const cid = pick(G, D.ROAMING);
         G.weekOf = cid;
         for (const t of Object.values(G.towns)) {
             for (let i = 0; i < homes(t).length; i++) {
@@ -1188,7 +1191,7 @@
                 case 'artifact': consider(o.x, o.y, isMain ? 14 : 6); break;
                 case 'mine': if (o.owner !== p.id) consider(o.x, o.y, o.res === 'gold' ? 24 : 'wood ore'.includes(o.res) ? 15 : 12); break;
                 case 'monster': if (canBeat(o)) consider(o.x, o.y, isMain ? 5 + armyValue(o.army) * 0.25 : 1); break;
-                case 'vault': if (!o.looted && mine > armyPower(o.army) * 1.5) consider(o.x, o.y, 18); break;
+                case 'vault': case 'utopia': if (!o.looted && mine > armyPower(o.army) * 1.5) consider(o.x, o.y, o.type === 'utopia' ? 45 : 18); break;
                 case 'stat': case 'stone': case 'hut': case 'tower': case 'shrine':
                     if (!h.visited.includes(o.id) && !(o.type === 'shrine' && h.spells.includes(o.spell))
                         && !(o.type === 'hut' && (h.skills[o.skill] || Object.keys(h.skills).length >= 6))) consider(o.x, o.y, o.type === 'tower' ? 2 : 7);
@@ -1389,6 +1392,7 @@
                 case 'campfire': put(o.loot || { gold: rint(G, 4, 6) * 100, res: pick(G, D.RARE), n: rint(G, 2, 4) }); break;
                 case 'artifact': put({ art: art(o) }); break;
                 case 'vault': put({ army: guards(o, 14), loot: { gold: o.gold }, art: art(o) }); break;
+                case 'utopia': put(utopia(G, o.n)); break;
                 case 'shrine': put({ spell: o.spell !== 'any' ? o.spell : pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level < 3)) }); break;
                 case 'hut': put({ skill: o.skill !== 'any' ? o.skill : pick(G, Object.keys(D.SKILLS)) }); break;
                 case 'stat': put({ stat: o.stat }); break;
@@ -1454,7 +1458,7 @@
             if (o.type === 'mine') return { ...o, res: mineOf.get(o) };
             if (o.type === 'place') return MAPS.makeObject({ ...least('place' + o.level, any(MAPS.PLACES)), ...at });
             // homes of creatures that any hero can lead
-            if (o.type === 'dwelling' && o.cid === 'any') return { ...o, cid: least('home' + o.level, Object.keys(D.CREATURES).filter(c => !D.CREATURES[c].needs && !D.CREATURES[c].only && (!o.level || D.levelOf(c) === o.level))) };
+            if (o.type === 'dwelling' && o.cid === 'any') return { ...o, cid: least('home' + o.level, D.ROAMING.filter(c => !D.CREATURES[c].needs && !D.CREATURES[c].only && (!o.level || D.levelOf(c) === o.level))) };
             if (o.type === 'resource' && o.res === 'any' && o.level && !o.n) {
                 const res = least('pile', D.RESOURCES), worth = MAPS.LOOT[o.level];
                 return { ...o, res, n: res === 'gold' ? about(worth, 100) : about(worth / D.WORTH[res], 1) };
@@ -1502,7 +1506,7 @@
             value *= diff.guards;
             // a single kind of creature, a group of 3 to 12, or up to 20 for the greatest treasures
             const most = value > 60 ? 20 : 13;
-            const all = Object.keys(D.CREATURES).filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && (level ? D.levelOf(k) === level : n >= 2.5 && n <= most); });
+            const all = D.ROAMING.filter(k => { const n = value / D.CREATURES[k].value; return !D.CREATURES[k].needs && (level ? D.levelOf(k) === level : n >= 2.5 && n <= most); });
             const local = all.filter(k => terrainFaction && D.FACTIONS[terrainFaction].tiers.includes(k));
             // the kinds seen least so far come first, so guards stay varied
             const pool = local.length && rnd(G) < 0.5 ? local : all.length ? all : ['queen'];
@@ -1547,6 +1551,13 @@
                 terrain: owner === null && z.land === 'sand' ? SAND : D.FACTIONS[faction].terrain,
             };
         });
+    }
+
+    // A Dragon Utopia with `n` dragons, or by chance
+    function utopia(G, n) {
+        const U = D.UTOPIA, dragons = n || rint(G, U.least, U.most);
+        const best = shuffle(G, Object.keys(D.ARTIFACTS).filter(a => D.ARTIFACTS[a].tier >= U.tier));
+        return { type: 'utopia', army: [{ cid: 'dragon', n: dragons }], loot: { gold: U.gold }, arts: best.slice(0, U.items(dragons)) };
     }
 
     function generateMap(G, diff, plan) {
@@ -1713,6 +1724,7 @@
                 mine(p.mines.gold, 6, 'gold', 20);
             }
             if (p && p.treasure === 'rich') {
+                put(z, 4, far, utopia(G)); // first, while there is room
                 const s = strength(z);
                 put(z, 4, far, { type: 'artifact', art: art(5) }, held(100 * s));
                 put(z, 4, far, { type: 'artifact', art: art(4) }, held(75 * s));
@@ -1739,6 +1751,7 @@
                 put(z, 6, far, { type: 'artifact', art: art(2) }, 15 * k);
                 put(z, 6, far, { type: 'vault', army: bandFor(14, null).concat(), loot: { gold: 2500, [pick(G, D.RARE)]: 4 }, art: art(rnd(G) < 0.6 ? 1 : 2) });
             } else {
+                put(z, 4, far, utopia(G)); // first, while there is room
                 put(z, 4, far, { type: 'mine', res: 'gold', owner: null }, 34);
                 put(z, 4, far, { type: 'mine', res: pick(G, D.RARE), owner: null }, 18);
                 put(z, 4, far, { type: 'artifact', art: art(5) }, 100);

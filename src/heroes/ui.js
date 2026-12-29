@@ -450,6 +450,7 @@
     const kindOf = h => `${D.FACTIONS[h.faction].name} hero (${D.LEADERS[h.leader].name})`;
     const crowd = n => (n < 5 ? 'A few' : n < 10 ? 'Several' : n < 16 ? 'A pack of' : 'Lots of');
     function threat(ratio) { return ratio > 3 ? ['Easy prey', 'good'] : ratio > 1.5 ? ['You are stronger', 'good'] : ratio > .9 ? ['An even fight', ''] : ratio > .6 ? ['They are stronger', 'bad'] : ['Deadly', 'bad']; }
+    const hoard = o => `${o.loot.gold} gold and ${o.arts.length} ${o.arts.length > 1 ? 'artifacts' : 'artifact'} of tier ${D.UTOPIA.tier} or higher`;
     function describe(x, y) {
         if (!C.seen(G, me.id, x, y)) return null;
         const h = C.heroAt(G, x, y), o = C.objAt(G, x, y), s = hero();
@@ -478,6 +479,7 @@
             case 'hut': return ['Hermit\'s Hut', `Teaches ${D.SKILLS[o.skill].name}.`];
             case 'sign': return ['Sign', esc(o.text)];
             case 'vault': return ['Vault', o.looted ? 'Cleaned out.' : `Guarded by ${C.stacks(o.army).map(q => `${q.n} ${D.CREATURES[q.cid].plural}`).join(', ')}. There is treasure inside.${risk('vault', o)}`];
+            case 'utopia': return ['Dragon Utopia', o.looted ? 'The dragons and their treasure are gone.' : `Home of ${C.armyCount(o.army)} Awakened Dragons. They guard ${hoard(o)}.${risk('vault', o)}`];
         }
         return null;
     }
@@ -613,7 +615,9 @@
             }
             case 'vault': {
                 const c = C.battleContext(G, h, { vault: ev.obj });
-                if (await ask('Vault', `<p>Something is living in here: ${C.stacks(ev.obj.army).map(q => `${q.n} ${D.CREATURES[q.cid].plural}`).join(', ')}. The treasure is behind them.</p>`, [['no', 'Leave', 'alt'], ['yes', 'Go in']]) !== 'yes') return false;
+                const [title, text] = ev.obj.type === 'utopia' ? ['Dragon Utopia', `${C.armyCount(ev.obj.army)} Awakened Dragons live here. They guard ${hoard(ev.obj)}.`]
+                    : ['Vault', `Something is living in here: ${C.stacks(ev.obj.army).map(q => `${q.n} ${D.CREATURES[q.cid].plural}`).join(', ')}. The treasure is behind them.`];
+                if (await ask(title, `<p>${text}</p>`, [['no', 'Leave', 'alt'], ['yes', 'Go in']]) !== 'yes') return false;
                 await battle(c);
                 return false;
             }

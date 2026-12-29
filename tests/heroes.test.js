@@ -56,6 +56,69 @@ describe('map', () => {
     });
 });
 
+describe('Dragon Utopia', () => {
+    const utopias = G => Object.values(G.objects).filter(o => o.type === 'utopia');
+    const lair = n => { const m = MAPS.blank(36); for (const o of [{ type: 'town', x: 6, y: 18, owner: 0 }, { type: 'town', x: 29, y: 18, owner: 1 }, { type: 'utopia', x: 18, y: 18, n }]) m.objects.push(MAPS.makeObject(o)); return m; };
+
+    test('every usual map has one, with 5 to 8 dragons, 10000 gold and 1 to 3 different artifacts of tier 4 or 5', () => {
+        const sizes = new Set();
+        for (let seed = 1; seed <= 40; seed++) for (const size of [36, 48]) {
+            const all = utopias(game({ seed, size }));
+            expect([seed, size, all.length]).toEqual([seed, size, 1]);
+            const [{ army: [{ cid, n }], loot, arts }] = all;
+            sizes.add(n);
+            expect([cid, loot]).toEqual(['dragon', { gold: 10000 }]);
+            expect(arts.length).toBe({ 5: 1, 6: 2, 7: 2, 8: 3 }[n]);
+            expect(new Set(arts).size).toBe(arts.length);
+            for (const a of arts) expect(D.ARTIFACTS[a].tier).toBeGreaterThanOrEqual(4);
+        }
+        expect([...sizes].sort()).toEqual([5, 6, 7, 8]);
+    });
+    test('it pays out once, to whoever beats the dragons', () => {
+        const G = C.newGame({ seed: 5, faction: 'classic', map: lair(8) }), h = first(G), [o] = utopias(G), gold = G.players[0].res.gold, arts = o.arts.slice();
+        h.x = 18; h.y = 19; h.move = 1500; h.army = [{ cid: 'queen', n: 20 }];
+        const ev = C.stepHero(G, h, 18, 18);
+        expect(ev).toMatchObject({ kind: 'vault', obj: { type: 'utopia' } });
+        const ctx = C.battleContext(G, h, { vault: ev.obj });
+        expect(C.defenderName(G, ctx)).toBe('Awakened Dragons');
+        expect(C.neutralMood(G, ctx)).toBe('fight');
+        const r = C.finishBattle(G, ctx, { winner: 'att', attLost: {}, defLost: { dragon: 8 } });
+        expect(r).toMatchObject({ loot: { gold: 10000 }, arts });
+        expect(G.players[0].res.gold).toBe(gold + 10000);
+        expect([...h.worn, ...h.pack]).toEqual(expect.arrayContaining(arts));
+        h.move = 1500;
+        expect(C.stepHero(G, h, 18, 18)).toMatchObject({ kind: 'note' });
+    });
+    test('beaten heroes leave the treasure and the surviving dragons behind', () => {
+        const G = C.newGame({ seed: 5, faction: 'classic', map: lair(6) }), h = first(G), [o] = utopias(G);
+        C.finishBattle(G, C.battleContext(G, h, { vault: o }), { winner: 'def', attLost: {}, defLost: { dragon: 2 } });
+        expect(o).toMatchObject({ army: [{ cid: 'dragon', n: 4 }], loot: { gold: 10000 } });
+        expect([o.looted, o.arts.length]).toEqual([undefined, 2]);
+    });
+    test('the dragons are awake from the first move', () => {
+        for (let n = 5; n <= 8; n++) {
+            const B = R.start(R.create(side([{ cid: 'pawn', n: 8 }, { cid: 'rook', n: 2 }], { human: true, hero: lord() }), side([{ cid: 'dragon', n }], { led: false }), { first: 'def' }));
+            const dragons = R.mine(B, 'black');
+            expect(dragons.map(p => p.icon)).toEqual(Array(n).fill('blackDragon.png'));
+            for (const p of dragons) expect(R.movesOf(B, p).length).toBeGreaterThan(0);
+        }
+    });
+    test('chance puts Awakened Dragons nowhere else', () => {
+        for (let seed = 1; seed <= 30; seed++) for (const o of Object.values(game({ seed, difficulty: 'hard' }).objects)) if (o.type !== 'utopia') expect([o.cid, ...(o.army || []).map(a => a.cid)]).not.toContain('dragon');
+        for (const f of Object.values(D.FACTIONS)) expect(f.tiers).not.toContain('dragon');
+    });
+    test('a map made by hand can say how many dragons there are', () => {
+        for (const n of [5, 6, 7, 8]) expect(utopias(C.newGame({ seed: 2, map: MAPS.normalize(MAPS.pack(lair(n))) }))[0].army[0].n).toBe(n);
+        expect([3, 0, 'x', 99].map(n => lair(n).objects[2].n)).toEqual([0, 0, 0, 8]);
+        const seen = new Set();
+        for (let seed = 1; seed <= 40; seed++) seen.add(utopias(C.newGame({ seed, map: lair(0) }))[0].army[0].n);
+        expect([...seen].sort()).toEqual([5, 6, 7, 8]);
+        const G = game({ seed: 4 });
+        expect(MAPS.fromGame(G).objects.find(o => o.type === 'utopia').n).toBe(utopias(G)[0].army[0].n);
+        expect(MAPS.randomize(lair(7)).objects[2].n).toBe(0);
+    });
+});
+
 describe('map templates', () => {
     const plans = Object.entries({ ...M.PRESETS, blank: M.blank() });
     // Every open tile reachable from (x, y) without coming near a monster in `shut`
@@ -254,7 +317,7 @@ describe('maps made by hand', () => {
             expect(MAPS.normalize(MAPS.pack(m)).objects.length).toBe(Object.keys(R.objects).length);
             expect(MAPS.problems(m)).toEqual({ errors: [], warnings: [] });
         }
-        const G = play(MAPS.fromGame(game({ seed: 3 })), { allAi: true });
+        const G = play(MAPS.fromGame(game({ seed: 1 })), { allAi: true });
         for (let i = 0; i < 500 && !G.over; i++) { await C.aiTurn(G, G.turn); C.endTurn(G); }
         expect(G.over).toBe('done');
     }, 30000);
@@ -465,7 +528,7 @@ describe('adventure rules', () => {
         const base = C.income(G, 0), more = () => { const now = C.income(G, 0); return D.RESOURCES.map(r => now[r] - base[r]); };
         const got = [1, 2, 3].map(r => { h.skills = { tradesman: r }; return more(); });
         expect(got).toEqual([[2, 2, 0, 0, 0, 0, 0], [5, 5, 0, 0, 0, 0, 0], [5, 5, 1, 1, 1, 1, 0]]);
-        G.players[0].heroes.push(other.id); other.owner = 0; other.skills = { tradesman: 1 }; other.worn = [];
+        G.players[0].heroes.push(other.id); other.owner = 0; other.name = 'Ruy'; other.skills = { tradesman: 1 }; other.worn = [];
         expect(more()).toEqual([7, 7, 1, 1, 1, 1, 0]);
     });
     test('Diplomacy wins over neutral creatures, but never Bugs', () => {
@@ -1671,7 +1734,7 @@ describe('battle board', () => {
         test('the map spells: Eagle Sight reveals 12 tiles, Fleet Road gives 500 movement once a day', () => {
             expect(Object.values(D.SPELLS).filter(q => q.where === 'map').map(q => [q.name, q.level, q.mana])).toEqual([['Eagle Sight', 1, 4], ['Fleet Road', 2, 8], ['Homeward Gate', 3, 14]]);
             const G = game(), h = first(G), open = () => G.players[h.owner].fog.filter(Boolean).length;
-            h.spells = ['sight', 'fleet']; h.mana = 30;
+            h.spells = ['sight', 'fleet']; h.mana = 30; h.skills = { wisdom: 1 };
             const seen = open(), move = h.move;
             expect(C.castMapSpell(G, h, 'sight').ok).toBe(true);
             expect(open()).toBeGreaterThan(seen);

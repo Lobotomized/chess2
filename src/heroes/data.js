@@ -50,7 +50,11 @@
 
         // no town breeds these; they roam the wilderness
         scarycat: { name: 'Scary Cat', plural: 'Scary Cats', factory: 'scarycatFactory', icon: 'ScaryCat', value: 5, pts: 6, grow: 2, cost: { gold: 600 }, text: 'A stray that moves like a queen, up to two squares.' },
+        // nor do these, who live only in a Dragon Utopia (`lair`): chance never puts them anywhere else
+        dragon: { name: 'Awakened Dragon', plural: 'Awakened Dragons', factory: 'dragonFactory', icon: 'Dragon', value: 8, pts: 8, grow: 1, lair: true, cost: { gold: 2000 }, text: 'Wide awake from the start. Moves like a rook and a knight together.' },
     };
+    // The creatures that chance may pick for guards, homes and the week
+    const ROAMING = Object.keys(CREATURES).filter(c => !CREATURES[c].lair);
 
     // How strong a creature is, from 1 to 5, whatever its race calls it.
     const LEVEL_TO = [1.2, 2.5, 3, 6];
@@ -356,6 +360,9 @@
     };
     // What the Relic Shop asks in gold for an artifact of each tier.
     const ARTIFACT_PRICES = { 1: 2500, 2: 5000, 3: 10000, 4: 25000, 5: 45000 };
+    // A Dragon Utopia: how many dragons live there, the gold they sit on, and how many
+    // different artifacts of at least `tier` lie in it, which depends on the dragons.
+    const UTOPIA = { least: 5, most: 8, gold: 10000, tier: 4, items: dragons => (dragons < 6 ? 1 : dragons < 8 ? 2 : 3) };
     const SLOTS = { helm: 1, neck: 1, weapon: 1, shield: 1, armor: 1, ring: 2, boots: 1, misc: 3 };
     const STAT_NAMES = { pow: 'Power', know: 'Knowledge', lead: 'Leadership', log: 'Logistics', init: 'Initiative' };
     // How much one step of a property is: level-ups, training sites, favourites.
@@ -391,8 +398,8 @@
     DIFFICULTY.veryhard = { ...DIFFICULTY.hard, name: 'Very hard', human: { gold: 0, wood: 0, ore: 0, rare: 0 } };
 
     const api = {
-        RESOURCES, RARE, WORTH, CREATURES, levelOf, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
-        ARTIFACTS, ARTIFACT_PRICES, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
+        RESOURCES, RARE, WORTH, CREATURES, ROAMING, levelOf, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
+        ARTIFACTS, ARTIFACT_PRICES, UTOPIA, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
         boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, broodCount, blinkRange, wallTurns, morphTurns,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
