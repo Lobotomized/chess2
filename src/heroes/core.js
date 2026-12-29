@@ -1318,13 +1318,13 @@
     function newGame(opts) {
         if (opts.map) return newMapGame(opts);
         // a map template says how large the map is and how many can play on it
-        const plan = opts.template ? M.normalize(opts.template) : null;
+        const plan = opts.template ? M.normalize(opts.template) : M.standard(opts.size);
         if (opts.template && (!plan || M.problems(plan).length)) throw new Error('This map template cannot be played.');
         const diff = D.DIFFICULTY[opts.difficulty || 'normal'];
         const G = emptyGame(opts, plan ? plan.size : opts.size || 36);
         const keys = Object.keys(D.FACTIONS);
         const others = shuffle(G, keys.filter(f => f !== opts.faction));
-        const count = Math.min(plan ? 1 + M.maxOpponents(plan) : 4, 1 + (opts.opponents || 1));
+        const count = Math.min(opts.template ? 1 + M.maxOpponents(plan) : 4, 1 + (opts.opponents || 1));
         for (let i = 0; i < count; i++) addPlayer(G, diff, i === 0 && !opts.allAi, i, i === 0 && opts.faction ? opts.faction : others.pop() || pick(G, keys));
         generateMap(G, diff, plan);
         for (const p of G.players) {
@@ -1542,6 +1542,10 @@
         const starts = who => shuffle(G, plan.zones.filter(z => z.who === who));
         const you = starts('you'), any = starts('any'), rivals = starts('rival');
         const seats = [you.length ? you[0] : any.shift(), ...rivals, ...any];
+        if (plan.duel && G.players.length === 2) {
+            const k = seats.findIndex(z => z.x !== seats[0].x && z.y !== seats[0].y);
+            [seats[1], seats[k]] = [seats[k], seats[1]];
+        }
         const spare = shuffle(G, Object.keys(D.FACTIONS).filter(f => !G.players.some(p => p.faction === f)));
         return plan.zones.map(z => {
             const seat = seats.indexOf(z), owner = seat >= 0 && seat < G.players.length ? seat : null;
@@ -1713,7 +1717,8 @@
             // in a template zones differ in size, and a small one holds less
             const open = z.tiles.filter(([x, y]) => !border[idx(G, x, y)]).length;
             const far = p ? Math.max(6, Math.sqrt(open / Math.PI) * 1.5) : N * 0.34;
-            const share = p ? Math.min(1.6, Math.max(0.4, open / (N * N * 0.14))) : 1;
+            // maps above Large have as much on every bit of land as a Large one
+            const S = Math.min(N, 60), share = p ? Math.min(N > S ? 6 : 1.6, Math.max(0.4, open / (S * S * 0.14))) : 1;
             // guards of a template zone, never so few that only a lone Queen fits
             const held = v => Math.min(100, Math.max(4, v));
             if (p) {
@@ -1760,21 +1765,23 @@
                 put(z, 4, far, { type: 'vault', army: bandFor(30, null), loot: { gold: 6000 }, art: art(3) });
                 put(z, 4, far, { ...home('scarycat'), big: true }, 20);
             }
-            const sites = shuffle(G, [
+            const kinds = () => shuffle(G, [
                 { type: 'stat', stat: 'pow' }, { type: 'stat', stat: 'know' }, { type: 'stat', stat: 'lead' }, { type: 'stat', stat: 'log' },
                 { type: 'stone' }, { type: 'windmill', week: 0 }, { type: 'waterwheel', week: 0 }, { type: 'well' }, { type: 'stables' }, { type: 'tower' },
                 { type: 'shrine', spell: pick(G, Object.keys(D.SPELLS).filter(s => D.SPELLS[s].level < 3)) },
                 { type: 'hut', skill: pick(G, Object.keys(D.SKILLS)) },
-            ]).slice(0, Math.round((5 + N / 12) * share));
-            for (const s of sites) put(z, 3, far + 2, s, 0);
-            const loose = Math.round(N / 3.4 * share);
+            ]);
+            const sites = kinds(), wanted = Math.round((5 + S / 12) * share);
+            while (N > S && sites.length < wanted) sites.push(...kinds());
+            for (const s of sites.slice(0, wanted)) put(z, 3, far + 2, s, 0);
+            const loose = Math.round(S / 3.4 * share);
             for (let i = 0; i < loose; i++) {
                 const r = rnd(G);
                 const res = r < 0.2 ? 'gold' : r < 0.45 ? 'wood' : r < 0.7 ? 'ore' : pick(G, D.RARE);
                 put(z, 2, far + 3, { type: 'resource', res, n: res === 'gold' ? rint(G, 5, 10) * 100 : res === 'wood' || res === 'ore' ? rint(G, 4, 8) : rint(G, 2, 4) }, 0);
             }
-            for (let i = 0; i < Math.round(N / 9 * share); i++) put(z, 4, far + 3, { type: 'chest', gold: pick(G, [1000, 1500, 1500, 2000]) }, rnd(G) < 0.35 ? (p ? held(6 * k) : 6 * k) : 0);
-            for (let i = 0; i < Math.round(N / 18 * share); i++) put(z, 4, far + 3, { type: 'campfire', gold: rint(G, 4, 6) * 100, res: pick(G, D.RARE), n: rint(G, 2, 4) }, 0);
+            for (let i = 0; i < Math.round(S / 9 * share); i++) put(z, 4, far + 3, { type: 'chest', gold: pick(G, [1000, 1500, 1500, 2000]) }, rnd(G) < 0.35 ? (p ? held(6 * k) : 6 * k) : 0);
+            for (let i = 0; i < Math.round(S / 18 * share); i++) put(z, 4, far + 3, { type: 'campfire', gold: rint(G, 4, 6) * 100, res: pick(G, D.RARE), n: rint(G, 2, 4) }, 0);
         }
 
         // nothing may hide behind a tree or a mountain

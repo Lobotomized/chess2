@@ -9,7 +9,7 @@
     'use strict';
     const D = (typeof module !== 'undefined' && module.exports) ? require('./data.js') : root.HeroesData;
 
-    const SIZES = { 36: 'Small', 48: 'Medium', 60: 'Large' };
+    const SIZES = { 36: 'Small', 48: 'Medium', 60: 'Large', 72: 'Extra large', 96: 'Huge', 120: 'Giant' };
     const MAX_ZONES = 12, MAX_PLAYERS = 4, MIN_OPEN = 45;
     // every choice an editor can offer, with the value used by the generator
     const WHO = { none: 'Nobody', any: 'Anyone', you: 'You', rival: 'A rival' };
@@ -177,7 +177,29 @@
         links: [link(1, 2, 'normal', true), link(2, 3, 'normal', true)],
     });
 
-    const api = { SIZES, MAX_ZONES, WHO, AREA, TREASURE, GUARDS, LINK_GUARDS, MINE_KINDS, MOST_MINES, USUAL_MINES, PRESETS, lands, makeZone, normalize, findLink, toCode, fromCode, tileOf, layout, shapeProblems, problems, maxOpponents, blank };
+    // ---- The standard map in the sizes above Large ----
+    // Up to Large there are four corners around a rich middle, see core.js. Larger maps
+    // keep the corners and the middle and have more lands in between, so that they are
+    // as full as the others. `duel` puts two players in opposite corners.
+    const GRID = { 72: 3, 96: 4, 120: 5 }; // lands along each side
+    function standard(size) {
+        const n = GRID[size], mid = (n - 1) / 2, zones = [], links = [];
+        if (!n) return null;
+        const add = (i, j, o) => zones.push({ i, j, ...makeZone({ id: zones.length + 1, x: (i + 0.5) / n * 100, y: (j + 0.5) / n * 100, ...o }) });
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+            if (Math.abs(i - mid) < 1 && Math.abs(j - mid) < 1) continue; // the middle takes four places when there is no single one
+            const corner = i % (n - 1) === 0 && j % (n - 1) === 0;
+            add(i, j, { who: corner ? 'any' : 'none', town: n < 5 || (i + j) % 2 === 0 });
+        }
+        add(mid, mid, { land: 'sand', treasure: 'rich' });
+        const middle = zones[zones.length - 1];
+        zones.forEach((a, p) => zones.slice(p + 1).forEach(b => {
+            if (Math.hypot(a.i - b.i, a.j - b.j) < (b === middle && n === 4 ? 1.7 : 1.1)) links.push({ a: a.id, b: b.id, guard: b === middle ? 'strong' : 'normal', road: true });
+        }));
+        return { name: 'Standard', size, duel: true, zones: zones.map(({ i, j, ...z }) => z), links };
+    }
+
+    const api = { standard, SIZES, MAX_ZONES, WHO, AREA, TREASURE, GUARDS, LINK_GUARDS, MINE_KINDS, MOST_MINES, USUAL_MINES, PRESETS, lands, makeZone, normalize, findLink, toCode, fromCode, tileOf, layout, shapeProblems, problems, maxOpponents, blank };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesTemplates = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -156,6 +156,9 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .seg { display: flex; border: 2px solid var(--ink); border-radius: 9px; overflow: hidden; margin-top: 4px; }
 .seg button { flex: 1; background: var(--wine-3); border: 0; border-right: 2px solid var(--ink); padding: 7px 4px; cursor: pointer; }
 .seg button:last-child { border-right: 0; } .seg button.on { background: var(--gold); color: var(--ink); }
+/* six map sizes stand in two rows */
+.seg:has(> :is([data-set=size], [data-size], [data-k=size])) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: var(--ink); }
+.seg button:is([data-set=size], [data-size], [data-k=size]) { border-right: 0; }
 
 .seg button:disabled { cursor: default; } .seg button:disabled:not(.on) { opacity: .45; }
 .tpltiles img { width: 64px; height: 64px; border: 2px solid var(--ink); border-radius: 6px; } .tpltiles .any { width: 64px; height: 64px; }

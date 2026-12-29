@@ -79,7 +79,7 @@
         const pic = t => `<img src="${TU.thumb(t)}" alt="">`;
         const tiles = tile('none', '<span class="any">?</span>', 'Standard') + Object.entries({ ...M.PRESETS, ...own }).map(([id, t]) => tile(id, pic(t), t.name)).join('');
         const n = plan && M.maxOpponents(plan);
-        const about = !plan ? '<p class="dim">Four corners around a rich middle. Pick a template for another kind of map, or make your own.</p>'
+        const about = !plan ? `<p class="dim">${setup.size > 60 ? 'Four corners and a rich middle, with more lands in between.' : 'Four corners around a rich middle.'} Pick a template for another kind of map, or make your own.</p>`
             : `<p><b>${esc(plan.name)}.</b> ${M.SIZES[plan.size]} map with ${plan.zones.length} zones${faults.length ? '' : `, up to ${n} ${n === 1 ? 'opponent' : 'opponents'}`}.</p>${faults.length ? '<p class="bad">This template cannot be played yet. Edit it to see what is missing.</p>' : ''}`;
         const tools = !plan ? '' : TU.isPreset(setup.template) ? '<button class="btn small alt" data-go="tedit">Edit a copy</button>'
             : '<button class="btn small alt" data-go="tedit">Edit</button><button class="btn small alt" data-go="tshare">Share</button><button class="btn small alt" data-go="tdelete">Delete</button>';
@@ -350,7 +350,7 @@
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         g.fillStyle = '#0d0808'; g.fillRect(0, 0, VW, VH);
         g.translate(-Math.round(cam.x), -Math.round(cam.y));
-        g.drawImage(ground, 0, 0, N * T, N * T);
+        ground.draw(g, T, cam.x, cam.y, VW, VH);
         const x0 = Math.max(0, Math.floor(cam.x / T) - 2), x1 = Math.min(N - 1, Math.ceil((cam.x + VW) / T) + 1);
         const y0 = Math.max(0, Math.floor(cam.y / T) - 1), y1 = Math.min(N - 1, Math.ceil((cam.y + VH) / T) + 2);
         const put = (s, x, y, sc) => { const q = k * (sc || 1); g.drawImage(s.c, (x + .5) * T - s.w * q / 2, (y + 1) * T - s.h * q, s.w * q, s.h * q); };
@@ -438,7 +438,8 @@
             g.fillStyle = !me.fog[i] ? '#0d0808' : G.obst[i] === 3 ? '#4c8fb8' : G.obst[i] && G.obst[i] !== 9 ? L.leaf : G.road[i] ? '#d3b283' : L.base;
             g.fillRect(x * q, y * q, q, q);
         }
-        const mark = (x, y, c, s) => { g.fillStyle = '#000'; g.fillRect(x * q - s, y * q - s, q + 2 * s, q + 2 * s); g.fillStyle = c; g.fillRect(x * q - s + 1, y * q - s + 1, q + 2 * s - 2, q + 2 * s - 2); };
+        const far = Math.max(1, N / 60); // marks stay as large on a larger map
+        const mark = (x, y, c, size) => { const s = Math.round(size * far); g.fillStyle = '#000'; g.fillRect(x * q - s, y * q - s, q + 2 * s, q + 2 * s); g.fillStyle = c; g.fillRect(x * q - s + 1, y * q - s + 1, q + 2 * s - 2, q + 2 * s - 2); };
         for (const o of Object.values(G.objects)) if (C.seen(G, me.id, o.x, o.y)) { if (o.type === 'town') mark(o.x, o.y, flagOf(G.towns[o.town].owner), 4); else if (o.type === 'mine') mark(o.x, o.y, flagOf(o.owner), 1); }
         for (const h of Object.values(G.heroes)) if (C.seen(G, me.id, h.x, h.y)) mark(h.x, h.y, flagOf(h.owner), 2);
     }
