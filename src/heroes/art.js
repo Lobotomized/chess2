@@ -357,22 +357,70 @@
         return m[id];
     }
 
-    // ---- The ground, painted once per game ----
+    // ---- The ground ----
     const G_T = 40; // pixels per tile in the ground picture
     function hash(x, y, s) { let h = (x * 374761393 + y * 668265263 + (s || 0) * 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-    // The map editor hands in the picture it has and the tiles that changed, `box`, and
+    // One picture of a map above Large would take more memory than a phone has to spare.
+    // Those are painted in pieces of PART by PART tiles, each when it first comes into view,
+    // and only the last KEEP of them are kept. From far away one small picture does.
+    const PART = 12, KEEP = 40, FAR_T = 16;
+    // `draw(g, T, x, y, w, h)` paints what the view at (x, y) shows, with T pixels to a tile.
+    // The map editor hands in the ground it has and the tiles that changed, `box`, and
     // only the land around them is painted again.
     function ground(G, old, box) {
-        const N = G.size, c = old || document.createElement('canvas');
-        if (!old) c.width = c.height = N * G_T;
-        const g = c.getContext('2d');
+        if (old) { old.repaint(G, box); return old; }
+        const N = G.size, P = N > 60 ? PART : N, parts = new Map();
+        let now = G, far = null;
+        const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+        const cut = v => Math.max(0, Math.min(N, v)), all = { x0: 0, y0: 0, x1: N, y1: N };
+        const paintFar = b => { const g = far.getContext('2d'); g.setTransform(FAR_T / G_T, 0, 0, FAR_T / G_T, 0, 0); land(g, now, b); };
+        const paintPart = (p, b) => { const g = p.c.getContext('2d'); g.setTransform(1, 0, 0, 1, -p.x, -p.y); land(g, now, b || p.b); };
+        function part(i, j) {
+            const key = j * N + i;
+            let p = parts.get(key);
+            if (p) parts.delete(key); // the last one used goes to the end
+            else {
+                // two pixels more on every side, so that no seams show between them
+                const lo = v => Math.max(0, v * P * G_T - 2), hi = v => Math.min(N, (v + 1) * P) * G_T, end = v => Math.min(N * G_T, hi(v) + 2);
+                p = { x: lo(i), y: lo(j), c: canvas(end(i) - lo(i), end(j) - lo(j)), b: { x0: cut(i * P - 1), y0: cut(j * P - 1), x1: cut((i + 1) * P + 1), y1: cut((j + 1) * P + 1) } };
+                paintPart(p);
+            }
+            parts.set(key, p);
+            return p;
+        }
+        return {
+            draw(g, T, x, y, w, h) {
+                if (P < N && T < 20) {
+                    if (!far) { far = canvas(N * FAR_T, N * FAR_T); paintFar(all); }
+                    g.drawImage(far, 0, 0, N * T, N * T);
+                    return;
+                }
+                const k = T / G_T, last = Math.ceil(N / P) - 1, at = v => Math.max(0, Math.min(last, Math.floor(v / T / P)));
+                let used = 0;
+                for (let j = at(y); j <= at(y + h); j++) for (let i = at(x); i <= at(x + w); i++) { const p = part(i, j); used++; g.drawImage(p.c, p.x * k, p.y * k, p.c.width * k, p.c.height * k); }
+                for (const key of parts.keys()) { if (parts.size <= Math.max(KEEP, used)) break; parts.delete(key); }
+            },
+            repaint(map, box) {
+                now = map;
+                const b = { x0: cut(box.x0 - 2), y0: cut(box.y0 - 2), x1: cut(box.x1 + 3), y1: cut(box.y1 + 3) };
+                for (const p of parts.values()) {
+                    const q = { x0: Math.max(b.x0, p.b.x0), y0: Math.max(b.y0, p.b.y0), x1: Math.min(b.x1, p.b.x1), y1: Math.min(b.y1, p.b.y1) };
+                    if (q.x0 < q.x1 && q.y0 < q.y1) paintPart(p, q);
+                }
+                if (far) paintFar(b);
+            },
+        };
+    }
+    // Paints the land of the tiles in `b`
+    function land(g, G, b) {
+        const N = G.size;
         // what lies on a tile reaches less than two tiles far
-        const cut = v => Math.max(0, Math.min(N, v)), b = box ? { x0: cut(box.x0 - 2), y0: cut(box.y0 - 2), x1: cut(box.x1 + 3), y1: cut(box.y1 + 3) } : { x0: 0, y0: 0, x1: N, y1: N };
+        const cut = v => Math.max(0, Math.min(N, v));
         const X0 = cut(b.x0 - 2), Y0 = cut(b.y0 - 2), X1 = cut(b.x1 + 2), Y1 = cut(b.y1 + 2);
         g.save();
-        if (box) { g.beginPath(); g.rect(b.x0 * G_T, b.y0 * G_T, (b.x1 - b.x0) * G_T, (b.y1 - b.y0) * G_T); g.clip(); }
+        g.beginPath(); g.rect(b.x0 * G_T, b.y0 * G_T, (b.x1 - b.x0) * G_T, (b.y1 - b.y0) * G_T); g.clip();
         const ter = (x, y) => G.terrain[Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))];
-        g.fillStyle = LAND[0].base; g.fillRect(0, 0, c.width, c.height);
+        g.fillStyle = LAND[0].base; g.fillRect(0, 0, N * G_T, N * G_T);
         const blob = (x, y, r, col, seed) => {
             g.fillStyle = col; g.beginPath();
             for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI * 2, q = r * (0.86 + 0.28 * hash(x, y, seed + i % 10)); g[i ? 'lineTo' : 'moveTo']((x + .5) * G_T + Math.cos(a) * q, (y + .5) * G_T + Math.sin(a) * q); }
@@ -405,7 +453,6 @@
             g.stroke();
         }
         g.restore();
-        return c;
     }
 
     // ---- Towns, inside and on the map: see towns.js ----

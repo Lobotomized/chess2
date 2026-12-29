@@ -56,6 +56,66 @@ describe('map', () => {
     });
 });
 
+describe('the sizes above Large', () => {
+    const BIG = [72, 96, 120];
+    // the part of the map a hero can walk to, pickups and fights included
+    const reach = G => {
+        const N = G.size, hit = new Uint8Array(N * N), start = first(G).y * N + first(G).x, todo = [start];
+        while (todo.length) {
+            const i = todo.pop(), o = G.objects[G.grid[i]];
+            if (hit[i] || G.obst[i]) continue;
+            hit[i] = 1;
+            if (o && i !== start && !['monster', 'resource', 'chest', 'campfire', 'artifact'].includes(o.type)) continue;
+            for (const [dx, dy] of C.DIRS) if (C.inside(G, i % N + dx, ((i / N) | 0) + dy)) todo.push(i + dy * N + dx);
+        }
+        return hit;
+    };
+    test('there are six sizes, the same for maps, templates and the editor', () => {
+        expect(Object.keys(M.SIZES).map(Number)).toEqual([36, 48, 60, ...BIG]);
+        expect(MAPS.SIZES).toBe(M.SIZES);
+        for (const size of [36, 48, 60]) expect(M.standard(size)).toBeNull();
+        for (const size of BIG) {
+            expect(M.problems(M.standard(size))).toEqual([]);
+            expect(M.normalize({ ...M.blank(), size }).size).toBe(size);
+            expect(MAPS.normalize(MAPS.pack(MAPS.blank(size, 1))).terrain).toHaveLength(size * size);
+        }
+    });
+    test.each(BIG)('%i: everybody has a corner, everything can be reached, and there is one Utopia', size => {
+        for (let seed = 1; seed <= 4; seed++) {
+            const G = game({ seed, size, opponents: 3 }), hit = reach(G), all = Object.values(G.objects);
+            expect([G.size, G.players.length]).toEqual([size, 4]);
+            for (const p of G.players) { const [t] = C.townsOf(G, p.id); for (const v of [t.x, t.y]) expect(Math.min(v, size - 1 - v)).toBeLessThan(size * 0.2); }
+            expect([seed, all.filter(o => !hit[o.y * size + o.x]).map(o => o.type)]).toEqual([seed, []]);
+            expect(all.filter(o => o.type === 'utopia')).toHaveLength(1);
+            if (seed === 1) expect(JSON.stringify(game({ seed, size, opponents: 3 }))).toBe(JSON.stringify(G));
+        }
+    });
+    test.each(BIG)('%i: a duel starts in opposite corners', size => {
+        for (let seed = 1; seed <= 3; seed++) {
+            const G = game({ seed, size }), [a, b] = [0, 1].map(p => C.townsOf(G, p)[0]);
+            expect([G.players.length, Math.abs(a.x - b.x) > size / 2, Math.abs(a.y - b.y) > size / 2]).toEqual([2, true, true]);
+        }
+    });
+    test('each size holds more than the one before, about as densely', () => {
+        const count = size => Object.keys(game({ seed: 3, size, opponents: 3 }).objects).length;
+        const counts = [60, ...BIG].map(count);
+        counts.slice(1).forEach((n, i) => expect(n).toBeGreaterThan(counts[i]));
+        const dense = counts.map((n, i) => n / [60, ...BIG][i] ** 2);
+        for (const d of dense) expect(d / dense[0]).toBeGreaterThan(0.75);
+    });
+    test('a random Giant map goes through the editor and a file unharmed, and can be played', () => {
+        const map = MAPS.fromGame(game({ seed: 2, size: 120, opponents: 3 })), again = MAPS.fromText(JSON.stringify(MAPS.pack(map)));
+        expect(again.objects).toHaveLength(map.objects.length);
+        expect(MAPS.problems(again).errors).toEqual([]);
+        expect(game({ map: again }).size).toBe(120);
+    });
+    test('computer players take land on a Giant map', async () => {
+        const G = game({ seed: 3, size: 120, opponents: 3, allAi: true });
+        while (G.day < 22 && !G.over) { await C.aiTurn(G, G.turn); C.endTurn(G); }
+        for (const p of G.players) expect(Object.values(G.objects).filter(o => o.type === 'mine' && o.owner === p.id).length).toBeGreaterThan(1);
+    });
+});
+
 describe('Dragon Utopia', () => {
     const utopias = G => Object.values(G.objects).filter(o => o.type === 'utopia');
     const lair = n => { const m = MAPS.blank(36); for (const o of [{ type: 'town', x: 6, y: 18, owner: 0 }, { type: 'town', x: 29, y: 18, owner: 1 }, { type: 'utopia', x: 18, y: 18, n }]) m.objects.push(MAPS.makeObject(o)); return m; };

@@ -55,7 +55,7 @@
     function drawMap(canvas, G) {
         const N = G.size, T = Math.round(1440 / N), k = T / A.T, g = canvas.getContext('2d');
         canvas.width = canvas.height = N * T;
-        g.drawImage(A.ground(G), 0, 0, N * T, N * T);
+        A.ground(G).draw(g, T, 0, 0, N * T, N * T);
         const at = (s, x, y, sc) => { const q = k * (sc || 1); g.drawImage(s.c, (x + .5) * T - s.w * q / 2, (y + 1) * T - s.h * q, s.w * q, s.h * q); };
         const flags = [];
         for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

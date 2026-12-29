@@ -64,7 +64,8 @@
             g.fillStyle = map.obst[i] === M.WATER ? '#4c8fb8' : map.obst[i] ? L.leaf : map.road[i] ? '#d3b283' : L.base;
             g.fillRect(x * q, y * q, q, q);
         }
-        const mark = (o, s) => { g.fillStyle = '#000'; g.fillRect(o.x * q - s, o.y * q - s, q + 2 * s, q + 2 * s); g.fillStyle = flagOf(o.owner); g.fillRect(o.x * q - s + 1, o.y * q - s + 1, q + 2 * s - 2, q + 2 * s - 2); };
+        const far = Math.max(1, N / 60); // marks stay as large on a larger map
+        const mark = (o, size) => { const s = Math.round(size * far); g.fillStyle = '#000'; g.fillRect(o.x * q - s, o.y * q - s, q + 2 * s, q + 2 * s); g.fillStyle = flagOf(o.owner); g.fillRect(o.x * q - s + 1, o.y * q - s + 1, q + 2 * s - 2, q + 2 * s - 2); };
         for (const o of map.objects) if (o.type === 'mine') mark(o, 1);
         for (const o of map.objects) if (o.type === 'town') mark(o, 4); else if (o.type === 'hero') mark(o, 2);
     }
@@ -188,7 +189,7 @@
         const draw = () => {
             d.el.innerHTML = `<h2>New map</h2><div>Size${seg('size', Object.entries(M.SIZES).map(([v, l]) => [v, `${l}, ${v}×${v}`]))}</div>
                 <div>Begin with${seg('from', [['empty', 'Empty land'], ['random', 'A random map']])}</div>
-                ${pick.from === 'empty' ? `<div>Land<div class="swatches">${swatches(pick.land)}</div></div>` : '<p class="dim">A finished map with four towns that you can change as you like.</p>'}
+                ${pick.from === 'empty' ? `<div>Land<div class="swatches">${swatches(pick.land)}</div></div>` : '<p class="dim">A finished map for four players that you can change as you like.</p>'}
                 <div class="row end"><button class="btn alt" data-close="">Go back</button><button class="btn" data-make>Create map</button></div>`;
         };
         d.el.addEventListener('click', e => {
@@ -315,7 +316,7 @@
             g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, VW + RULE, VH + RULE);
             g.save(); g.beginPath(); g.rect(RULE, RULE, VW, VH); g.clip(); g.translate(RULE, RULE);
             g.translate(-Math.round(cam.x), -Math.round(cam.y));
-            g.drawImage(ground, 0, 0, N * t, N * t);
+            ground.draw(g, t, cam.x, cam.y, VW, VH);
             const x0 = Math.max(0, Math.floor(cam.x / t) - 2), x1 = Math.min(N - 1, Math.ceil((cam.x + VW) / t) + 1), y0 = Math.max(0, Math.floor(cam.y / t) - 1), y1 = Math.min(N - 1, Math.ceil((cam.y + VH) / t) + 2);
             const at = (s, x, y, sc) => { const q = k * sc; g.drawImage(s.c, (x + .5) * t - s.w * q / 2, (y + 1) * t - s.h * q, s.w * q, s.h * q); };
             for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -750,7 +751,7 @@
         };
         for (const i of [0, 1, 2, 3, null]) SET['p' + (i === null ? 'none' : i)] = () => { owner = i; if (item && OWNED.includes(item.type)) item.owner = item.type === 'hero' && i === null ? 0 : i; };
         const DO = {
-            ...FILE, help, props, whole: () => { cam.t = Math.max(8, Math.min(VW, VH) / map.size); center({ x: (map.size - 1) / 2, y: (map.size - 1) / 2 }); overview(); },
+            ...FILE, help, props, whole: () => { cam.t = Math.max(3, Math.min(VW, VH) / map.size); center({ x: (map.size - 1) / 2, y: (map.size - 1) / 2 }); overview(); },
             undo: () => swap(undo, redo), redo: () => swap(redo, undo), save, play, close, check, settings,
             in: () => { zoom(1.25, VW / 2, VH / 2); overview(); }, out: () => { zoom(.8, VW / 2, VH / 2); overview(); },
             chance: async () => {

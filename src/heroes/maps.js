@@ -11,8 +11,8 @@
     const D = node ? require('./data.js') : root.HeroesData;
 
     const KIND = 'chess-lords-map';
-    const SIZES = { 36: 'Small', 48: 'Medium', 60: 'Large' };
-    const MAX_OBJECTS = 1500, STACKS = 7, MAX_LEVEL = 15;
+    const SIZES = (node ? require('./templates.js') : root.HeroesTemplates).SIZES;
+    const MAX_OBJECTS = 6000, STACKS = 7, MAX_LEVEL = 15;
     const WATER = 3, STRUCTURE = 9, SAND = 4; // sand is home to no race
     const SEATS = { both: 'You or the computer', you: 'You only', ai: 'Computer only' };
     const STRENGTH = { weak: 6, normal: 14, strong: 34 };
