@@ -286,6 +286,7 @@
             if (id === 'drum') { p.rect(8, 17, 32, 20, c).oval(24, 37, 16, 5, c).rect(9.5, 32, 29, 5, c, 0).oval(24, 17, 16, 6, BONE).line([[9, 22], [16, 38], [24, 24], [32, 38], [39, 22]], 2).line([[8, 5], [21, 16]], 3).line([[40, 5], [27, 16]], 3); return; }
             if (id === 'firstbanner') { p.line([[11, 4], [11, 44]], 5).path('M13 7 L41 7 L34 17 L41 28 L13 28 Z', c).oval(23, 14, 3.5, 3.5, BONE, 2).poly([[19, 25], [21, 17], [25, 17], [27, 25]], BONE, 2); return; }
             if (id === 'whiterobe') { p.path('M17 6 L31 6 L43 18 L36 24 L38 43 L10 43 L12 24 L5 18 Z', BONE).path('M17 6 L24 17 L31 6', c).line([[24, 17], [24, 43]], 2.5).rect(12, 26, 24, 5, '#f7c948', 2).rect(20, 35, 8, 3, c, 0); return; }
+            if (id === 'haunted') { p.path('M8 5 Q12 15 24 16 Q36 15 40 5', null, 3).oval(24, 29, 14, 14, '#5a4a78').oval(24, 29, 14, 14, null, 2.5).path('M16 37 V27 Q16 19 24 19 Q32 19 32 27 V37 L29 34 L26.5 37 L24 34 L21.5 37 L19 34 Z', BONE, 2).oval(21, 27, 1.8, 2.4, INK, 0).oval(27, 27, 1.8, 2.4, INK, 0); return; }
             if (id === 'lantern') { p.path('M17 11 Q24 1 31 11', null, 3).rect(14, 11, 20, 5, '#5a3b28', 2).round(15, 16, 18, 20, 3, '#fff0b8').path('M24 19 Q31 27 24 33 Q17 27 24 19 Z', '#f0703a', 2).rect(12, 36, 24, 6, '#5a3b28', 2); return; }
             if (id === 'spyglass') { p.poly([[5, 34], [11, 42], [25, 31], [19, 23]], '#8a5f3a').poly([[19, 23], [25, 31], [41, 17], [33, 7]], c).line([[25, 18], [32, 26]], 2); return; }
             if (a.gold) { // a bag of coins, the better one bursting with them

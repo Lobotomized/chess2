@@ -202,14 +202,19 @@
 
     function start(B, rnd) {
         B.phase = 'fight';
-        // Queens from an artifact stand anywhere, on both halves, and may move at once
-        for (const color of ['white', 'black']) for (let n = B.sides[color].hero ? C.sumArt(B.sides[color].hero, 'queens') : 0; n > 0; n--) {
-            const free = B.state.board.filter(s => !at(B, s.x, s.y));
-            if (!free.length) break;
-            summon(B, color, 'queenFactory', randomOf(free, rnd));
-            B.resting = {};
-            say(B, `A Queen joins ${B.sides[color].name} for this battle.`);
-        }
+        // Pieces from artifacts may move at once. Queens stand anywhere, on both halves, Ghosts on their own half
+        const ownHalf = (color, s) => (color === 'white' ? s.y >= SIZE / 2 : s.y < SIZE / 2);
+        const join = (color, key, name, fits) => {
+            const s = B.sides[color];
+            for (let n = s.hero ? C.sumArt(s.hero, key) : 0; n > 0; n--) {
+                const free = B.state.board.filter(q => !at(B, q.x, q.y) && fits(color, q));
+                if (!free.length) break;
+                summon(B, color, name.toLowerCase() + 'Factory', randomOf(free, rnd));
+                B.resting = {};
+                say(B, `A ${name} joins ${s.name} for this battle.`);
+            }
+        };
+        for (const color of ['white', 'black']) { join(color, 'queens', 'Queen', () => true); join(color, 'ghosts', 'Ghost', ownHalf); }
         for (const color of ['white', 'black']) B.sides[color].startValue = boardValue(B, color);
         // nobody can lose their hero in the first two rounds
         for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, SAFE_PLIES); }
