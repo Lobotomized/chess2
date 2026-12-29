@@ -196,8 +196,8 @@
         if (!h) return 1;
         return h.mana >= 5 && knownSpells(h).some(s => !wisdomFor(h, s)) ? 1 + stat(h, 'pow') * 0.02 : 1;
     }
-    // The Queens and Ghosts that artifacts bring to every battle, for the estimates.
-    const guests = h => (h ? [['queen', 'queens'], ['ghost', 'ghosts']].map(([cid, key]) => ({ cid, n: sumArt(h, key) })).filter(a => a.n) : []);
+    // The pieces that artifacts bring to every battle, for the estimates.
+    const guests = h => (h ? [['queen', 'queens'], ['ghost', 'ghosts'], ['spider', 'spiders']].map(([cid, key]) => ({ cid, n: sumArt(h, key) })).filter(a => a.n) : []);
     function heroPower(h) { return armyPower([...h.army, ...guests(h)], h.leader) * heroFactor(h); }
 
     // `c` is a hero of the pool: {name, faction}. The rest is in data.js.

@@ -202,7 +202,7 @@
 
     function start(B, rnd) {
         B.phase = 'fight';
-        // Pieces from artifacts may move at once. Queens stand anywhere, on both halves, Ghosts on their own half
+        // Pieces from artifacts may move at once. Queens stand anywhere, on both halves, the others on their own half
         const ownHalf = (color, s) => (color === 'white' ? s.y >= SIZE / 2 : s.y < SIZE / 2);
         const join = (color, key, name, fits) => {
             const s = B.sides[color];
@@ -214,7 +214,7 @@
                 say(B, `A ${name} joins ${s.name} for this battle.`);
             }
         };
-        for (const color of ['white', 'black']) { join(color, 'queens', 'Queen', () => true); join(color, 'ghosts', 'Ghost', ownHalf); }
+        for (const color of ['white', 'black']) { join(color, 'queens', 'Queen', () => true); join(color, 'ghosts', 'Ghost', ownHalf); join(color, 'spiders', 'Spider', ownHalf); }
         for (const color of ['white', 'black']) B.sides[color].startValue = boardValue(B, color);
         // nobody can lose their hero in the first two rounds
         for (const color of ['white', 'black']) { catchUp(B, color); for (const k of heroPieces(B, color)) ward(B, k, SAFE_PLIES); }

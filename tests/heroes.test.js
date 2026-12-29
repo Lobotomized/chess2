@@ -380,7 +380,7 @@ describe('adventure rules', () => {
         }
     });
     test('artifacts are worth 1, 3, 7, 12 or 18 steps of a property by tier, and every kind has all five', () => {
-        const step = { ...D.STAT_STEP, sight: 1, gold: 200 }, other = ['bandage', 'hourglass', 'magiccrown', 'sorcery', 'haunted'];
+        const step = { ...D.STAT_STEP, sight: 1, gold: 200 }, other = ['bandage', 'hourglass', 'magiccrown', 'sorcery', 'haunted', 'arachnid'];
         for (const [id, a] of Object.entries(D.ARTIFACTS)) {
             if (other.includes(id)) continue;
             const { name, slot, tier, ...gives } = a;
@@ -826,19 +826,19 @@ describe('adventure rules', () => {
         h.worn = ['magiccrown'];
         expect(C.heroPower(h)).toBeGreaterThan(power);
     });
-    test('the Haunted Amulet brings a Ghost to every battle, on its own side of the board, and it never joins the army', () => {
-        expect(D.ARTIFACTS.haunted).toMatchObject({ name: 'Haunted Amulet', tier: 1 });
+    test.each([['Haunted Amulet', 'haunted', 1, 'Ghost'], ['Amulet of the Arachnid', 'arachnid', 4, 'Spider']])('the %s (%s, tier %i) brings a %s to every battle, on its own side of the board, and it never joins the army', (name, id, tier, piece) => {
+        expect(D.ARTIFACTS[id]).toMatchObject({ name, tier });
         const seen = { white: new Set(), black: new Set() };
         for (const human of ['att', 'def']) for (let i = 0; i < 40; i++) {
-            const side = (name, role) => ({ name, hero: lord({ worn: ['haunted'] }), led: true, human: human === role, army: [{ cid: 'pawn', n: 24 }] });
+            const side = (name, role) => ({ name, hero: lord({ worn: [id] }), led: true, human: human === role, army: [{ cid: 'pawn', n: 24 }] });
             const B = R.create(side('A', 'att'), side('D', 'def'), { walls: i % 4 });
             const before = B.state.pieces.length;
             R.start(B, () => i / 40);
-            const ghosts = B.state.pieces.filter(p => /Ghost\.png/.test(p.icon));
-            expect(ghosts.map(p => p.color).sort()).toEqual(['black', 'white']);
+            const guests = B.state.pieces.filter(p => p.icon === p.color + piece + '.png');
+            expect(guests.map(p => p.color).sort()).toEqual(['black', 'white']);
             expect(B.state.pieces.length).toBe(before + 2);
             expect(new Set(B.state.pieces.map(p => p.x + ',' + p.y)).size).toBe(before + 2);
-            for (const p of ghosts) {
+            for (const p of guests) {
                 expect(p.y > 3).toBe(p.color === 'white');
                 expect(p.cid).toBe(null);
                 expect(B.walls.some(w => w.x === p.x && w.y === p.y)).toBe(false);
@@ -850,7 +850,7 @@ describe('adventure rules', () => {
         const h = first(game());
         h.worn = [];
         const power = C.heroPower(h);
-        h.worn = ['haunted'];
+        h.worn = [id];
         expect(C.heroPower(h)).toBeGreaterThan(power);
     });
     test('gold artifacts pay every day, and the Chess Clock gives one opening move only', () => {
