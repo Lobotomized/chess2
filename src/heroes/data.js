@@ -351,6 +351,8 @@
         mageorb: { name: 'Mage Orb', slot: 'misc', tier: 5, pow: 9, know: 9 },
         magiccrown: { name: 'Magic Crown', slot: 'helm', tier: 5, queens: 1 },
         sorcery: { name: 'Sorceress Book', slot: 'misc', tier: 4, allSpells: 1 },
+        haunted: { name: 'Haunted Amulet', slot: 'neck', tier: 1, ghosts: 1 },
+        arachnid: { name: 'Amulet of the Arachnid', slot: 'neck', tier: 4, spiders: 1 },
     };
     // What the Relic Shop asks in gold for an artifact of each tier.
     const ARTIFACT_PRICES = { 1: 2500, 2: 5000, 3: 10000, 4: 25000, 5: 45000 };
@@ -368,6 +370,7 @@
         if (a.opening) out.push(`+${a.opening} opening move`);
         if (a.saved) out.push(a.saved > 1 ? `saves your ${a.saved} best fallen pieces` : 'saves 1 fallen piece, the best one');
         if (a.queens) out.push(`${a.queens} friendly Queen joins every battle on a random square`);
+        for (const [k, piece] of [['ghosts', 'Ghost'], ['spiders', 'Spider']]) if (a[k]) out.push(`${a[k]} friendly ${piece} joins every battle on a random square of your side`);
         if (a.allSpells) out.push(`gives access to all ${Object.keys(SPELLS).length} spells, with enough Wisdom for them`);
         return out.join(', ');
     }
