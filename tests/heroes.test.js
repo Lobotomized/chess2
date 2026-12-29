@@ -1595,6 +1595,20 @@ describe('battle board', () => {
             expect(R.at(B, 2, 1).cid).toBe('pawn');
             expect(R.at(B, 3, 1).cid).toBe('pawn');
         });
+        test('spells say up to what worth they work on a creature, and stick to it', () => {
+            const say = (o, ...ids) => ids.map(id => R.worthText(lord(o), id));
+            expect(say({ pow: 2 }, 'bolt', 'fireball', 'sword', 'incinerate', 'death')).toEqual(['Up to 1.2 points', 'Up to 3.2 points', 'Up to 1.4 points', 'Up to 4.7 points', 'Up to 2 points']);
+            expect(say({ pow: 0 }, 'bolt', 'storm', 'swords', 'apocalypse', 'freeze', 'winter')).toEqual(['Up to 1 point', 'Up to 1 point', 'Up to 1 point', 'Up to 1 point', 'Up to 2 points', 'Up to 2 points']);
+            expect(say({ name: 'Oswin', pow: 3 }, 'storm', 'bolt')).toEqual(['Up to 1.6 points', 'Up to 1.3 points']);
+            expect(say({}, 'haste', 'polymorph', 'blink', 'flash')).toEqual(['3+ points', 'Any points', 'Any points', 'Any points']);
+            expect(say({}, 'ants', 'stone', 'revive', 'clairvoyance')).toEqual(['', '', '', '']);
+            for (const pow of [0, 3, 8]) for (const id of ['bolt', 'fireball', 'sword', 'incinerate', 'death', 'freeze', 'storm', 'swords', 'apocalypse', 'winter']) {
+                for (const cid of ['ant', 'pawn', 'clown', 'rook', 'queen']) {
+                    const B = duel({ pow }), p = put(B, 'black', cid, 3, 3);
+                    expect(has(R.targets(B, 'white', id), 3, 3)).toBe(R.pieceValue(p) <= R.worthLimit(B.sides.white.hero, id));
+                }
+            }
+        });
         test('Freeze holds a piece for 3 of its turns, for the computer too', () => {
             const B = duel({ pow: 15 });
             const q = put(B, 'black', 'rook', 0, 1); put(B, 'white', 'rook', 7, 6);

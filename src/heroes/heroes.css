@@ -96,7 +96,7 @@ button.chip { cursor: pointer; } button.chip:hover { border-color: var(--gold); 
 /* A spell to read or cast. One that cannot be cast fades its picture only, never its text. */
 .spellcard { align-items: start; } .spellcard b { color: var(--gold); }
 .pick.spellcard .facts { display: block; font-size: 14px; color: var(--dim); } .spellcard .facts i { font-style: normal; color: #9ccbf5; } .spellcard .facts > * { font-size: inherit; margin-right: 8px; }
-.pick.spellcard .facts .bad { color: var(--bad); } .pick.spellcard .facts .good { color: var(--good); }
+.pick.spellcard .facts .bad { color: var(--bad); } .pick.spellcard .facts .good { color: var(--good); } .pick.spellcard .facts .pts { color: var(--gold); }
 .pick.spellcard .what { display: block; font-size: 15px; color: var(--text); }
 div.spellcard { cursor: default; } div.spellcard:hover { border-color: var(--gold-2); background: var(--wine-3); }
 .spellcard:disabled { opacity: 1; } .spellcard:disabled img { opacity: .45; filter: grayscale(.6); }
@@ -241,6 +241,8 @@ input[type=range] { accent-color: var(--pink); width: 120px; }
 .spells { display: grid; gap: 5px; }
 .spellbtn { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 8px; text-align: left; background: var(--wine-3); border: 2px solid var(--gold-2); border-radius: 8px; padding: 3px 8px 3px 4px; cursor: pointer; font-size: 14px; }
 .spellbtn img { width: 32px; height: 32px; } .spellbtn i { font-style: normal; color: #9ccbf5; }
+/* the worth of the creatures it works on */
+.spellbtn small { display: block; font-size: 12px; line-height: 1.2; color: var(--gold); }
 .spellbtn:hover:not(:disabled) { border-color: var(--gold); } .spellbtn:disabled { opacity: .45; cursor: default; } .spellbtn.on { border-color: var(--pink); background: var(--wine-2); }
 .bside > * { flex: none; }
 .spells.many { grid-template-columns: 1fr 1fr; }
