@@ -57,6 +57,7 @@
                 $('#mySide').innerHTML = who(meSide, 'white') + `<div id="bhint">${hint()}</div>` +
                     (deploying ? `<button class="btn big" data-b="start">Start battle</button>` : '') +
                     (!deploying && spells.length && C.resistOf(B.sides[FOE].hero) ? `<p class="dim resist">Magic Resistance: your spells cost ${C.resistOf(B.sides[FOE].hero)}% more.</p>` : '') +
+                    (!deploying && spells.length && R.isSilenced(B, ME) ? '<p class="dim resist">Silenced: you cannot cast a spell this turn.</p>' : '') +
                     (!deploying && spells.length ? `<div class="spells ${spells.length > 5 ? 'many' : ''}">${spells.map(id => { const no = R.canCast(B, ME, id); return `<button class="spellbtn ${spell === id ? 'on' : ''}" data-spell="${id}" ${no || !mine ? 'disabled' : ''} title="${esc(C.spellText(h, id) + (no ? ' (' + no + ')' : ''))}">${U.spellImg(id)}<span>${D.SPELLS[id].name}${R.worthText(h, id) ? `<small class="num">${spells.length > 5 ? R.worthText(h, id).replace(/points?$/, 'pts') : R.worthText(h, id)}</small>` : ''}</span><i class="num">${C.wisdomFor(h, id) ? '🔒' : R.costOf(B, ME, id)}</i></button>`; }).join('')}</div>` : '') +
                     // phones have no room for the list, so there the spells open as a book
                     (!deploying && spells.length ? `<button class="btn bookbtn ${spell ? 'alt' : ''}" data-b="${spell ? 'cancel' : 'book'}" ${mine ? '' : 'disabled'}>${spell ? 'Cancel spell' : 'Spells'}</button>` : '') +
@@ -71,9 +72,9 @@
                 if (hover) {
                     const p = R.at(B, hover.x, hover.y);
                     if (p) {
-                        const promoted = p.cid && p.cid !== 'hero' && !p.icon.includes(D.CREATURES[p.cid].icon);
-                        const c = p.cid && p.cid !== 'hero' ? D.CREATURES[p.cid] : null;
-                        const state = (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.hasteLeft(B, p) ? ` <span class="good">Hasted: also moves like a queen, without capturing, for ${R.hasteLeft(B, p)} more ${R.hasteLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.frozenLeft(B, p) ? ` <span class="bad">Frozen for ${R.frozenLeft(B, p)} more ${R.frozenLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.isResting(B, p) ? ' It can move from the next turn on.' : '');
+                        const kind = p.cid !== 'hero' && (p.cid || p.stolen), promoted = kind && !p.icon.includes(D.CREATURES[kind].icon);
+                        const c = p.cid !== 'hero' && D.CREATURES[p.cid || p.stolen] || null;
+                        const state = (p.stolen ? ` <span class="${p.color === ME ? 'good' : 'bad'}">Under Mind Control until the battle ends.</span>` : '') + (R.isWarded(B, p) ? ' <span class="good">Cannot be captured right now.</span>' : '') + (R.hasteLeft(B, p) ? ` <span class="good">Hasted: also moves like a queen, without capturing, for ${R.hasteLeft(B, p)} more ${R.hasteLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.frozenLeft(B, p) ? ` <span class="bad">Frozen for ${R.frozenLeft(B, p)} more ${R.frozenLeft(B, p) === 1 ? 'turn' : 'turns'}.</span>` : '') + (R.isMartyr(B, p) ? ' <span class="good">Martyr: a piece that captures it falls too, but not a hero.</span>' : '') + (R.isResting(B, p) ? ' It can move from the next turn on.' : '');
                         const m = R.morphOf(B, p);
                         if (m) return `<b>${c ? c.name : 'Summoned piece'}</b> <span class="pts">${U.points(R.pieceValue(p))}</span>: turned into a Knight by Polymorph for ${m.turns} more ${m.turns === 1 ? 'turn' : 'turns'}.${state}`;
                         if (p.cid === 'hero') return `<b>${esc(B.sides[p.color].name)}</b>: ${esc(D.LEADERS[B.sides[p.color].leader].text)}${state}`;
@@ -83,7 +84,7 @@
                 const stone = hover && R.stoneAt(B, hover.x, hover.y);
                 if (stone) return `<b>Stone Wall</b>: nothing can enter for ${stone.turns} more ${stone.turns === 1 ? 'turn' : 'turns'}. Pieces that jump can pass over it.`;
                 if (B.phase === 'deploy') return spare ? 'Click the piece that should stay out instead.' : 'Arrange your army: click a piece, then a green square. Only frontline pieces may stand in the front rows.';
-                if (spell) return `<b>${D.SPELLS[spell].name}</b>${R.worthText(meSide.hero, spell) ? ` <span class="pts">(${R.worthText(meSide.hero, spell).toLowerCase()})</span>` : ''}: ${blinkFrom ? 'now pick one of the marked squares.' : D.SPELLS[spell].target === 'area' ? 'pick where it strikes' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square' : 'pick a target'}${blinkFrom ? '' : '<span class="again">, or click the spell again to cancel</span>.'}`;
+                if (spell) return `<b>${D.SPELLS[spell].name}</b>${R.worthText(meSide.hero, spell) ? ` <span class="pts">(${R.worthText(meSide.hero, spell).toLowerCase()})</span>` : ''}: ${blinkFrom ? (D.SPELLS[spell].target === 'two-allies' ? 'now pick the piece to trade places with.' : 'now pick one of the marked squares.') : D.SPELLS[spell].target === 'area' ? 'pick where it strikes' : D.SPELLS[spell].target === 'empty' ? 'pick an empty square' : D.SPELLS[spell].target === 'two-allies' ? 'pick the first of your two pieces' : 'pick a target'}${blinkFrom ? '' : '<span class="again">, or click the spell again to cancel</span>.'}`;
                 if (B.state.turn === FOE) return `${esc(foeSide.name)} ${foeSide.led ? 'is' : 'are'} thinking.`;
                 if (B.quiet) return `Extra move: ${B.quiet} left. No captures.`;
                 return R.heroInDanger(B, ME) ? '<b class="bad">Your hero is under attack.</b> ' + (lastStand() ? 'Move, block or capture, or you lose the battle.' : 'You can lose one of the two, but not both.') : 'Your move.';
@@ -180,6 +181,7 @@
                 }
                 if (R.isWarded(B, p)) { g.strokeStyle = '#5fa0e0'; g.lineWidth = 3; g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); }
                 if (R.frozenLeft(B, p)) { g.fillStyle = 'rgba(150,215,245,.55)'; g.fillRect(x * sq + 2, y * sq + 2, sq - 4, sq - 4); }
+                if (R.isMartyr(B, p)) { g.strokeStyle = '#d8432f'; g.lineWidth = 3; g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); }
                 if (R.morphOf(B, p)) { g.strokeStyle = '#b79ad6'; g.lineWidth = 3; g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); }
                 if (R.hasteLeft(B, p)) { g.strokeStyle = '#f4a340'; g.lineWidth = 3; g.setLineDash([sq * .16, sq * .1]); g.beginPath(); g.arc(X, (y + .5) * sq, sq * .46, 0, 7); g.stroke(); g.setLineDash([]); }
             }
@@ -192,6 +194,7 @@
                 if (!r) return;
                 clear();
                 if (r.captured && r.captured.length) { burst(r.captured.map(c => (c.q.x === undefined ? r.to : c)), '#f4586d', 120); sound('take'); } else sound('move');
+                if (r.martyr) U.toast(esc(r.martyr), 3500);
                 if (!B.result && r.captured && r.captured.some(c => c.cid === 'hero')) U.toast(esc(B.log[B.log.length - 1].text), 4500);
                 refresh();
                 await wait(260);
@@ -267,7 +270,7 @@
                 }
                 if (busy || B.state.turn !== ME) { refresh(); return; }
                 if (spell) {
-                    if (D.SPELLS[spell].target === 'piece-then-empty' && !blinkFrom) { if (R.targets(B, ME, spell).some(t => t.x === c.x && t.y === c.y)) blinkFrom = c; else clear(); refresh(); return; }
+                    if (['piece-then-empty', 'two-allies'].includes(D.SPELLS[spell].target) && !blinkFrom) { if (R.targets(B, ME, spell).some(t => t.x === c.x && t.y === c.y)) blinkFrom = c; else clear(); refresh(); return; }
                     castNow(blinkFrom || c, blinkFrom ? c : undefined);
                     return;
                 }

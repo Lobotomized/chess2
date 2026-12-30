@@ -647,7 +647,7 @@ describe('adventure rules', () => {
     test('creatures only join for their price in gold, and only as many as fit', () => {
         const G = game(), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster'), ctx = C.battleContext(G, h, { monster: m });
         const price = D.CREATURES.knight.cost.gold;
-        h.skills = { diplomacy: 3 }; h.worn = []; h.lead = 20; h.army = [{ cid: 'rook', n: 3 }]; // room for 5 points
+        h.name = 'Nobody'; h.skills = { diplomacy: 3 }; h.worn = []; h.lead = 20; h.army = [{ cid: 'rook', n: 3 }]; // room for 5 points
         m.army = [{ cid: 'knight', n: 3 }]; m.temper = 0;
         expect(C.joinOffer(G, ctx)).toEqual({ army: [{ cid: 'knight', n: 2 }], gold: 2 * price, all: false });
         const p = G.players[0], rare = p.res.crystal;
@@ -1005,7 +1005,7 @@ describe('adventure rules', () => {
     test('Leadership limits the army: a Queen takes 9 points and a Pawn 1', () => {
         const G = game(), h = first(G), t = C.townsOf(G, 0)[0], p = G.players[0];
         p.res.gold = 1e6; p.res.gems = 100;
-        h.army = []; h.worn = []; h.lead = 20; t.stock = [50, 0, 0, 0, 5];
+        h.name = 'Nobody'; h.army = []; h.worn = []; h.lead = 20; t.stock = [50, 0, 0, 0, 5];
         expect(C.recruit(G, t, 4, 5, h)).toBe(2);
         expect(C.armyPoints(h.army)).toBe(18);
         expect(C.recruit(G, t, 0, 50, h)).toBe(2);
@@ -1440,9 +1440,9 @@ describe('battle board', () => {
         const step = B => { const m = R.allMoves(B, B.state.turn).filter(q => !R.at(B, q.to.x, q.to.y)).pop(); R.move(B, m.from, m.to); };
         const has = (list, x, y) => list.some(t => t.x === x && t.y === y);
 
-        test('are the seven of the design, with their mana', () => {
+        test('are the nine of the design, with their mana', () => {
             const one = Object.values(D.SPELLS).filter(q => q.level === 1 && q.where === 'battle').map(q => [q.name, q.mana]);
-            expect(one).toEqual([['Magic Bolt', 10], ['Haste', 10], ['Myrmecology', 10], ['Blink', 5], ['Stone Wall', 5], ['Clairvoyance', 20], ['Polymorph', 10]]);
+            expect(one).toEqual([['Magic Bolt', 10], ['Haste', 10], ['Myrmecology', 10], ['Blink', 5], ['Stone Wall', 5], ['Clairvoyance', 20], ['Polymorph', 10], ['Swap', 10], ['Silence', 10]]);
         });
         test('Magic Bolt destroys a piece worth up to 1 plus a tenth of Power, once per turn', () => {
             const B = duel({ pow: 9 });
@@ -1629,8 +1629,8 @@ describe('battle board', () => {
             expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();
             expect(R.heroPieces(B, 'white')).toHaveLength(2);
         });
-        test('the level 2 spells are the seven of the design', () => {
-            expect(Object.values(D.SPELLS).filter(q => q.level === 2 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Fireball', 20], ['Magic Sword', 10], ['Magic Storm', 20], ['Freeze', 10], ['Flash', 10], ['Myrmecology 2', 15], ['Astrology', 30]]);
+        test('the level 2 spells are the nine of the design', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.level === 2 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Fireball', 20], ['Magic Sword', 10], ['Magic Storm', 20], ['Freeze', 10], ['Flash', 10], ['Myrmecology 2', 15], ['Astrology', 30], ['Martyr', 15], ['Mana Leak', 10]]);
         });
         test('Fireball, Magic Sword and Freeze reach as far as their formulas say', () => {
             for (const [id, pow, below, above] of [['fireball', 19, 'bishop', 'rook'], ['fireball', 20, 'rook', 'horse'], ['sword', 19, 'fencer', 'rook'], ['sword', 20, 'rook', 'horse'], ['freeze', 14, 'fencer', 'rook'], ['freeze', 15, 'rook', 'horse']]) {
@@ -1660,7 +1660,7 @@ describe('battle board', () => {
             expect(say({ pow: 2 }, 'bolt', 'fireball', 'sword', 'incinerate', 'death')).toEqual(['Up to 1.2 points', 'Up to 3.2 points', 'Up to 1.4 points', 'Up to 4.7 points', 'Up to 2 points']);
             expect(say({ pow: 0 }, 'bolt', 'storm', 'swords', 'apocalypse', 'freeze', 'winter')).toEqual(['Up to 1 point', 'Up to 1 point', 'Up to 1 point', 'Up to 1 point', 'Up to 2 points', 'Up to 2 points']);
             expect(say({ name: 'Oswin', pow: 3 }, 'storm', 'bolt')).toEqual(['Up to 1.6 points', 'Up to 1.3 points']);
-            expect(say({}, 'haste', 'polymorph', 'blink', 'flash')).toEqual(['3+ points', 'Any points', 'Any points', 'Any points']);
+            expect(say({}, 'haste', 'polymorph', 'blink', 'flash', 'swap', 'martyr')).toEqual(['3+ points', 'Any points', 'Any points', 'Any points', 'Any points', 'Any points']);
             expect(say({}, 'ants', 'stone', 'revive', 'clairvoyance')).toEqual(['', '', '', '']);
             for (const pow of [0, 3, 8]) for (const id of ['bolt', 'fireball', 'sword', 'incinerate', 'death', 'freeze', 'storm', 'swords', 'apocalypse', 'winter']) {
                 for (const cid of ['ant', 'pawn', 'clown', 'rook', 'queen']) {
@@ -1739,8 +1739,8 @@ describe('battle board', () => {
             expect(R.at(B, 0, 6)).toMatchObject({ uid: r.uid });
             expect([B.sides.white.hero.mana, B.sides.black.hero.mana]).toEqual([20, 50]);
         });
-        test('the level 3 spells are the seven of the design', () => {
-            expect(Object.values(D.SPELLS).filter(q => q.level === 3 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Magicopalypse', 30], ['Death', 50], ['Myrmecology 3', 30], ['Winter in a Bottle', 30], ['Incinerate', 30], ['Revive', 40], ['Storm of Swords', 15]]);
+        test('the level 3 spells are the nine of the design', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.level === 3 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Magicopalypse', 30], ['Death', 50], ['Myrmecology 3', 30], ['Winter in a Bottle', 30], ['Incinerate', 30], ['Revive', 40], ['Storm of Swords', 15], ['Mass Haste', 30], ['Mind Control', 50]]);
         });
         test('Incinerate reaches 4.5 plus a tenth of Power, on one piece', () => {
             for (const [pow, n] of [[4, 1], [5, 2]]) {
@@ -1806,7 +1806,7 @@ describe('battle board', () => {
             expect(B.sides.white.hero.mana).toBe(10);
         });
         test('the map spells: Eagle Sight reveals 12 tiles, Fleet Road gives 500 movement once a day', () => {
-            expect(Object.values(D.SPELLS).filter(q => q.where === 'map').map(q => [q.name, q.level, q.mana])).toEqual([['Eagle Sight', 1, 4], ['Fleet Road', 2, 8], ['Homeward Gate', 3, 14]]);
+            expect(Object.values(D.SPELLS).filter(q => q.where === 'map').map(q => [q.name, q.level, q.mana])).toEqual([['Eagle Sight', 1, 4], ['Prospect', 1, 6], ['Conscription', 2, 12], ['Fleet Road', 2, 8], ['Town Portal', 3, 20], ['Homeward Gate', 3, 14]]);
             const G = game(), h = first(G), open = () => G.players[h.owner].fog.filter(Boolean).length;
             h.spells = ['sight', 'fleet']; h.mana = 30; h.skills = { wisdom: 1 };
             const seen = open(), move = h.move;
@@ -1818,6 +1818,228 @@ describe('battle board', () => {
             expect([h.move, h.mana]).toEqual([move + 500, 18]);
             G.day++;
             expect(C.castMapSpell(G, h, 'fleet').ok).toBe(true);
+        });
+        test('Prospect finds 1 of a random rare resource, plus 1 for every 5 Power, once a day', () => {
+            const found = new Set();
+            for (const [pow, n] of [[0, 1], [4, 1], [5, 2], [14, 3]]) for (let i = 0; i < 12; i++) {
+                const G = game({ seed: 100 + i }), h = first(G), p = G.players[h.owner];
+                Object.assign(h, { name: 'Nobody', spells: ['prospect'], mana: 20, skills: {}, worn: [], pow });
+                const was = { ...p.res }, r = C.castMapSpell(G, h, 'prospect');
+                const got = D.RESOURCES.filter(k => p.res[k] !== was[k]);
+                expect(r.ok).toBe(true);
+                expect(got).toHaveLength(1);
+                expect(D.RARE).toContain(got[0]);
+                expect(p.res[got[0]] - was[got[0]]).toBe(n);
+                expect(r.text).toBe(`Nobody casts Prospect and finds ${n} ${got[0] === 'gems' && n === 1 ? 'gem' : got[0]}.`);
+                found.add(got[0]);
+                const after = { ...p.res };
+                expect(C.castMapSpell(G, h, 'prospect')).toEqual({ ok: false, text: 'Only once a day.' });
+                expect([h.mana, p.res]).toEqual([14, after]);
+                G.day++;
+                expect(C.castMapSpell(G, h, 'prospect').ok).toBe(true);
+            }
+            expect(found.size).toBeGreaterThan(1);
+        });
+        test('Swap trades two of your pieces, never heroes, and neither moves again that turn', () => {
+            const B = duel();
+            const r = put(B, 'white', 'rook', 0, 6), c = put(B, 'white', 'clown', 5, 3), q = put(B, 'black', 'queen', 2, 1);
+            const k = R.heroPieces(B, 'white')[0], from = R.targets(B, 'white', 'swap');
+            expect(from).toHaveLength(2);
+            expect(has(from, k.x, k.y) || has(from, q.x, q.y)).toBe(false);
+            expect(R.targets(B, 'white', 'swap', { x: 0, y: 6 })).toEqual([{ x: 5, y: 3 }]);
+            expect(R.cast(B, 'white', 'swap', { x: 0, y: 6 }, { x: 0, y: 6 })).toBeNull();
+            expect(R.cast(B, 'white', 'swap', { x: 0, y: 6 }, { x: 2, y: 1 })).toBeNull();
+            expect(B.sides.white.hero.mana).toBe(50);
+            expect(R.cast(B, 'white', 'swap', { x: 0, y: 6 }, { x: 5, y: 3 })).toBeTruthy();
+            expect([r.x, r.y, c.x, c.y, B.sides.white.hero.mana]).toEqual([5, 3, 0, 6, 40]);
+            expect([R.movesOf(B, r), R.movesOf(B, c)]).toEqual([[], []]);
+            R.pass(B); R.pass(B);
+            expect(R.movesOf(B, r).length).toBeGreaterThan(0);
+        });
+        test('Swap needs two pieces, and leaves no Pawn stuck on the last row', () => {
+            const B = duel();
+            put(B, 'white', 'rook', 3, 0); put(B, 'black', 'rook', 7, 1);
+            expect(R.canCast(B, 'white', 'swap')).toBe('No two pieces to swap');
+            put(B, 'white', 'pawn', 1, 5);
+            expect(R.canCast(B, 'white', 'swap')).toBe('No two pieces to swap');
+            put(B, 'white', 'clown', 6, 5);
+            expect(has(R.targets(B, 'white', 'swap', { x: 3, y: 0 }), 1, 5)).toBe(false);
+            expect(has(R.targets(B, 'white', 'swap', { x: 3, y: 0 }), 6, 5)).toBe(true);
+        });
+        test('Silence stops the enemy hero from casting for one turn', () => {
+            const B = duel();
+            put(B, 'white', 'rook', 7, 6); put(B, 'black', 'rook', 0, 1); put(B, 'white', 'pawn', 4, 4); put(B, 'black', 'pawn', 5, 2);
+            expect(R.cast(B, 'white', 'silence').hits).toHaveLength(R.heroPieces(B, 'black').length);
+            R.pass(B);
+            expect(R.canCast(B, 'black', 'bolt')).toBe('Silenced this turn');
+            expect(R.aiCast(B, 'black')).toBeNull();
+            R.pass(B);
+            expect(R.canCast(B, 'white', 'bolt')).toBeNull();
+            R.pass(B);
+            expect(R.canCast(B, 'black', 'bolt')).toBeNull();
+        });
+        test('Silence undone by Clairvoyance never happened, and needs an enemy hero', () => {
+            const B = duel();
+            put(B, 'white', 'rook', 7, 6); put(B, 'black', 'rook', 0, 1);
+            step(B); step(B);
+            R.cast(B, 'white', 'silence');
+            step(B); step(B);
+            expect(R.cast(B, 'white', 'clairvoyance')).toBeTruthy();
+            step(B);
+            expect(R.canCast(B, 'black', 'bolt')).toBeNull();
+            const W = R.start(R.create(side([{ cid: 'pawn', n: 4 }], { human: true, hero: lord() }), { name: 'Guards', army: [{ cid: 'pawn', n: 4 }] }));
+            expect(R.canCast(W, W.attColor, 'silence')).toBe('No enemy hero to silence');
+        });
+        test('computer heroes swap a strong piece out of danger and silence now and then', () => {
+            const B = duel({ spells: ['swap'] });
+            const q = put(B, 'white', 'queen', 0, 3); put(B, 'white', 'pawn', 6, 5); put(B, 'black', 'rook', 0, 1);
+            expect(R.aiCast(B, 'white')).toBeTruthy();
+            expect([q.x, q.y]).toEqual([6, 5]);
+            const S = duel({ spells: ['silence'] });
+            put(S, 'white', 'rook', 7, 6); put(S, 'black', 'rook', 0, 1);
+            const said = [];
+            for (let i = 0; i < 4; i++) { said.push(!!R.aiCast(S, 'white')); R.pass(S); R.pass(S); }
+            expect(said).toEqual([true, false, false, true]);
+            S.sides.black.hero.mana = 0;
+            expect(R.aiCast(S, 'white')).toBeNull();
+        });
+        test('Conscription adds 1 of the cheapest creature, plus 1 for every 5 Power, within Leadership, once a day', () => {
+            const cast = o => { const G = game(), h = first(G); Object.assign(h, { name: 'Nobody', spells: ['conscription'], mana: 30, skills: { wisdom: 1 }, worn: [], army: [{ cid: 'rook', n: 1 }], lead: 60, pow: 0, ...o }); return { G, h, r: C.castMapSpell(G, h, 'conscription') }; };
+            const cheap = f => { const gold = c => D.CREATURES[c].cost.gold; return f.tiers.every(c => gold(c) >= gold(f.tiers[0])); };
+            for (const f of Object.values(D.FACTIONS)) expect([f.name, cheap(f)]).toEqual([f.name, true]);
+            for (const [pow, n] of [[4, 1], [5, 2], [10, 3]]) {
+                const { G, h, r } = cast({ pow });
+                expect(r).toEqual({ ok: true, text: `Nobody casts Conscription and ${n} ${n === 1 ? 'Pawn joins' : 'Pawns join'} the army.` });
+                expect(h.army).toEqual([{ cid: 'rook', n: 1 }, { cid: 'pawn', n }]);
+                expect(h.mana).toBe(18);
+                expect(C.castMapSpell(G, h, 'conscription')).toEqual({ ok: false, text: 'Only once a day.' });
+                G.day++;
+                expect(C.castMapSpell(G, h, 'conscription').ok).toBe(true);
+            }
+            expect(cast({ pow: 10, lead: 7 }).h.army[1]).toEqual({ cid: 'pawn', n: 2 });
+            const full = cast({ lead: 5 });
+            expect(full.r).toEqual({ ok: false, text: 'Not enough Leadership for Pawns.' });
+            expect(full.h.mana).toBe(30);
+            const seven = cast({ lead: 900, army: ['rook', 'queen', 'knight', 'bishop', 'pig', 'clown', 'ant'].map(cid => ({ cid, n: 1 })) });
+            expect(seven.r.ok).toBe(false);
+            expect(seven.h.mana).toBe(30);
+        });
+        test('Town Portal takes a hero to the free town they pick', () => {
+            const G = game(), h = first(G), towns = Object.values(G.towns);
+            for (const t of towns) t.owner = h.owner;
+            Object.assign(h, { spells: ['townportal'], mana: 60, skills: { wisdom: 2 } });
+            const free = C.portalTowns(G, h), far = free[free.length - 1];
+            expect(free.length).toBeGreaterThan(1);
+            expect(C.castMapSpell(G, h, 'townportal').ok).toBe(false);
+            const taken = towns.find(t => !free.includes(t));
+            if (taken) expect(C.castMapSpell(G, h, 'townportal', taken.id).ok).toBe(false);
+            expect(h.mana).toBe(60);
+            expect(C.castMapSpell(G, h, 'townportal', far.id).ok).toBe(true);
+            expect([h.x, h.y, h.mana]).toEqual([far.x, far.y, 40]);
+        });
+        test('Martyr takes whoever captures it along, for one enemy turn and never a hero', () => {
+            const set = () => { const B = duel(); const r = put(B, 'white', 'rook', 0, 5), q = put(B, 'black', 'queen', 0, 1); put(B, 'black', 'pawn', 6, 1); put(B, 'white', 'clown', 7, 6); return { B, r, q }; };
+            const a = set();
+            expect(R.cast(a.B, 'white', 'martyr', { x: 0, y: 5 })).toBeTruthy();
+            expect(has(R.targets(a.B, 'white', 'martyr'), 0, 5)).toBe(false);
+            R.pass(a.B);
+            // the computer knows
+            const seen = JSONfn.parse(R.aiRequest(a.B, 'black', 0)).state.pieces.find(p => p.uid === a.r.uid);
+            expect(typeof seen.afterThisPieceTaken).toBe('function');
+            const got = R.move(a.B, { x: 0, y: 1 }, { x: 0, y: 5 });
+            expect(got.martyr).toContain('Queen');
+            expect(R.at(a.B, 0, 5)).toBeUndefined();
+            expect([a.B.sides.white.fallen, a.B.sides.black.fallen]).toEqual([['rook'], ['queen']]);
+            // too late
+            const b = set();
+            R.cast(b.B, 'white', 'martyr', { x: 0, y: 5 });
+            R.pass(b.B); R.pass(b.B); R.pass(b.B);
+            R.move(b.B, { x: 0, y: 1 }, { x: 0, y: 5 });
+            expect(b.B.sides.black.fallen).toEqual([]);
+            // heroes are immune
+            const c = set(), k = R.heroPieces(c.B, 'black')[0];
+            const next = [[-1, 0], [1, 0], [0, 1]].map(([x, y]) => [k.x + x, k.y + y]).find(([x, y]) => R.square(c.B, x, y) && !R.at(c.B, x, y));
+            const m = put(c.B, 'white', 'clown', next[0], next[1]);
+            R.cast(c.B, 'white', 'martyr', { x: m.x, y: m.y });
+            R.pass(c.B);
+            expect(R.move(c.B, { x: k.x, y: k.y }, { x: next[0], y: next[1] })).toBeTruthy();
+            expect(R.at(c.B, next[0], next[1])).toBe(k);
+            expect(c.B.sides.white.fallen).toEqual(['clown']);
+        });
+        test('Mana Leak drains 5 plus Power, never below nothing', () => {
+            const B = duel({ pow: 4 }, { mana: 12 });
+            put(B, 'white', 'rook', 7, 6); put(B, 'black', 'rook', 0, 1);
+            for (const left of [3, 0]) {
+                expect(R.cast(B, 'white', 'leak')).toBeTruthy();
+                expect(B.sides.black.hero.mana).toBe(left);
+                R.pass(B); R.pass(B);
+            }
+            expect(R.canCast(B, 'white', 'leak')).toBe('The enemy hero has no mana');
+            expect(B.sides.white.hero.mana).toBe(30);
+        });
+        test('Mind Control turns a piece until the battle ends, and its owner loses it only if it falls', () => {
+            const set = o => { const B = duel({ pow: 15, skills: { wisdom: 3 }, mana: 99, ...o }); put(B, 'white', 'rook', 7, 6); put(B, 'black', 'rook', 2, 2); put(B, 'black', 'pawn', 5, 2); put(B, 'black', 'pawn', 6, 7); return B; };
+            const B = set(), was = R.boardValue(B, 'white'), foe = R.boardValue(B, 'black');
+            expect(has(R.targets(set({ pow: 14 }), 'white', 'control'), 2, 2)).toBe(false);
+            const k = R.heroPieces(B, 'black')[0];
+            expect(has(R.targets(B, 'white', 'control'), k.x, k.y)).toBe(false);
+            expect(R.cast(B, 'white', 'control', { x: 2, y: 2 })).toBeTruthy();
+            const p = R.at(B, 2, 2);
+            expect(p).toMatchObject({ color: 'white', icon: 'whiteRook.png', cid: null, stolen: 'rook' });
+            expect([R.pieceValue(p), R.movesOf(B, p)]).toEqual([5, []]);
+            expect([R.boardValue(B, 'white'), R.boardValue(B, 'black')]).toEqual([was, foe - 5]);
+            R.pass(B);
+            expect(R.move(B, { x: 5, y: 2 }, { x: 5, y: 3 })).toBeTruthy();
+            expect(has(R.movesOf(B, p), 2, 3)).toBe(true);
+            expect(B.sides.black.fallen).toEqual([]);
+            // a Pawn marches the other way from then on, and falls for its owner
+            const P = set();
+            R.cast(P, 'white', 'control', { x: 5, y: 2 });
+            const q = R.at(P, 5, 2);
+            R.pass(P);
+            put(P, 'black', 'queen', 5, 0);
+            R.pass(P);
+            expect(R.movesOf(P, q)).toEqual([{ x: 5, y: 1 }]);
+            R.pass(P);
+            expect(R.move(P, { x: 5, y: 0 }, { x: 5, y: 2 })).toBeTruthy();
+            expect([P.sides.white.fallen, P.sides.black.fallen]).toEqual([[], ['pawn']]);
+            // taken back by its owner
+            const T = set();
+            T.sides.black.hero.pow = 15; T.sides.black.hero.skills = { wisdom: 3 };
+            R.cast(T, 'white', 'control', { x: 2, y: 2 });
+            R.pass(T);
+            expect(R.cast(T, 'black', 'control', { x: 2, y: 2 })).toBeTruthy();
+            expect(R.at(T, 2, 2)).toMatchObject({ color: 'black', cid: 'rook' });
+            expect(R.at(T, 2, 2).stolen).toBeUndefined();
+        });
+        test('Mass Haste hurries every piece worth 3 points or more but no hero, for 1 turn plus 1 for every 10 Power', () => {
+            for (const [pow, turns] of [[9, 1], [10, 2], [20, 3]]) {
+                const B = duel({ pow }), r = put(B, 'white', 'rook', 0, 5), h = put(B, 'white', 'horse', 6, 5), c = put(B, 'white', 'clown', 3, 5);
+                put(B, 'black', 'rook', 2, 3); put(B, 'black', 'pawn', 7, 1);
+                expect(R.cast(B, 'white', 'masshaste').hits).toHaveLength(2);
+                expect([r, h, c, ...R.heroPieces(B, 'white')].map(p => R.hasteLeft(B, p))).toEqual([turns, turns, 0, 0]);
+                expect(has(R.movesOf(B, r), 1, 4)).toBe(true);
+                expect(has(R.movesOf(B, r), 2, 3)).toBe(false); // no captures
+                for (let i = 1; i < turns; i++) { R.pass(B); R.pass(B); expect(has(R.movesOf(B, r), 1, 4)).toBe(true); }
+                R.pass(B); R.pass(B);
+                expect(has(R.movesOf(B, r), 1, 4)).toBe(false);
+            }
+            const B = duel();
+            put(B, 'white', 'clown', 3, 5); put(B, 'black', 'pawn', 7, 1);
+            expect(R.canCast(B, 'white', 'masshaste')).toBe('No piece worth 3 points');
+        });
+        test('a Polymorphed or promoted piece under Mind Control is what it really is', () => {
+            const B = duel({ pow: 60, skills: { wisdom: 3 }, mana: 200 });
+            put(B, 'white', 'rook', 7, 6); put(B, 'black', 'rook', 2, 2); put(B, 'black', 'pawn', 5, 3);
+            const c = put(B, 'black', 'cyborg', 1, 5);
+            R.cast(B, 'white', 'polymorph', { x: 2, y: 2 }); R.pass(B); R.pass(B);
+            R.cast(B, 'white', 'control', { x: 2, y: 2 });
+            expect(R.at(B, 2, 2)).toMatchObject({ icon: 'whiteRook.png', stolen: 'rook' });
+            R.pass(B);
+            R.move(B, { x: 1, y: 5 }, { x: 1, y: 7 });
+            expect(R.at(B, 1, 7).uid).toBe(c.uid);
+            R.cast(B, 'white', 'control', { x: 1, y: 7 });
+            expect(R.at(B, 1, 7)).toMatchObject({ icon: 'whiteJuggernaut.png', stolen: 'cyborg' });
         });
         test('games saved with the old spells get the new ones', () => {
             const G = game({ hero: 'Aldous' }), h = first(G), t = Object.values(G.towns)[0];
