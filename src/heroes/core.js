@@ -1099,7 +1099,10 @@
         }
         return G;
     }
-    function castMapSpell(G, h, id) {
+    // The towns a hero can be taken to, the nearest first
+    const portalTowns = (G, h) => townsOf(G, h.owner).filter(q => !heroAt(G, q.x, q.y)).sort((a, b) => cheb(h.x, h.y, a.x, a.y) - cheb(h.x, h.y, b.x, b.y));
+    // `to` is the id of the town picked for Town Portal
+    function castMapSpell(G, h, id, to) {
         const s = D.SPELLS[id], cost = spellCost(h, id);
         if (wisdomFor(h, id)) return { ok: false, text: `${wisdomFor(h, id)}.` };
         if (s.where !== 'map' || !knownSpells(h).includes(id) || h.mana < cost) return { ok: false, text: 'Not enough mana.' };
@@ -1108,15 +1111,32 @@
             if (h.fleetDay === G.day) return { ok: false, text: 'Only once a day.' };
             h.fleetDay = G.day; h.move += 500;
         }
-        if (id === 'portal') {
-            const t = townsOf(G, h.owner).filter(q => !heroAt(G, q.x, q.y)).sort((a, b) => cheb(h.x, h.y, a.x, a.y) - cheb(h.x, h.y, b.x, b.y))[0];
+        let found = '';
+        if (id === 'prospect') {
+            if (h.prospectDay === G.day) return { ok: false, text: 'Only once a day.' };
+            const res = pick(G, D.RARE), n = D.prospectCount(stat(h, 'pow'));
+            h.prospectDay = G.day;
+            gain(G.players[h.owner], { [res]: n });
+            found = ` and finds ${n} ${res === 'gems' && n === 1 ? 'gem' : res}`;
+        }
+        if (id === 'conscription') {
+            if (h.conscriptDay === G.day) return { ok: false, text: 'Only once a day.' };
+            const cid = D.FACTIONS[G.players[h.owner].faction].tiers[0], c = D.CREATURES[cid];
+            const n = Math.min(D.conscripts(stat(h, 'pow')), roomFor(h, cid));
+            if (n < 1) return { ok: false, text: `Not enough Leadership for ${c.plural}.` };
+            if (!addToArmy(h.army, cid, n)) return { ok: false, text: `No free place in the army for ${c.plural}.` };
+            h.conscriptDay = G.day;
+            found = ` and ${n} ${n === 1 ? `${c.name} joins` : `${c.plural} join`} the army`;
+        }
+        if (id === 'portal' || id === 'townportal') {
+            const free = portalTowns(G, h), t = id === 'portal' ? free[0] : free.find(q => q.id === to);
             if (!t) return { ok: false, text: 'No free town to travel to.' };
             h.x = t.x; h.y = t.y;
             reveal(G, h.owner, h.x, h.y, sightOf(h));
             visitTown(G, h, t);
         }
         h.mana -= cost;
-        return { ok: true, text: `${h.name} casts ${s.name}.` };
+        return { ok: true, text: `${h.name} casts ${s.name}${found}.` };
     }
 
     // ---- Computer players ----
@@ -1869,7 +1889,7 @@
         buildingInfo, hasBuilding, buildStatus, build, weeklyGrowth, hallIncome, mageLevel, wallLevel, recruit, affordable, buyDwelling,
         flood, pathFrom, findPath, planPath, stepCost, stepHero, openChest,
         battleContext, initiatives, playsFirst, defenderArmy, defenderOwner, defenderName, defenderPower, attackerPower, autoResolve, finishBattle, surrenderCost,
-        neutralMood, joinOffer, joinArmy, letFlee, dismissHero, castMapSpell,
+        neutralMood, joinOffer, joinArmy, letFlee, dismissHero, castMapSpell, portalTowns,
         week, dayOfWeek, dateText, endTurn, checkEliminated, aiTurn, aiTown, newGame,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

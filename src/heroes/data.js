@@ -266,7 +266,10 @@
         stone: { name: 'Stone Wall', level: 1, mana: 5, where: 'battle', target: 'empty', text: p => `Walls off an empty square for ${turns(wallTurns(p))}. Nothing can enter it, but pieces that jump can pass over.` },
         clairvoyance: { name: 'Clairvoyance', level: 1, mana: 20, where: 'battle', target: 'none', text: () => 'Takes the battle back to the start of your previous turn, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
         polymorph: { name: 'Polymorph', level: 1, mana: 10, where: 'battle', target: 'enemy', text: (p, more) => `Turns one enemy piece into a Knight for ${turns(morphTurns(p) + (more || 0))}. Heroes are immune.` },
+        swap: { name: 'Swap', level: 1, mana: 10, where: 'battle', target: 'two-allies', text: () => 'Two of your pieces trade places, however far apart they are. Neither can move again this turn. Not for heroes.' },
+        silence: { name: 'Silence', level: 1, mana: 10, where: 'battle', target: 'none', text: () => 'The enemy hero cannot cast a spell on their next turn.' },
         sight: { name: 'Eagle Sight', level: 1, mana: 4, where: 'map', text: () => 'Reveals the land around your hero, 12 tiles out.' },
+        prospect: { name: 'Prospect', level: 1, mana: 6, where: 'map', text: p => `Finds ${prospectCount(p)} of a random rare resource: mercury, sulfur, crystal or gems. Once a day.` },
         fireball: { name: 'Fireball', level: 2, mana: 20, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(fireLimit(p))}. Heroes are immune.` },
         sword: { name: 'Magic Sword', level: 2, mana: 10, where: 'battle', target: 'enemy', text: (p, more) => `Destroys one enemy piece worth up to ${fmt(swordLimit(p) + (more || 0))}. Heroes are immune.` },
         storm: { name: 'Magic Storm', level: 2, mana: 20, where: 'battle', target: 'area', text: (p, more) => `Destroys every enemy piece worth up to ${fmt(boltLimit(p) + (more || 0))} in a 2 by 2 area. Heroes are immune.` },
@@ -274,6 +277,9 @@
         flash: { name: 'Flash', level: 2, mana: 10, where: 'battle', target: 'piece-then-empty', text: p => `Moves any piece on the board but the enemy hero up to ${squares(blinkRange(p))} in a straight or diagonal line onto an empty square, jumping over anything. Your piece cannot move again this turn, and an enemy piece cannot be captured this turn.` },
         brood: { name: 'Myrmecology 2', level: 2, mana: 15, where: 'battle', target: 'empty', text: (p, more) => { const n = broodCount(p) + (more || 0); return `Summons ${n === 1 ? 'a Queen Bug on an empty square of your choice. She can lay Ants from your next turn on and fights' : `${n} Queen Bugs, the first on an empty square of your choice and the rest on random ones. They can lay Ants from your next turn on and fight`} until the battle ends. Ants laid on the enemy half march back toward your side.`; } },
         astrology: { name: 'Astrology', level: 2, mana: 30, where: 'battle', target: 'none', text: () => 'Takes the battle two of your turns back, fallen pieces and spells included. You do not get your mana back, and you cannot cast again this turn.' },
+        martyr: { name: 'Martyr', level: 2, mana: 15, where: 'battle', target: 'ally', text: () => 'Choose one of your pieces. If it is captured on the next enemy turn, the piece that captured it is destroyed too. Not for heroes, and enemy heroes are immune.' },
+        leak: { name: 'Mana Leak', level: 2, mana: 10, where: 'battle', target: 'none', text: p => `The enemy hero loses ${leakMana(p)} mana.` },
+        conscription: { name: 'Conscription', level: 2, mana: 12, where: 'map', text: p => `Adds ${conscripts(p)} of your race's cheapest creature to your army, as far as Leadership allows. Once a day.` },
         fleet: { name: 'Fleet Road', level: 2, mana: 8, where: 'map', text: () => 'Gives your hero 500 movement. Once a day.' },
         apocalypse: { name: 'Magicopalypse', level: 3, mana: 30, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(boltLimit(p))} in a 4 by 4 area. Heroes are immune.` },
         death: { name: 'Death', level: 3, mana: 50, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(deathLimit(p))}. Heroes are immune.` },
@@ -282,6 +288,8 @@
         incinerate: { name: 'Incinerate', level: 3, mana: 30, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(burnLimit(p))}. Heroes are immune.` },
         revive: { name: 'Revive', level: 3, mana: 40, where: 'battle', target: 'none', text: () => 'Your strongest fallen piece returns on a random empty square. It can move from your next turn on.' },
         swords: { name: 'Storm of Swords', level: 3, mana: 15, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(swordLimit(p))} in a 2 by 2 area. Heroes are immune.` },
+        control: { name: 'Mind Control', level: 3, mana: 50, where: 'battle', target: 'enemy', text: p => `One enemy piece worth up to ${fmt(controlLimit(p))} fights for you until the battle ends. It can move from your next turn on. Heroes are immune.` },
+        townportal: { name: 'Town Portal', level: 3, mana: 20, where: 'map', text: () => 'Takes your hero to any free town of yours. You choose which.' },
         portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
     };
     function boltLimit(p) { return (10 + p) / 10; }
@@ -289,6 +297,7 @@
     function swordLimit(p) { return (5 + p) / 5; }
     function burnLimit(p) { return (45 + p) / 10; }
     function deathLimit(p) { return (2 + p) / 2; }
+    function controlLimit(p) { return (10 + p) / 5; }
     function freezeLimit(p) { return (10 + p) / 5; }
     const FREEZE_TURNS = 3;
     const HASTE_FROM = 3; // points a piece must be worth to be hasted
@@ -297,6 +306,9 @@
     function broodCount(p) { return 1 + Math.floor(p / 4); }
     function wallTurns(p) { return 1 + Math.floor(p / 4); }
     function morphTurns(p) { return 1 + Math.floor(p / 5); }
+    function prospectCount(p) { return 1 + Math.floor(p / 5); }
+    function leakMana(p) { return 5 + p; }
+    function conscripts(p) { return 1 + Math.floor(p / 5); }
     function turns(n) { return n === 1 ? '1 enemy turn' : `${n} enemy turns`; }
     function squares(n) { return n === 1 ? '1 square' : `${n} squares`; }
     function blinkRange(p) { return Math.floor((10 + p) / 10); }
@@ -400,7 +412,7 @@
     const api = {
         RESOURCES, RARE, WORTH, CREATURES, ROAMING, levelOf, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, UTOPIA, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, broodCount, blinkRange, wallTurns, morphTurns,
+        boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, controlLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, broodCount, blinkRange, wallTurns, morphTurns, prospectCount, leakMana, conscripts,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

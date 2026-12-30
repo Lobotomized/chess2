@@ -809,7 +809,16 @@
             }).join('') || '<p>No spells yet. Spell towers and shrines teach them.</p>'}
             <div class="row end"><button class="btn" data-close="">Close</button></div>`, { cls: 'book' }).done;
         if (!v) return;
-        const r = C.castMapSpell(G, h, v);
+        let to;
+        if (v === 'townportal') {
+            const towns = C.portalTowns(G, h);
+            if (!towns.length) { toast('No free town to travel to.'); return; }
+            to = await dialog(`<h2>Town Portal</h2><p class="dim">Where should ${esc(h.name)} go? The nearest town comes first.</p>
+                ${towns.map(t => `<button class="pick" data-close="${t.id}">${U.spellImg('townportal')}<span><b>${esc(t.name)}</b>${D.FACTIONS[t.faction].name}</span></button>`).join('')}
+                <div class="row end"><button class="btn" data-close="">Cancel</button></div>`).done;
+            if (!to) return;
+        }
+        const r = C.castMapSpell(G, h, v, to);
         toast(esc(r.text));
         if (r.ok) { sound('spell'); path = null; slide.delete(h.id); center(h); }
         update();
