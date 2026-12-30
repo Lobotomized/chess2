@@ -322,7 +322,7 @@
         });
     }
     function spell(id) {
-        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', stone: '#a3a8a8', clairvoyance: '#7fb8ff', polymorph: '#ff9aaa', blink: '#b79ad6', sight: '#e8c48f', fleet: '#a5c96a', fireball: '#f0703a', sword: '#a3a8a8', storm: '#8f7fe0', freeze: '#9fd8ec', flash: '#f7e27a', brood: '#6f9a4a', apocalypse: '#6a4fb8', death: '#5c4d49', swarm: '#4d7a3a', winter: '#7fb8ff', incinerate: '#d8432f', revive: '#ff9aaa', swords: '#7d8794', astrology: '#5b6fc0', portal: '#7fd0c0', swap: '#f2a65a', silence: '#8a93b8', prospect: '#c99a5b', martyr: '#d86a5a', leak: '#5fa0e0', conscription: '#a5c96a', control: '#8f5fc0', townportal: '#5b8fc0' }[id];
+        const col = { bolt: '#f7c948', haste: '#f4a340', ants: '#a5c96a', stone: '#a3a8a8', clairvoyance: '#7fb8ff', polymorph: '#ff9aaa', blink: '#b79ad6', sight: '#e8c48f', fleet: '#a5c96a', fireball: '#f0703a', sword: '#a3a8a8', storm: '#8f7fe0', freeze: '#9fd8ec', flash: '#f7e27a', brood: '#6f9a4a', apocalypse: '#6a4fb8', death: '#5c4d49', swarm: '#4d7a3a', winter: '#7fb8ff', incinerate: '#d8432f', revive: '#ff9aaa', swords: '#7d8794', astrology: '#5b6fc0', portal: '#7fd0c0', swap: '#f2a65a', silence: '#8a93b8', prospect: '#c99a5b', martyr: '#d86a5a', leak: '#5fa0e0', conscription: '#a5c96a', control: '#8f5fc0', masshaste: '#e07a3a', townportal: '#5b8fc0' }[id];
         return sprite('spell-' + id, 48, 48, p => {
             p.oval(24, 24, 21, 21, col);
             ({
@@ -354,6 +354,7 @@
                 martyr: () => p.path('M24 40 Q10 32 10 13 L24 8 L38 13 Q38 32 24 40 Z', '#fff', 2.2).poly([[24, 14], [27, 21], [34, 22], [29, 27], [30, 34], [24, 30], [18, 34], [19, 27], [14, 22], [21, 21]], '#f7c948', 1.8),
                 leak: () => p.path('M20 8 Q33 22 31 29 Q29 36 20 36 Q11 36 9 29 Q7 22 20 8 Z', '#fff', 2.2).path('M35 24 Q41 32 40 36 Q39 40 35 40 Q31 40 30 36 Q29 32 35 24 Z', '#b79ad6', 2),
                 conscription: () => { for (const [x, y] of [[14, 19], [34, 19], [24, 14]]) p.path(`M${x - 8} ${y + 21} Q${x - 3} ${y + 14} ${x - 3} ${y + 5} H${x + 3} Q${x + 3} ${y + 14} ${x + 8} ${y + 21} Z`, '#fff', 2).oval(x, y, 5.5, 5.5, '#fff', 2); },
+                masshaste: () => { for (const [x, y] of [[19, 13], [13, 24], [19, 35]]) p.poly([[x, y - 5], [x + 8, y - 5], [x + 14, y], [x + 8, y + 5], [x, y + 5], [x + 5, y]], '#fff', 2); },
                 control: () => p.path('M14 40 V31 Q9 27 9 20 Q10 9 23 9 Q36 9 37 21 L40 28 H36 V34 H29 V40 Z', '#fff', 2.2).path('M23 15 Q31 15 30 21 Q29 27 23 26 Q18 25 19 21 Q20 18 24 20', null, 2.4),
                 townportal: () => p.path('M8 39 V18 H13 V22 H17 V13 H22 V17 H26 V13 H31 V22 H35 V18 H40 V39 Z', '#fff', 2.2).path('M18 39 V31 a6 6 0 0 1 12 0 V39 Z', '#b79ad6', 2),
                 portal: () => p.path('M14 38 V22 a10 10 0 0 1 20 0 V38 Z', '#fff', 2.2).path('M20 38 V25 a4 4 0 0 1 8 0 V38', null, 2),

@@ -288,6 +288,7 @@
         incinerate: { name: 'Incinerate', level: 3, mana: 30, where: 'battle', target: 'enemy', text: p => `Destroys one enemy piece worth up to ${fmt(burnLimit(p))}. Heroes are immune.` },
         revive: { name: 'Revive', level: 3, mana: 40, where: 'battle', target: 'none', text: () => 'Your strongest fallen piece returns on a random empty square. It can move from your next turn on.' },
         swords: { name: 'Storm of Swords', level: 3, mana: 15, where: 'battle', target: 'area', text: p => `Destroys every enemy piece worth up to ${fmt(swordLimit(p))} in a 2 by 2 area. Heroes are immune.` },
+        masshaste: { name: 'Mass Haste', level: 3, mana: 30, where: 'battle', target: 'none', text: p => `${massHasteTurns(p) === 1 ? 'This turn' : `For ${massHasteTurns(p)} of your turns, this one included`}, all your pieces worth ${HASTE_FROM} points or more can also move like a queen, without capturing. Not for heroes.` },
         control: { name: 'Mind Control', level: 3, mana: 50, where: 'battle', target: 'enemy', text: p => `One enemy piece worth up to ${fmt(controlLimit(p))} fights for you until the battle ends. It can move from your next turn on. Heroes are immune.` },
         townportal: { name: 'Town Portal', level: 3, mana: 20, where: 'map', text: () => 'Takes your hero to any free town of yours. You choose which.' },
         portal: { name: 'Homeward Gate', level: 3, mana: 14, where: 'map', text: () => 'Takes your hero to your nearest free town.' },
@@ -302,6 +303,7 @@
     const FREEZE_TURNS = 3;
     const HASTE_FROM = 3; // points a piece must be worth to be hasted
     function hasteTurns(p) { return 2 + Math.floor(p / 5); }
+    function massHasteTurns(p) { return 1 + Math.floor(p / 10); }
     function antCount(p) { return 1 + Math.floor(p / 3); }
     function broodCount(p) { return 1 + Math.floor(p / 4); }
     function wallTurns(p) { return 1 + Math.floor(p / 4); }
@@ -412,7 +414,7 @@
     const api = {
         RESOURCES, RARE, WORTH, CREATURES, ROAMING, levelOf, LEADERS, TERRAINS, FACTIONS, BUILDINGS, DWELLINGS, SKILLS, SKILL_RANKS, SPELLS,
         ARTIFACTS, ARTIFACT_PRICES, UTOPIA, SLOTS, STAT_NAMES, STAT_STEP, PLAYER_COLORS, DIFFICULTY, artifactText,
-        boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, controlLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, antCount, broodCount, blinkRange, wallTurns, morphTurns, prospectCount, leakMana, conscripts,
+        boltLimit, fireLimit, swordLimit, burnLimit, deathLimit, freezeLimit, controlLimit, FREEZE_TURNS, HASTE_FROM, hasteTurns, massHasteTurns, antCount, broodCount, blinkRange, wallTurns, morphTurns, prospectCount, leakMana, conscripts,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HeroesData = api;

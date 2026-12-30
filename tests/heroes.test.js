@@ -647,7 +647,7 @@ describe('adventure rules', () => {
     test('creatures only join for their price in gold, and only as many as fit', () => {
         const G = game(), h = first(G), m = Object.values(G.objects).find(o => o.type === 'monster'), ctx = C.battleContext(G, h, { monster: m });
         const price = D.CREATURES.knight.cost.gold;
-        h.skills = { diplomacy: 3 }; h.worn = []; h.lead = 20; h.army = [{ cid: 'rook', n: 3 }]; // room for 5 points
+        h.name = 'Nobody'; h.skills = { diplomacy: 3 }; h.worn = []; h.lead = 20; h.army = [{ cid: 'rook', n: 3 }]; // room for 5 points
         m.army = [{ cid: 'knight', n: 3 }]; m.temper = 0;
         expect(C.joinOffer(G, ctx)).toEqual({ army: [{ cid: 'knight', n: 2 }], gold: 2 * price, all: false });
         const p = G.players[0], rare = p.res.crystal;
@@ -1005,7 +1005,7 @@ describe('adventure rules', () => {
     test('Leadership limits the army: a Queen takes 9 points and a Pawn 1', () => {
         const G = game(), h = first(G), t = C.townsOf(G, 0)[0], p = G.players[0];
         p.res.gold = 1e6; p.res.gems = 100;
-        h.army = []; h.worn = []; h.lead = 20; t.stock = [50, 0, 0, 0, 5];
+        h.name = 'Nobody'; h.army = []; h.worn = []; h.lead = 20; t.stock = [50, 0, 0, 0, 5];
         expect(C.recruit(G, t, 4, 5, h)).toBe(2);
         expect(C.armyPoints(h.army)).toBe(18);
         expect(C.recruit(G, t, 0, 50, h)).toBe(2);
@@ -1739,8 +1739,8 @@ describe('battle board', () => {
             expect(R.at(B, 0, 6)).toMatchObject({ uid: r.uid });
             expect([B.sides.white.hero.mana, B.sides.black.hero.mana]).toEqual([20, 50]);
         });
-        test('the level 3 spells are the eight of the design', () => {
-            expect(Object.values(D.SPELLS).filter(q => q.level === 3 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Magicopalypse', 30], ['Death', 50], ['Myrmecology 3', 30], ['Winter in a Bottle', 30], ['Incinerate', 30], ['Revive', 40], ['Storm of Swords', 15], ['Mind Control', 50]]);
+        test('the level 3 spells are the nine of the design', () => {
+            expect(Object.values(D.SPELLS).filter(q => q.level === 3 && q.where === 'battle').map(q => [q.name, q.mana])).toEqual([['Magicopalypse', 30], ['Death', 50], ['Myrmecology 3', 30], ['Winter in a Bottle', 30], ['Incinerate', 30], ['Revive', 40], ['Storm of Swords', 15], ['Mass Haste', 30], ['Mind Control', 50]]);
         });
         test('Incinerate reaches 4.5 plus a tenth of Power, on one piece', () => {
             for (const [pow, n] of [[4, 1], [5, 2]]) {
@@ -2011,6 +2011,22 @@ describe('battle board', () => {
             expect(R.cast(T, 'black', 'control', { x: 2, y: 2 })).toBeTruthy();
             expect(R.at(T, 2, 2)).toMatchObject({ color: 'black', cid: 'rook' });
             expect(R.at(T, 2, 2).stolen).toBeUndefined();
+        });
+        test('Mass Haste hurries every piece worth 3 points or more but no hero, for 1 turn plus 1 for every 10 Power', () => {
+            for (const [pow, turns] of [[9, 1], [10, 2], [20, 3]]) {
+                const B = duel({ pow }), r = put(B, 'white', 'rook', 0, 5), h = put(B, 'white', 'horse', 6, 5), c = put(B, 'white', 'clown', 3, 5);
+                put(B, 'black', 'rook', 2, 3); put(B, 'black', 'pawn', 7, 1);
+                expect(R.cast(B, 'white', 'masshaste').hits).toHaveLength(2);
+                expect([r, h, c, ...R.heroPieces(B, 'white')].map(p => R.hasteLeft(B, p))).toEqual([turns, turns, 0, 0]);
+                expect(has(R.movesOf(B, r), 1, 4)).toBe(true);
+                expect(has(R.movesOf(B, r), 2, 3)).toBe(false); // no captures
+                for (let i = 1; i < turns; i++) { R.pass(B); R.pass(B); expect(has(R.movesOf(B, r), 1, 4)).toBe(true); }
+                R.pass(B); R.pass(B);
+                expect(has(R.movesOf(B, r), 1, 4)).toBe(false);
+            }
+            const B = duel();
+            put(B, 'white', 'clown', 3, 5); put(B, 'black', 'pawn', 7, 1);
+            expect(R.canCast(B, 'white', 'masshaste')).toBe('No piece worth 3 points');
         });
         test('a Polymorphed or promoted piece under Mind Control is what it really is', () => {
             const B = duel({ pow: 60, skills: { wisdom: 3 }, mana: 200 });

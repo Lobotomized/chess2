@@ -559,7 +559,7 @@
         if (C.abilityOf(foeHero(B, color)).silences === D.SPELLS[id].level) return `${foeHero(B, color).name} blocks level ${D.SPELLS[id].level} spells`;
         if (C.wisdomFor(h, id)) return C.wisdomFor(h, id);
         if (h.mana < costOf(B, color, id)) return 'Not enough mana';
-        if (id === 'haste' && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
+        if ((id === 'haste' || id === 'masshaste') && !targets(B, color, id).length) return `No piece worth ${D.HASTE_FROM} points`;
         if (id === 'silence' && !foeHero(B, color)) return 'No enemy hero to silence';
         if (id === 'leak' && !(foeHero(B, color) && foeHero(B, color).mana > 0)) return foeHero(B, color) ? 'The enemy hero has no mana' : 'No enemy hero to drain';
         if (id === 'martyr' && !targets(B, color, id).length) return 'No piece to choose';
@@ -611,13 +611,13 @@
         if (AREAS[id]) return rounded(AREAS[id].limit(C.stat(h, 'pow')) + C.spellBonus(h, id));
         if (id === 'control') return rounded(D.controlLimit(C.stat(h, 'pow')));
         if (id === 'freeze') return rounded(D.freezeLimit(C.stat(h, 'pow')));
-        return ['haste', 'polymorph', 'blink', 'flash', 'swap', 'martyr'].includes(id) ? Infinity : null;
+        return ['haste', 'masshaste', 'polymorph', 'blink', 'flash', 'swap', 'martyr'].includes(id) ? Infinity : null;
     }
     // The same in words, as it stands on the spell. Haste is the one with a least worth instead.
     function worthText(h, id) {
         const n = worthLimit(h, id);
         if (n === null) return '';
-        if (id === 'haste') return `${D.HASTE_FROM}+ points`;
+        if (id === 'haste' || id === 'masshaste') return `${D.HASTE_FROM}+ points`;
         return n === Infinity ? 'Any points' : `Up to ${n} ${n === 1 ? 'point' : 'points'}`;
     }
     // The squares such a spell covers when aimed at x, y. The area always fits on the board.
@@ -637,7 +637,7 @@
         if (KILLS[id]) return upTo(killLimit(h, id));
         if (id === 'freeze') return upTo(worthLimit(h, id)).filter(t => !frozenLeft(B, at(B, t.x, t.y)));
         if (id === 'control') return upTo(worthLimit(h, id)).filter(t => !stuckOn({ icon: at(B, t.x, t.y).icon, color }, t.y));
-        if (id === 'haste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
+        if (id === 'haste' || id === 'masshaste') return spots(mine(B, color).filter(p => p.cid !== 'hero' && !isResting(B, p) && pieceValue(p) >= D.HASTE_FROM));
         if (id === 'polymorph') return spots(mine(B, other(color)).filter(p => p.cid !== 'hero' && !/Knight\.png$/.test(p.icon)));
         if (id === 'stone' || id === 'brood') return spots(B.state.board.filter(s => !at(B, s.x, s.y)));
         if (AREAS[id]) return spots(B.state.board.filter(s => areaHits(B, color, id, s).length));
@@ -679,7 +679,11 @@
             areaHits(B, color, id, target).forEach(q => { if (AREAS[id].freezes) freeze(B, q); else kill(B, q); });
             hits = areaOf(id, target.x, target.y);
         } else if (id === 'haste') haste(B, p, B.ply + 2 * D.hasteTurns(pow) - 1);
-        else if (id === 'polymorph') morph(B, p, B.ply + 2 * (D.morphTurns(pow) + C.spellBonus(h, id)));
+        else if (id === 'masshaste') {
+            const until = B.ply + 2 * D.massHasteTurns(pow) - 1;
+            hits = targets(B, color, id);
+            for (const t of hits) { const q = at(B, t.x, t.y); haste(B, q, Math.max(until, B.hasted[q.uid] ? B.hasted[q.uid].until : 0)); }
+        } else if (id === 'polymorph') morph(B, p, B.ply + 2 * (D.morphTurns(pow) + C.spellBonus(h, id)));
         else if (id === 'stone') {
             B.state.board.splice(B.state.board.indexOf(square(B, target.x, target.y)), 1);
             B.stones.push({ x: target.x, y: target.y, until: B.ply + 2 * D.wallTurns(pow) });
@@ -828,7 +832,7 @@
         if (has('haste')) {
             const t = targets(B, color, 'haste').find(q => !hasteLeft(B, at(B, q.x, q.y)) && hasteThreat(B, at(B, q.x, q.y)));
             if (t) return cast(B, color, 'haste', { x: t.x, y: t.y });
-        }
+        } else if (has('masshaste') && targets(B, color, 'masshaste').some(q => !hasteLeft(B, at(B, q.x, q.y)) && hasteThreat(B, at(B, q.x, q.y)))) return cast(B, color, 'masshaste');
         if (has('revive') && D.CREATURES[strongestFallen(B, color)].pts >= 5) return cast(B, color, 'revive');
         // the most any of the killing spells can take, for the least mana
         const total = (id, t) => areaHits(B, color, id, t).reduce((n, p) => n + pieceValue(p), 0);
