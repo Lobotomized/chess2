@@ -90,7 +90,8 @@
         B.sides[attColor] = setup(att, 'att');
         B.sides[other(attColor)] = setup(def, 'def');
 
-        const wallRow = attColor === 'white' ? 3 : 4;
+        // the fifth rank as the defender counts, so the attacker has little room
+        const wallRow = attColor === 'white' ? 4 : 3;
         const cols = WALLS[opts.walls || 0];
         for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
             if (y === wallRow && cols.includes(x)) B.walls.push({ x, y });

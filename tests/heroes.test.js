@@ -1412,13 +1412,18 @@ describe('battle board', () => {
         expect(B.result.winner).toBe('att');
         expect(B.result.defLost).toEqual({ pig: 3 });
     });
+    test('castle walls stand on the fifth rank of the defender, whoever is the human', () => {
+        const rows = (att, def) => [1, 2, 3].map(walls => [...new Set(R.create(side([{ cid: 'pawn', n: 3 }], att), side([{ cid: 'pawn', n: 3 }], def), { walls }).walls.map(w => w.y))]);
+        expect(rows({ human: true }, {})).toEqual([[4], [4], [4]]); // Black defends, from the top
+        expect(rows({}, { human: true })).toEqual([[3], [3], [3]]); // White defends, from the bottom
+    });
     test('castle walls block slides until the catapult opens them', () => {
         const B = R.start(R.create(side([{ cid: 'rook', n: 2 }], { human: true }), side([{ cid: 'pawn', n: 3 }]), { walls: 1 }));
         expect(B.walls).toHaveLength(4);
         clearBoard(B);
         const rook = put(B, 'white', 'rook', 1, 5);
         put(B, 'black', 'pawn', 7, 1);
-        expect(R.movesOf(B, rook).some(m => m.x === 1 && m.y < 4)).toBe(false);
+        expect(R.movesOf(B, rook).some(m => m.x === 1 && m.y < 5)).toBe(false);
         const n = B.state.board.length;
         R.move(B, { x: 1, y: 5 }, { x: 0, y: 5 }); R.move(B, { x: 7, y: 1 }, { x: 7, y: 2 });
         const r = R.move(B, { x: 0, y: 5 }, { x: 1, y: 5 });
