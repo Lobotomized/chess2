@@ -534,9 +534,10 @@
     function quickFinish(B, rnd) {
         const power = c => {
             const s = B.sides[c];
-            return (boardValue(B, c) + (s.leader ? D.LEADERS[s.leader].worth : 0)) * C.heroFactor(s.hero);
+            const walls = c === B.attColor ? 0 : B.walls.length; // the defender fights behind them
+            return (boardValue(B, c) + (s.leader ? D.LEADERS[s.leader].worth : 0)) * C.heroFactor(s.hero) * (1 + 0.04 * walls);
         };
-        const w = power('white') * (0.92 + rnd() * 0.16), b = power('black') * (1 + (B.attColor === 'white' ? 0.04 * B.walls.length : 0));
+        const w = power('white') * (0.92 + rnd() * 0.16), b = power('black');
         const winner = w >= b ? 'white' : 'black';
         const r = Math.min(w, b) / Math.max(w, b, 0.01);
         const list = mine(B, winner).filter(p => p.cid && p.cid !== 'hero').map(p => p.cid).sort((p, q) => valueOf(p) - valueOf(q));

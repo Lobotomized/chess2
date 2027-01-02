@@ -1417,6 +1417,17 @@ describe('battle board', () => {
         expect(rows({ human: true }, {})).toEqual([[4], [4], [4]]); // Black defends, from the top
         expect(rows({}, { human: true })).toEqual([[3], [3], [3]]); // White defends, from the bottom
     });
+    test('Quick finish counts the walls for the defender, whoever is the human', () => {
+        const winner = (att, def, walls) => {
+            const B = R.start(R.create(side([{ cid: 'rook', n: 5 }], att), side([{ cid: 'rook', n: 4 }], def), { walls }));
+            R.quickFinish(B, () => 0.5);
+            return B.result.winner;
+        };
+        for (const [att, def] of [[{ human: true }, {}], [{}, { human: true }]]) {
+            expect(winner(att, def, 0)).toBe('att');
+            expect(winner(att, def, 3)).toBe('def');
+        }
+    });
     test('castle walls block slides until the catapult opens them', () => {
         const B = R.start(R.create(side([{ cid: 'rook', n: 2 }], { human: true }), side([{ cid: 'pawn', n: 3 }]), { walls: 1 }));
         expect(B.walls).toHaveLength(4);
