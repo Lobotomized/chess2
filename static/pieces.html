@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chess 2 - Pieces</title>
     <link rel="stylesheet" href="/src/main.css">
+    <link rel="stylesheet" href="/src/topBar.css">
     <style>        
         /* Chess-inspired variables */
         @import url('https://fonts.googleapis.com/css2?family=Lilita+One&family=Quicksand:wght@500;700&display=swap');
@@ -50,75 +51,6 @@
             z-index: -1;
         }
 
-        /* Navigation - Chess piece inspired */
-        nav {
-            width: 100%;
-            background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(10px);
-            padding: 0;
-            display: flex;
-            flex-direction: column;
-            border-bottom: 4px solid #4a382e;
-            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
-            position: relative;
-            z-index: 100;
-        }
-
-        .nav-links {
-            display: flex;
-            justify-content: center;
-            flex-wrap: wrap;
-            padding: 12px 0;
-            width: 100%;
-        }
-        
-        .hamburger-menu {
-            display: none;
-            cursor: pointer;
-            padding: 15px;
-            align-self: flex-end;
-        }
-        
-        .hamburger-menu span {
-            display: block;
-            width: 25px;
-            height: 3px;
-            background-color: #ffffff;
-            margin: 5px 0;
-            transition: 0.4s;
-        }
-        
-        nav a {
-            color: #ffffff;
-            text-shadow: none;
-            text-decoration: none;
-            margin: 0 10px;
-            font-size: 26px;
-            font-weight: bold;
-            text-transform: uppercase;
-            flex-shrink: 0;
-            padding: 6px 12px;
-            border: 2px solid transparent;
-            border-radius: 12px;
-            transition: all 0.3s ease;
-            position: relative;
-            display: flex;
-            align-items: center;
-        }
-        nav a .icon { height: 32px; }
-        nav a:hover {
-            color: var(--selected);
-            background: rgba(240, 217, 181, 0.1);
-            border-color: var(--board-light);
-            transform: translateY(2px);
-            border-bottom-width: 4px;
-        }
-        nav a.active {
-            color: var(--selected);
-            background: rgba(247, 233, 142, 0.2);
-            border-color: var(--selected);
-            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
-        }
-        
         .icon {
     
     height: 64px;
@@ -212,41 +144,6 @@
                 background-size: 60px 60px;
             }
             
-            nav {
-                padding: 0;
-                width: 100%;
-                overflow: visible;
-            }
-            
-            .hamburger-menu {
-                display: block;
-            }
-            
-            .nav-links {
-                display: none;
-                flex-direction: column;
-                padding: 0;
-            }
-            
-            .nav-links.active {
-                display: flex;
-            }
-            
-            nav a {
-                font-size: 28px;
-                margin: 0;
-                padding: 15px;
-                white-space: normal;
-                width: 100%;
-                box-sizing: border-box;
-                border-top: 1px solid rgba(255,255,255,0.1);
-                justify-content: flex-start;
-            }
-            
-            nav::after {
-                display: none;
-            }
-            
             .container {
                 width: 92%;
                 max-width: 92%;
@@ -333,29 +230,10 @@
             if(screen) screen.style.display = 'none';
         });
     </script>
-    <nav>
-        <div class="hamburger-menu" onclick="toggleMenu()">
-            <span></span>
-            <span></span>
-            <span></span>
-        </div>
-        <div class="nav-links" id="navLinks">
-            <a href="/"><img src="/static/lg/whitePawn.png" class="icon"> Main Menu</a>
-            <a href="/lobby"><img src="/static/lg/whiteKing.png" class="icon"> Lobby</a>
-            <a href="/hotseat-menu"><img src="/static/lg/whiteRicar.png" class="icon"> Hotseat</a>
-            <a href="/rpg.html"><img src="/static/lg/whiteGeneral.png" class="icon"> RPG</a>
-            <a href="/campaign"><img src="/static/lg/whiteHorse.png" class="icon"> Campaign</a>
-            <a href="/pieces" class="active"><img src="/static/lg/whitePikeman.png" class="icon"> Pieces</a>
-            <a href="/customMaps"><img src="/static/lg/whiteShroom.png" class="icon"> Custom Maps</a>
-            <a href="/create-board"><img src="/static/lg/whiteNorthernKing.png" class="icon"> Board Editor</a>
-        </div>
+    <nav class="top-bar" id="navLinks">
+        <a href="/"><img src="/static/lg/whitePawn.png" alt=""> Main Menu</a>
     </nav>
     <script src="/src/auth.js?v=1785418005330"></script>
-    <script>
-        function toggleMenu() {
-            document.getElementById('navLinks').classList.toggle('active');
-        }
-    </script>
 
     <div class="container">
         <h1><img src="/static/lg/whiteRicar.png" class="icon"> Crusaders <img src="/static/lg/blackClown.png" class="icon"></h1>
