@@ -25,8 +25,9 @@
         return starts.concat(contains);
     }
 
-    // isPicked(whiteUrl) says which picture is in use; onPick({ white, black }, name) runs on a tap
-    function create({ isPicked, onPick }) {
+    // isPicked(whiteUrl) says which picture is in use; onPick({ white, black }, name) runs on a tap.
+    // color() says which side to show; call refresh() when it changes
+    function create({ isPicked, onPick, color = () => 'white' }) {
         const node = document.createElement('div');
         node.className = 'pieceLibrary';
         node.innerHTML = `
@@ -43,8 +44,12 @@
         grid.addEventListener('scroll', () => { scrolled = grid.scrollTop; });
 
         function refresh() {
-            grid.querySelectorAll('.libraryTile').forEach(tile =>
-                tile.setAttribute('aria-pressed', isPicked(urls(tile.dataset.id).white)));
+            grid.querySelectorAll('.libraryTile').forEach(tile => {
+                const pair = urls(tile.dataset.id);
+                tile.setAttribute('aria-pressed', isPicked(pair.white));
+                const img = tile.querySelector('img');
+                if (img.getAttribute('src') !== pair[color()]) img.src = pair[color()];
+            });
         }
 
         function message(text) {
@@ -67,7 +72,7 @@
                 const img = document.createElement('img');
                 img.loading = 'lazy';
                 img.alt = '';
-                img.src = urls(id).white;
+                img.src = urls(id)[color()];
                 const label = document.createElement('span');
                 label.textContent = name;
                 tile.append(img, label);
