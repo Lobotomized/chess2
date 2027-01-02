@@ -1,6 +1,8 @@
 /* Shared look for the menu screens: main menu, single player, hotseat setup,
    campaign, RPG menu, custom maps and lobby. Each page picks its backdrop with
-   --scene on <body>. */
+   --scene on <body>. The header links live in topBar.css, which other pages share. */
+
+@import url('/src/topBar.css');
 
 :root {
     --ink: #1c1311;
@@ -178,22 +180,6 @@ h2 { font-size: 1.75rem; }
 
 .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 
-.links > *, .top-bar a {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 46px;
-    padding: 6px 16px;
-    border: 0;
-    border-radius: 8px;
-    background: rgba(28, 19, 17, 0.82);
-    color: var(--bone);
-    text-decoration: none;
-    transition: background-color 0.15s, color 0.15s;
-}
-.links > *:hover, .top-bar a:hover { background: var(--bone); color: var(--ink); }
-.links img, .top-bar img { height: 30px; width: auto; }
-
 .primary, .quiet {
     display: inline-flex;
     align-items: center;
@@ -219,14 +205,6 @@ h2 { font-size: 1.75rem; }
 .quiet:hover { background: var(--lit); }
 
 /* ---- Inner pages ---- */
-
-.top-bar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-    padding: 14px 12px 0;
-}
 
 .page {
     width: min(100% - 28px, 960px);
@@ -399,9 +377,6 @@ a.row-title:hover { text-decoration: underline; }
 @media (min-width: 760px) { .lobby { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
 
 @media (max-width: 520px) {
-    .top-bar { gap: 6px; padding: 10px 8px 0; }
-    .top-bar a { padding: 6px 10px; gap: 5px; font-size: 1rem; }
-    .top-bar img { height: 24px; }
     .panel { padding: 18px; }
     .list-row { padding: 12px 14px; }
     .list-row.stack { flex-wrap: wrap; }

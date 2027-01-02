@@ -1,0 +1,37 @@
+/* The header links, the same on every page that has them. Pages with their own
+   palette and element styles load this too, so it sets everything it needs
+   and uses no page variables. */
+
+.links > *, .top-bar a {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 6px 16px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(28, 19, 17, 0.82);
+    color: #f6ebd0;
+    font: 700 18px/1.4 'Quicksand', 'Trebuchet MS', sans-serif;
+    text-decoration: none;
+    transition: background-color 0.15s, color 0.15s;
+}
+.links > *:hover, .top-bar a:hover { background: #f6ebd0; color: #1c1311; }
+.links img, .top-bar img { height: 30px; width: auto; margin: 0; }
+
+.top-bar {
+    box-sizing: border-box;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 14px 12px 0;
+}
+
+@media (max-width: 520px) {
+    .top-bar { gap: 6px; padding: 10px 8px 0; }
+    .top-bar a { padding: 6px 10px; gap: 5px; font-size: 16px; }
+    .top-bar img { height: 24px; }
+}
