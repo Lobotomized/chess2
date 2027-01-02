@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chess2-cache-v54';
+const CACHE_NAME = 'chess2-cache-v55';
 const urlsToCache = [
   '/',
   '/campaign.html',
