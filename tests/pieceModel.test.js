@@ -24,6 +24,16 @@ describe('easy editor piece model', () => {
         expect(M.paint([], 1, 2, slide, 4)).toBeNull();
     });
 
+    it('paints slides that only capture, in place of an ordinary slide the same way', () => {
+        const take = { ...brush, tool: 'slide', reach: 'here', kind: 'take' };
+        const moves = M.paint([], 0, -3, take, 4);
+        expect(moves).toEqual([{ type: 'blockable', repeat: true, x: 0, y: -1, limit: 3, takeOnly: true }]);
+        expect(M.kindOf(moves[0])).toBe('take');
+        expect(M.describeMoves(moves)).toEqual(['Slides up to 3 squares forward, only to capture']);
+        expect(M.paint(moves, 0, -3, { ...take, kind: 'both' }, 4)).toEqual([{ type: 'blockable', repeat: true, x: 0, y: -1, limit: 3 }]);
+        expect(M.paint(moves, 0, -3, take, 4)).toEqual([]);
+    });
+
     it('erases every move that reaches a square', () => {
         const queen = M.PRESETS[2].moves;
         expect(M.paint(queen, 0, -3, { ...brush, tool: 'erase' }, 4)).toHaveLength(7);

@@ -625,6 +625,9 @@
                                     <label>Limit (0 for no limit):</label>
                                     <input type="number" id="moveLimit" value="0" min="0">
                                 </div>
+                                <div style="margin-top: 5px;">
+                                    <label style="display: inline; cursor: pointer;"><input type="checkbox" id="moveTakeOnly"> Capture only (Cannot stop on empty squares)</label>
+                                </div>
                             </div>
 
                             <div style="margin-bottom: 15px;">
@@ -776,6 +779,7 @@
         const moveRepeatCheckbox = document.getElementById("moveRepeat");
         const moveLimitInput = document.getElementById("moveLimit");
         const moveImpotentCheckbox = document.getElementById("moveImpotent");
+        const moveTakeOnlyCheckbox = document.getElementById("moveTakeOnly");
         const addMoveBtn = document.getElementById("addMoveBtn");
         const paintOnBoardToggle = document.getElementById("paintOnBoardToggle");
         const paintOnBoardLabel = document.getElementById("paintOnBoardLabel");
@@ -1697,6 +1701,13 @@
                 moveImpotentCheckbox.parentElement.style.opacity = "1";
             }
         });
+        // A move can't be both "cannot take" and "only take"
+        moveImpotentCheckbox.addEventListener("change", () => {
+            if (moveImpotentCheckbox.checked) moveTakeOnlyCheckbox.checked = false;
+        });
+        moveTakeOnlyCheckbox.addEventListener("change", () => {
+            if (moveTakeOnlyCheckbox.checked) moveImpotentCheckbox.checked = false;
+        });
         // Initialize state
         moveTypeSelect.dispatchEvent(new Event("change"));
 
@@ -1718,6 +1729,10 @@
                 move.repeat = moveRepeatCheckbox.checked;
                 const limit = parseInt(moveLimitInput.value, 10);
                 if (limit > 0) move.limit = limit;
+                if (moveTakeOnlyCheckbox.checked) {
+                    move.takeOnly = true;
+                    delete move.impotent;
+                }
             }
 
             customPieceMoves.push(move);
@@ -1879,6 +1894,9 @@
                 }
                 if (move.impotent) {
                     text += ` [Impotent]`;
+                }
+                if (move.takeOnly) {
+                    text += ` [Capture only]`;
                 }
                 textSpan.textContent = text;
                 
@@ -2065,7 +2083,7 @@
                     
                     while (currX >= 0 && currX < 9 && currY >= 0 && currY < 9 && step <= limit) {
                         const targetSquare = previewBoard.children[currY * 9 + currX];
-                        targetSquare.style.background = "rgba(130, 151, 105, 0.5)";
+                        targetSquare.style.background = move.takeOnly ? "rgba(229, 62, 62, 0.5)" : "rgba(130, 151, 105, 0.5)";
                         currX += move.x;
                         currY += move.y;
                         step++;
@@ -2214,6 +2232,7 @@
             moveRepeatCheckbox.checked = true;
             moveLimitInput.value = "0";
             moveImpotentCheckbox.checked = false;
+            moveTakeOnlyCheckbox.checked = false;
             paintOnBoardToggle.checked = false;
             paintOnBoardToggle.dispatchEvent(new Event("change"));
             
@@ -2303,6 +2322,7 @@
             moveRepeatCheckbox.checked = true;
             moveLimitInput.value = "0";
             moveImpotentCheckbox.checked = false;
+            moveTakeOnlyCheckbox.checked = false;
             paintOnBoardToggle.checked = false;
             paintOnBoardToggle.dispatchEvent(new Event("change"));
             

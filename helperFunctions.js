@@ -1110,7 +1110,13 @@ function blockableSpecialFunction(properties) {
 
 
     if (!piece) {
-        square[flag] = true;
+        // A slide marked takeOnly passes over empty squares but can't stop on them
+        if (!move.takeOnly) {
+            square[flag] = true;
+        }
+        else if (secondFlag) {
+            square[secondFlag] = true;
+        }
         const props = {
             state:state,
             powerX:powerX+ directionX+missedSquareX,

@@ -181,7 +181,7 @@
 
     const choices = (label, action, value, options) => `
         <div class="choices" role="group" aria-label="${esc(label)}"><span class="label">${label}</span>
-            ${options.map(([key, text, off]) => button(text, action, key, `aria-pressed="${key === value}"${off ? ' disabled' : ''}`)).join('')}
+            ${options.map(([key, text]) => button(text, action, key, `aria-pressed="${key === value}"`)).join('')}
         </div>`;
 
     const select = (action, arg, value, options, label) =>
@@ -280,7 +280,7 @@
                     ${choices('Tool', 'tool', brush.tool, [['jump', 'Jump'], ['slide', 'Slide'], ['erase', 'Erase']])}
                     <p class="hint">${help}</p>
                     ${brush.tool === 'erase' ? '' : choices('On that square it can', 'kind', brush.kind,
-                        [['both', 'Move or capture'], ['move', 'Only move'], ['take', 'Only capture', sliding]])}
+                        [['both', 'Move or capture'], ['move', 'Only move'], ['take', 'Only capture']])}
                     ${sliding ? choices('How far', 'reach', brush.reach, [['far', 'Any distance'], ['here', 'Up to where I click']]) : ''}
                     ${choices('Also paint', 'mirror', brush.mirror, [['none', 'Just this'], ['sides', 'Left and right'], ['all', 'All around']])}
                     ${button('Clear all moves', 'clear-moves', undefined, `class="quiet"${piece.moves.length ? '' : ' disabled'}`)}
@@ -654,11 +654,7 @@
         },
 
         preset(i) { change(doc => { doc.piece.moves = M.togglePreset(doc.piece.moves, M.PRESETS[i]); }); },
-        tool(arg) {
-            S.brush.tool = arg;
-            if (arg === 'slide' && S.brush.kind === 'take') S.brush.kind = 'both';
-            render();
-        },
+        tool(arg) { S.brush.tool = arg; render(); },
         kind(arg) { S.brush.kind = arg; render(); },
         reach(arg) { S.brush.reach = arg; render(); },
         mirror(arg) { S.brush.mirror = arg; render(); },
