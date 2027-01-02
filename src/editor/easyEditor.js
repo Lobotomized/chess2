@@ -17,7 +17,7 @@
         doc: { piece: M.blankPiece(), editingId: null, note: '' },
         map: { name: '', cols: 8, rows: 8, removed: [], pieces: [] },
         brush: { tool: 'jump', kind: 'both', reach: 'far', mirror: 'none' },
-        imageTab: 'classic',
+        imageTab: PREVIEW ? 'classic' : 'library',
         place: { tool: 'place', color: 'white', source: 'classic', key: 'pawnImage' },
         mine: [], uploads: [],
         game: null, opponent: 'random', busy: false
@@ -233,7 +233,7 @@
             </div>
             <h2>Name and picture</h2>
             <input type="text" id="pieceName" class="name" placeholder="Name your piece" maxlength="40" value="${esc(piece.name)}" aria-label="Piece name">
-            ${choices('Pictures', 'image-tab', S.imageTab, [['classic', 'From the game'], ...(PREVIEW ? [] : [['library', 'Library']]), ['uploads', 'My pictures']])}
+            ${choices('Pictures', 'image-tab', S.imageTab, [...(PREVIEW ? [] : [['library', 'New']]), ['classic', 'From the game'], ['uploads', 'My pictures']])}
             ${S.imageTab === 'classic' ? `<div class="tiles">${classic}</div>` : S.imageTab === 'library' ? '<div id="library"></div>' : `${uploadForm}<div class="uploads">${uploads || '<p class="hint">No pictures of your own yet.</p>'}</div>`}`;
     }
 

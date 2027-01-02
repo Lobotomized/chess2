@@ -275,6 +275,9 @@
             filter: drop-shadow(2px 2px 2px rgba(0,0,0,0.4));
         }
 
+        #newPiecesContainer { padding: 10px; background: rgba(255,255,255,0.5); border-radius: 12px; border: 2px solid var(--border-color); }
+        #newPiecesContainer > p { margin: 0 0 10px; font-size: 16px; color: #000; }
+
         /* Pieces Panel */
         #pieces {
             display: none; /* Toggled by JS */
@@ -497,11 +500,15 @@
                     <button id="showWhite">White</button>
                     <button id="showBlack">Black</button>
                 </div>
-                <div class="row-controls" style="margin-top: 10px;" id="pieceTypeToggleControls">
+                <div class="row-controls imageTabs" style="margin-top: 10px;" id="pieceTypeToggleControls">
                     <button id="showStandardPieces" class="active-mode">Standard</button>
+                    <button id="showNewPieces">New</button>
                     <button id="showCustomPieces" style="display: none;">Custom</button>
                 </div>
                 <div id="imageContainer"></div>
+                <div id="newPiecesContainer" style="display: none;">
+                    <p>Tap a picture to make it a piece. You choose how it moves.</p>
+                </div>
                 <div id="customPiecesContainer" style="display: none;" class="image-grid-container"></div>
             </div>
 
@@ -529,8 +536,8 @@
                         <label style="display: block; font-size: 26px; border-bottom: 2px solid var(--board-dark); padding-bottom: 5px; margin-bottom: 15px;">1. Select Image</label>
                         
                         <div class="row-controls imageTabs" style="margin-bottom: 10px;">
-                            <button id="showClassicImageSelectBtn" class="active-mode">Classic</button>
-                            <button id="showLibraryImageSelectBtn">Library</button>
+                            <button id="showLibraryImageSelectBtn" class="active-mode">New</button>
+                            <button id="showClassicImageSelectBtn">Classic</button>
                             <button id="showCustomImageSelectBtn">Custom</button>
                         </div>
 
@@ -733,7 +740,7 @@
     <script src="/customEffects.js"></script>
 
     <script src="/src/auth.js?v=1785418005330"></script>
-    <script src="/src/editor/pieceLibrary.js?v=1"></script>
+    <script src="/src/editor/pieceLibrary.js?v=2"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             Auth.ensureAuthenticated();
@@ -2074,6 +2081,7 @@
             createPiecePanel.style.display = "block";
             chessboard.style.display = "none";
             previewBoard.style.display = "grid";
+            if (showLibraryImageSelectBtn.classList.contains("active-mode")) showImageTab("library");
             updatePreviewBoard();
         });
 
@@ -2361,19 +2369,40 @@
         showLibraryImageSelectBtn.addEventListener("click", () => showImageTab("library"));
         showCustomImageSelectBtn.addEventListener("click", () => showImageTab("custom"));
 
-        showStandardPiecesBtn.addEventListener("click", () => {
-            showStandardPiecesBtn.classList.add("active-mode");
-            showCustomPiecesBtn.classList.remove("active-mode");
-            imageContainer.style.display = "grid";
-            customPiecesContainer.style.display = "none";
-        });
+        showImageTab("library");
 
-        showCustomPiecesBtn.addEventListener("click", () => {
-            showCustomPiecesBtn.classList.add("active-mode");
-            showStandardPiecesBtn.classList.remove("active-mode");
-            imageContainer.style.display = "none";
-            customPiecesContainer.style.display = "grid";
+        // The same pictures in the Place Pieces menu. They have no moves yet, so a tap starts a new piece from one
+        const showNewPiecesBtn = document.getElementById("showNewPieces");
+        const newPiecesContainer = document.getElementById("newPiecesContainer");
+        let suggestedName = "";
+        const newPieces = PieceLibrary.create({
+            isPicked: () => false,
+            color: () => currentPieceColor,
+            onPick: ({ white, black }, name) => {
+                if (editingCustomPieceId) cancelEditPieceBtn.click(); // never change the piece being edited
+                pickLibraryImage(white, black);
+                if (!customPieceName.value.trim() || customPieceName.value === suggestedName) customPieceName.value = suggestedName = name;
+                showImageTab("library");
+                pieceLibrary.showPicked();
+                createPieceModeBtn.click();
+                createPiecePanel.scrollIntoView({ behavior: "smooth" });
+            }
         });
+        newPiecesContainer.appendChild(newPieces.node);
+
+        function showPieceTab(tab) {
+            showStandardPiecesBtn.classList.toggle("active-mode", tab === "standard");
+            showNewPiecesBtn.classList.toggle("active-mode", tab === "new");
+            showCustomPiecesBtn.classList.toggle("active-mode", tab === "custom");
+            imageContainer.style.display = tab === "standard" ? "grid" : "none";
+            newPiecesContainer.style.display = tab === "new" ? "block" : "none";
+            customPiecesContainer.style.display = tab === "custom" ? "grid" : "none";
+            if (tab === "new") newPieces.open();
+        }
+
+        showStandardPiecesBtn.addEventListener("click", () => showPieceTab("standard"));
+        showNewPiecesBtn.addEventListener("click", () => showPieceTab("new"));
+        showCustomPiecesBtn.addEventListener("click", () => showPieceTab("custom"));
 
         function updateCustomPiecesMenu(color = 'white') {
             if (customPieces.length > 0) {
@@ -2549,8 +2578,8 @@
         loadCustomPieces();
 
         // Event listeners for color buttons
-        showWhiteButton.addEventListener("click", () => { currentPieceColor = "white"; generateImages("white"); updateCustomPiecesMenu("white"); });
-        showBlackButton.addEventListener("click", () => { currentPieceColor = "black"; generateImages("black"); updateCustomPiecesMenu("black"); });
+        showWhiteButton.addEventListener("click", () => { currentPieceColor = "white"; generateImages("white"); updateCustomPiecesMenu("white"); newPieces.refresh(); });
+        showBlackButton.addEventListener("click", () => { currentPieceColor = "black"; generateImages("black"); updateCustomPiecesMenu("black"); newPieces.refresh(); });
         
         createBoardButton.addEventListener("click", () => {
             menu.style.display = "block";
