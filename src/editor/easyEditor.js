@@ -203,6 +203,12 @@
 
     // ---- Step 1: Look ----
 
+    // Kept between renders, so its search and scroll position survive a pick
+    const library = window.PieceLibrary && PieceLibrary.create({
+        isPicked: white => S.doc.piece.imageUrl === white,
+        onPick: ({ white, black }) => change(doc => Object.assign(doc.piece, { imageName: white, imageUrl: white, blackImageUrl: black }))
+    });
+
     function lookStep() {
         const { piece } = S.doc;
         const classic = M.PIECES.map(p =>
@@ -227,8 +233,8 @@
             </div>
             <h2>Name and picture</h2>
             <input type="text" id="pieceName" class="name" placeholder="Name your piece" maxlength="40" value="${esc(piece.name)}" aria-label="Piece name">
-            ${choices('Pictures', 'image-tab', S.imageTab, [['classic', 'From the game'], ['uploads', 'My pictures']])}
-            ${S.imageTab === 'classic' ? `<div class="tiles">${classic}</div>` : `${uploadForm}<div class="uploads">${uploads || '<p class="hint">No pictures of your own yet.</p>'}</div>`}`;
+            ${choices('Pictures', 'image-tab', S.imageTab, [['classic', 'From the game'], ...(PREVIEW ? [] : [['library', 'Library']]), ['uploads', 'My pictures']])}
+            ${S.imageTab === 'classic' ? `<div class="tiles">${classic}</div>` : S.imageTab === 'library' ? '<div id="library"></div>' : `${uploadForm}<div class="uploads">${uploads || '<p class="hint">No pictures of your own yet.</p>'}</div>`}`;
     }
 
     // ---- Step 2: Moves ----
@@ -502,6 +508,10 @@
         $('history').innerHTML = button('↶ Undo', 'undo', undefined, `title="Ctrl+Z"${history().canUndo ? '' : ' disabled'}`) +
             button('Redo ↷', 'redo', undefined, `title="Ctrl+Shift+Z"${history().canRedo ? '' : ' disabled'}`);
         $('app').innerHTML = S.mode === 'piece' ? pieceMode() : boardMode();
+        if ($('library')) {
+            $('library').appendChild(library.node);
+            library.open();
+        }
 
         [...document.querySelectorAll('.tiles')].forEach((t, i) => { if (scrolls[i]) t.scrollTop = scrolls[i]; });
         if (openAdvanced && document.querySelector('.advanced')) document.querySelector('.advanced').open = true;
