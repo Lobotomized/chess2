@@ -314,8 +314,8 @@ function drawPiece(x, y, img, size, direction) {
         ctx.translate(-(x * size + sizePiece / 2), -(y * size + sizePiece / 2));
     }
 
-    // Support for custom uploaded images
-    if (img && (img.startsWith('http') || img.startsWith('/uploads/'))) {
+    // Uploaded and library pictures come as a full address
+    if (img && (img.startsWith('http') || img.startsWith('/'))) {
         if (!window.customImageCache) {
             window.customImageCache = {};
         }

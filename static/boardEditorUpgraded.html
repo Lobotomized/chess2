@@ -338,6 +338,10 @@
             width: 100%;
         }
 
+        /* Three tabs have to fit beside each other on a phone */
+        .imageTabs { gap: 6px; }
+        .imageTabs button { flex: 1 1 0; min-width: 0; margin: 0; padding: 8px 2px; font-size: clamp(13px, 4vw, 20px); }
+
         /* Scrollbar */
         ::-webkit-scrollbar {
             width: 10px;
@@ -441,6 +445,7 @@
             .panel h2 .icon { height: 36px; }
         }
     </style>
+<link rel="stylesheet" href="/src/editor/pieceLibrary.css?v=1">
 <script src="/src/modal.js?v=1"></script>
     </head>
 <body>
@@ -523,8 +528,9 @@
                     <div class="cp-col">
                         <label style="display: block; font-size: 26px; border-bottom: 2px solid var(--board-dark); padding-bottom: 5px; margin-bottom: 15px;">1. Select Image</label>
                         
-                        <div class="row-controls" style="margin-bottom: 10px;">
+                        <div class="row-controls imageTabs" style="margin-bottom: 10px;">
                             <button id="showClassicImageSelectBtn" class="active-mode">Classic</button>
+                            <button id="showLibraryImageSelectBtn">Library</button>
                             <button id="showCustomImageSelectBtn">Custom</button>
                         </div>
 
@@ -556,6 +562,8 @@
                                 <div id="uploadedImageGrid" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 15px;"></div>
                             </div>
                             
+                            <div id="libraryImageSection" style="display: none;"></div>
+
                             <div id="classicImageSection">
                                 <h4 style="margin: 0 0 5px 0; font-size: 26px; border-bottom: 1px solid rgba(0,0,0,0.1); padding-bottom: 3px;">Classic Images</h4>
                                 <div id="classicImageGrid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;"></div>
@@ -725,6 +733,7 @@
     <script src="/customEffects.js"></script>
 
     <script src="/src/auth.js?v=1785418005330"></script>
+    <script src="/src/editor/pieceLibrary.js?v=1"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             Auth.ensureAuthenticated();
@@ -2150,7 +2159,11 @@
                 }
             });
             
-            if (isCustom) {
+            if (PieceLibrary.has(piece.imageUrl)) {
+                pickLibraryImage(piece.imageUrl, piece.blackImageUrl || piece.imageUrl);
+                showLibraryImageSelectBtn.click();
+                pieceLibrary.showPicked();
+            } else if (isCustom) {
                 showCustomImageSelectBtn.click();
             } else {
                 showClassicImageSelectBtn.click();
@@ -2312,21 +2325,41 @@
         const uploadedImageSection = document.getElementById("uploadedImageSection");
         const classicImageSection = document.getElementById("classicImageSection");
 
-        showClassicImageSelectBtn.addEventListener("click", () => {
-            showClassicImageSelectBtn.classList.add("active-mode");
-            showCustomImageSelectBtn.classList.remove("active-mode");
-            uploadImageControls.style.display = "none";
-            uploadedImageSection.style.display = "none";
-            classicImageSection.style.display = "block";
-        });
+        const showLibraryImageSelectBtn = document.getElementById("showLibraryImageSelectBtn");
+        const libraryImageSection = document.getElementById("libraryImageSection");
 
-        showCustomImageSelectBtn.addEventListener("click", () => {
-            showCustomImageSelectBtn.classList.add("active-mode");
-            showClassicImageSelectBtn.classList.remove("active-mode");
-            uploadImageControls.style.display = "block";
-            uploadedImageSection.style.display = "block";
-            classicImageSection.style.display = "none";
+        // Library pictures are kept on a piece the same way as uploaded pairs
+        function pickLibraryImage(white, black) {
+            if (selectedCustomImage) selectedCustomImage.style.background = "";
+            selectedCustomImage = new Image();
+            selectedCustomImage.src = white;
+            selectedCustomImage.alt = 'UPLOADED:' + white + '|' + black;
+        }
+
+        const pieceLibrary = PieceLibrary.create({
+            isPicked: white => !!selectedCustomImage && selectedCustomImage.alt.startsWith('UPLOADED:' + white + '|'),
+            onPick: ({ white, black }) => {
+                pickLibraryImage(white, black);
+                updatePreviewBoard();
+            }
         });
+        libraryImageSection.appendChild(pieceLibrary.node);
+
+        function showImageTab(tab) {
+            showClassicImageSelectBtn.classList.toggle("active-mode", tab === "classic");
+            showLibraryImageSelectBtn.classList.toggle("active-mode", tab === "library");
+            showCustomImageSelectBtn.classList.toggle("active-mode", tab === "custom");
+            uploadImageControls.style.display = tab === "custom" ? "block" : "none";
+            uploadedImageSection.style.display = tab === "custom" ? "block" : "none";
+            libraryImageSection.style.display = tab === "library" ? "block" : "none";
+            customImageContainer.style.maxHeight = tab === "library" ? "none" : "400px"; // the library scrolls by itself
+            classicImageSection.style.display = tab === "classic" ? "block" : "none";
+            if (tab === "library") pieceLibrary.open();
+        }
+
+        showClassicImageSelectBtn.addEventListener("click", () => showImageTab("classic"));
+        showLibraryImageSelectBtn.addEventListener("click", () => showImageTab("library"));
+        showCustomImageSelectBtn.addEventListener("click", () => showImageTab("custom"));
 
         showStandardPiecesBtn.addEventListener("click", () => {
             showStandardPiecesBtn.classList.add("active-mode");
