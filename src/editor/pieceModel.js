@@ -101,13 +101,13 @@
     ];
 
     const signature = m => [m.type, m.x, m.y, !!m.impotent, m.type === 'blockable' ? (m.limit || 0) : 0,
-        !!m.repeat, m.offsetX || 0, m.offsetY || 0, m.missedSquareX || 0, m.missedSquareY || 0, !!m.friendlyPieces].join();
+        !!m.repeat, m.offsetX || 0, m.offsetY || 0, m.missedSquareX || 0, m.missedSquareY || 0, !!m.friendlyPieces, !!m.takeOnly].join();
     const hasMove = (moves, move) => moves.some(m => signature(m) === signature(move));
     // Moves copied from built-in pieces can use rules that the painting board has no tool for
     const isUnusual = m => !['absolute', 'takeMove', 'blockable'].includes(m.type) || !!(m.offsetX || m.offsetY ||
         m.missedSquareX || m.missedSquareY || m.friendlyPieces) ||
         (m.type === 'blockable' && (!m.repeat || Math.abs(m.x) > 1 || Math.abs(m.y) > 1));
-    const kindOf = m => m.type === 'takeMove' ? 'take' : m.impotent ? 'move' : 'both';
+    const kindOf = m => m.type === 'takeMove' || m.takeOnly ? 'take' : m.impotent ? 'move' : 'both';
 
     const hasPreset = (moves, preset) => preset.moves.every(m => hasMove(moves, m));
     function togglePreset(moves, preset) {
@@ -150,6 +150,7 @@
             const move = slide([Math.sign(x), Math.sign(y)]);
             if (brush.reach === 'here') move.limit = Math.max(Math.abs(x), Math.abs(y));
             if (brush.kind === 'move') move.impotent = true;
+            if (brush.kind === 'take') move.takeOnly = true;
             return move;
         }
         if (brush.kind === 'take') return { type: 'takeMove', x, y };

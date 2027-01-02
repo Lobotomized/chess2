@@ -25,7 +25,7 @@ function isRook(p) {
     let hasRight = false;
     
     for (let m of p.moves) {
-        if (m.repeat && (!m.limit || m.limit >= 7) && !m.impotent) {
+        if (m.repeat && (!m.limit || m.limit >= 7) && !m.impotent && !m.takeOnly) {
             if (m.x === 0 && m.y === -1) hasUp = true;
             if (m.x === 0 && m.y === 1) hasDown = true;
             if (m.x === -1 && m.y === 0) hasLeft = true;
@@ -45,7 +45,7 @@ function sliderReach(p) {
     const reach = EIGHT_DIRECTIONS.map(() => 0);
     for (let m of p.moves) {
         const direction = EIGHT_DIRECTIONS.findIndex(([x, y]) => m.x === x && m.y === y);
-        const isPlainSlide = m.type === 'blockable' && m.repeat && !m.impotent &&
+        const isPlainSlide = m.type === 'blockable' && m.repeat && !m.impotent && !m.takeOnly &&
             !m.offsetX && !m.offsetY && !m.missedSquareX && !m.missedSquareY;
         if (direction === -1 || !isPlainSlide) return null;
         reach[direction] = Math.max(reach[direction], m.limit || Infinity);
